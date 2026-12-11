@@ -17,6 +17,7 @@ type AuthService interface {
 	// ResendVerification returns nil whether or not the email belongs to an
 	// unverified account.
 	ResendVerification(ctx context.Context, email string) error
+	// Login returns ErrEmailNotVerified only after the password checks out.
 	Login(ctx context.Context, email, password string) (*User, error)
 }
 

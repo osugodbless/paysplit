@@ -290,7 +290,7 @@ paths:
       consumes:
       - application/json
       description: Checks an email and password. An unknown email and a wrong password
-        get the same 401.
+        get the same 401. A correct password on an unverified email gets 403 email_not_verified.
       operationId: logIn
       parameters:
       - description: Credentials
@@ -312,6 +312,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: invalid_credentials
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: email_not_verified
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":

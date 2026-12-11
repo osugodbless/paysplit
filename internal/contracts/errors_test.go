@@ -28,6 +28,7 @@ var domainErrors = []struct {
 	{"ErrUserNotFound", contracts.ErrUserNotFound, contracts.ErrNotFound, "user_not_found", "user not found"},
 	{"ErrUserAlreadyExists", contracts.ErrUserAlreadyExists, contracts.ErrConflict, "email_already_in_use", "email already in use"},
 	{"ErrInvalidCredentials", contracts.ErrInvalidCredentials, contracts.ErrUnauthenticated, "invalid_credentials", "invalid email or password"},
+	{"ErrEmailNotVerified", contracts.ErrEmailNotVerified, contracts.ErrForbidden, "email_not_verified", "verify your email to continue"},
 	{"ErrInvalidVerificationCode", contracts.ErrInvalidVerificationCode, contracts.ErrInvalidInput, "invalid_verification_code", "the code is wrong or has expired; request a new one"},
 	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},
 	{"ErrLiveTokenExists", contracts.ErrLiveTokenExists, contracts.ErrConflict, "live_token_exists", "a live token already exists"},

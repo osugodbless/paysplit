@@ -270,3 +270,17 @@ func TestContactEmail(t *testing.T) {
 		t.Errorf("ContactEmail(unknown) = %v, want ErrNotFound", err)
 	}
 }
+
+func TestLoginRefusesUnverifiedEmail(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withUser(t)
+	user, err := e.svc.Login(t.Context(), knownEmail, rightPassword)
+	if user != nil || err != contracts.ErrEmailNotVerified {
+		t.Errorf("Login(unverified) = %v, %v; want ErrEmailNotVerified", user, err)
+	}
+	// A wrong password must not reveal that the account is unverified.
+	if _, err := e.svc.Login(t.Context(), knownEmail, wrongPassword); err != contracts.ErrInvalidCredentials {
+		t.Errorf("Login(unverified, wrong password) = %v, want ErrInvalidCredentials", err)
+	}
+}

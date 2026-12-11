@@ -127,7 +127,7 @@ func toUserResponse(user *contracts.User) *contracts.UserResponse {
 //
 //	@Summary		Log in
 //	@ID				logIn
-//	@Description	Checks an email and password. An unknown email and a wrong password get the same 401.
+//	@Description	Checks an email and password. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -135,6 +135,7 @@ func toUserResponse(user *contracts.User) *contracts.UserResponse {
 //	@Success		200		{object}	httpx.Envelope[contracts.UserResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"invalid_credentials"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"email_not_verified"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"

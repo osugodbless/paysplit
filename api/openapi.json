@@ -213,7 +213,7 @@
         },
         "/v1/login": {
             "post": {
-                "description": "Checks an email and password. An unknown email and a wrong password get the same 401.",
+                "description": "Checks an email and password. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.",
                 "consumes": [
                     "application/json"
                 ],
@@ -251,6 +251,12 @@
                     },
                     "401": {
                         "description": "invalid_credentials",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "email_not_verified",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }

@@ -177,5 +177,8 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*contr
 	if !ok {
 		return nil, contracts.ErrInvalidCredentials
 	}
+	if user.EmailVerifiedAt == nil {
+		return nil, contracts.ErrEmailNotVerified
+	}
 	return user, nil
 }

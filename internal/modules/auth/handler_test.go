@@ -177,3 +177,13 @@ func TestHandleResendVerificationSameAnswerForEveryEmail(t *testing.T) {
 		t.Errorf("invalid email: %d", bad.Code)
 	}
 }
+
+func TestHandleLoginUnverified(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withUser(t)
+	rec := e.post(t, "/v1/login", `{"email":"ada@example.com","password":"correct-horse-battery"}`)
+	if rec.Code != http.StatusForbidden || decode(t, rec.Body.Bytes()).Error.Code != "email_not_verified" {
+		t.Errorf("login unverified: %d %s, want 403 email_not_verified", rec.Code, rec.Body)
+	}
+}
