@@ -1,6 +1,7 @@
 package fakes
 
 import (
+	"encoding/binary"
 	"sync/atomic"
 
 	"github.com/google/uuid"
@@ -14,11 +15,8 @@ import (
 func SequentialIDs() contracts.IDGenerator {
 	var n atomic.Uint64
 	return func() (uuid.UUID, error) {
-		v := n.Add(1)
 		var id uuid.UUID
-		for i := range 8 {
-			id[15-i] = byte(v >> (8 * i))
-		}
+		binary.BigEndian.PutUint64(id[8:], n.Add(1))
 		return id, nil
 	}
 }
