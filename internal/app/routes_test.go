@@ -23,6 +23,14 @@ func (m stubModule) RegisterRoutes(mux httpx.Routes) {
 		m.res.Data(w, r, http.StatusOK, "fine")
 	})
 	mux.HandleFunc("GET /v1/boom", func(http.ResponseWriter, *http.Request) { panic("boom") })
+	mux.HandleFunc("GET /v1/client", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := httpx.ClientFrom(r.Context())
+		if !ok {
+			m.res.Error(w, r, errors.New("no client info in the request context"))
+			return
+		}
+		m.res.Data(w, r, http.StatusOK, c.IP.String()+" "+c.UserAgent)
+	})
 	mux.HandleFunc("GET /v1/deadline", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := r.Context().Deadline(); !ok {
 			m.res.Error(w, r, errors.New("no deadline on the request context"))
@@ -59,6 +67,7 @@ func TestRoutesChain(t *testing.T) {
 		{"ready", "GET", "/v1/readyz", nil, 200, `{"data":{"status":"ready"}}`},
 		{"not ready", "GET", "/v1/readyz", errors.New("down"), 503, `"code":"not_ready"`},
 		{"module route", "GET", "/v1/ok", nil, 200, `{"data":"fine"}`},
+		{"client info reaches handlers", "GET", "/v1/client", nil, 200, `{"data":"192.0.2.1 "}`},
 		{"handlers run with a deadline", "GET", "/v1/deadline", nil, 200, `"has deadline"`},
 		{"panic", "GET", "/v1/boom", nil, 500, `"code":"internal_error"`},
 		{"unknown route", "GET", "/v1/nope", nil, 404, `"code":"not_found"`},

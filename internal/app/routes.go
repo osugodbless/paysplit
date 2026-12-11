@@ -30,6 +30,7 @@ type Module interface {
 // Middleware order matters, outermost first:
 //
 //   - RequestID: every later log line and error body carries the id
+//   - ClientInfo: the client IP and user agent, for audit records
 //   - AccessLog: sees the final status, including a recovered panic's 500
 //   - Recover: turns a panic anywhere below into a 500 envelope
 //   - SecurityHeaders, CORS: on every response, including errors
@@ -49,6 +50,7 @@ func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, rea
 
 	return httpx.Chain(httpx.Router(mux, res),
 		httpx.RequestID,
+		httpx.ClientInfo,
 		httpx.AccessLog(log),
 		httpx.Recover(res),
 		httpx.SecurityHeaders,
