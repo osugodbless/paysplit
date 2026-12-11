@@ -2,6 +2,7 @@ package fakes
 
 import (
 	"context"
+	"maps"
 	"sync"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
@@ -30,14 +31,7 @@ func (a *Auditor) Record(_ context.Context, event contracts.AuditEvent) error {
 	if a.Err != nil {
 		return a.Err
 	}
-	if event.Metadata != nil {
-		md := make(map[string]string, len(event.Metadata))
-		for k, v := range event.Metadata {
-			md[k] = v
-		}
-		event.Metadata = md
-	}
-	a.events = append(a.events, event)
+	a.events = append(a.events, copyEvent(event))
 	return nil
 }
 
@@ -45,5 +39,16 @@ func (a *Auditor) Record(_ context.Context, event contracts.AuditEvent) error {
 func (a *Auditor) Events() []contracts.AuditEvent {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]contracts.AuditEvent(nil), a.events...)
+	out := make([]contracts.AuditEvent, len(a.events))
+	for i, e := range a.events {
+		out[i] = copyEvent(e)
+	}
+	return out
+}
+
+// copyEvent copies e with its own metadata map, so neither the caller nor
+// the fake can change the other's copy.
+func copyEvent(e contracts.AuditEvent) contracts.AuditEvent {
+	e.Metadata = maps.Clone(e.Metadata)
+	return e
 }

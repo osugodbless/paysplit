@@ -304,8 +304,9 @@ func TestAuditor(t *testing.T) {
 		t.Errorf("Events() = %+v, want the event as recorded", got)
 	}
 	got[0].Action = "tampered"
-	if a.Events()[0].Action != "jobs.ran" {
-		t.Error("Events() returned the internal slice")
+	got[0].Metadata["k"] = "tampered"
+	if again := a.Events()[0]; again.Action != "jobs.ran" || again.Metadata["k"] != "v" {
+		t.Errorf("Events() shares the fake's storage: %+v", again)
 	}
 
 	invalid := contracts.AuditEvent{ActorType: contracts.ActorUser, Action: "wallet.created"} // no actor id
