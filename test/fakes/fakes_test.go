@@ -376,3 +376,41 @@ func TestUsers(t *testing.T) {
 		t.Errorf("ContactEmail() = %q, %v", got, err)
 	}
 }
+
+func TestNotifier(t *testing.T) {
+	t.Parallel()
+	n := &fakes.Notifier{}
+	user := uuid.Must(uuid.NewV7())
+	data := map[string]string{"k": "v"}
+	note := contracts.Notification{UserID: user, Type: contracts.NotifyWelcome, EventKey: "signup", Data: data}
+
+	for range 2 {
+		if err := n.Notify(t.Context(), note); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data["k"] = "changed"
+	got := n.Sent()
+	if len(got) != 1 || got[0].Data["k"] != "v" {
+		t.Fatalf("Sent() = %+v, want one notice as sent", got)
+	}
+	got[0].Data["k"] = "tampered"
+	if n.Sent()[0].Data["k"] != "v" {
+		t.Error("Sent() shares the fake's storage")
+	}
+
+	other := note
+	other.EventKey = "another"
+	if err := n.Notify(t.Context(), other); err != nil || len(n.Sent()) != 2 {
+		t.Errorf("a different event key was dropped: %v", err)
+	}
+
+	boom := errors.New("db down")
+	n.Err = boom
+	if err := n.Notify(t.Context(), contracts.Notification{UserID: user, Type: contracts.NotifySecurityAlert, EventKey: "x"}); !errors.Is(err, boom) {
+		t.Errorf("Notify() = %v, want %v", err, boom)
+	}
+	if len(n.Sent()) != 2 {
+		t.Error("a failed Notify was kept")
+	}
+}
