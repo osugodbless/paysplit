@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -35,7 +36,7 @@ func TestFromEnvDefaults(t *testing.T) {
 		t.Fatalf("FromEnv() error = %v", err)
 	}
 	want := ServerConfig{Host: "localhost", Port: 8080, Env: "development", Version: "1.0.0"}
-	if cfg.Server != want {
+	if !reflect.DeepEqual(cfg.Server, want) {
 		t.Errorf("Server = %+v, want %+v", cfg.Server, want)
 	}
 	if cfg.Log.Level != slog.LevelInfo {
@@ -57,12 +58,17 @@ func TestFromEnvReadsEveryVariable(t *testing.T) {
 		"APP_ENVIRONMENT": "production",
 		"APP_VERSION":     "2.3.4",
 		"LOG_LEVEL":       "debug",
+
+		"CORS_ALLOWED_ORIGINS": " https://app.paysplit.test , http://localhost:3000,",
 	}))
 	if err != nil {
 		t.Fatalf("FromEnv() error = %v", err)
 	}
-	want := ServerConfig{Host: "0.0.0.0", Port: 9090, Env: "production", Version: "2.3.4"}
-	if cfg.Server != want {
+	want := ServerConfig{
+		Host: "0.0.0.0", Port: 9090, Env: "production", Version: "2.3.4",
+		CORSAllowedOrigins: []string{"https://app.paysplit.test", "http://localhost:3000"},
+	}
+	if !reflect.DeepEqual(cfg.Server, want) {
 		t.Errorf("Server = %+v, want %+v", cfg.Server, want)
 	}
 	if cfg.Log.Level != slog.LevelDebug {
@@ -162,6 +168,15 @@ func TestInvalidValues(t *testing.T) {
 		{"port too large", map[string]string{"APP_PORT": "65536"}, "APP_PORT", ErrInvalid},
 		{"port negative", map[string]string{"APP_PORT": "-1"}, "APP_PORT", ErrInvalid},
 		{"unknown log level", map[string]string{"LOG_LEVEL": "verbose"}, "LOG_LEVEL", ErrInvalid},
+		{"origin wildcard", map[string]string{"CORS_ALLOWED_ORIGINS": "*"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"origin subdomain wildcard", map[string]string{"CORS_ALLOWED_ORIGINS": "https://*.paysplit.test"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"origin without scheme", map[string]string{"CORS_ALLOWED_ORIGINS": "app.paysplit.test"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"origin with path", map[string]string{"CORS_ALLOWED_ORIGINS": "https://app.paysplit.test/"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"origin with query", map[string]string{"CORS_ALLOWED_ORIGINS": "https://app.paysplit.test?a=1"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"origin with credentials", map[string]string{"CORS_ALLOWED_ORIGINS": "https://u:p@app.paysplit.test"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"origin ftp scheme", map[string]string{"CORS_ALLOWED_ORIGINS": "ftp://app.paysplit.test"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"origin upper-case scheme", map[string]string{"CORS_ALLOWED_ORIGINS": "HTTPS://app.paysplit.test"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
+		{"one bad origin among good", map[string]string{"CORS_ALLOWED_ORIGINS": "https://ok.test,null"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
