@@ -8,24 +8,39 @@ import (
 )
 
 type AuthService interface {
-	SignUp(ctx context.Context, email, password string) (*User, error)
+	// SignUp returns nil for a new and an already registered email alike,
+	// so callers can't learn which emails exist.
+	SignUp(ctx context.Context, in SignUpInput) error
 	Login(ctx context.Context, email, password string) (*User, error)
 }
 
 type AuthStore interface {
+	// CreateUser returns ErrUserAlreadyExists for a taken email without
+	// failing the transaction it runs in.
 	CreateUser(ctx context.Context, user *User) error
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (*User, error)
-	UserExistsByEmail(ctx context.Context, email string) (bool, error)
-	UserExistsByID(ctx context.Context, id uuid.UUID) (bool, error)
-	UpdatePasswordHash(ctx context.Context, id uuid.UUID, newHash string) error
-	DeleteUser(ctx context.Context, id uuid.UUID) error
+}
+
+type SignUpInput struct {
+	FirstName       string
+	LastName        string
+	Email           string
+	Password        string
+	ConfirmPassword string
 }
 
 // DTOs (Data Transfer Object)
 type SignupRequest struct {
-	Email    string `json:"email" example:"ada@example.com"`
-	Password string `json:"password" example:"correct-horse-battery"`
+	FirstName       string `json:"first_name" example:"Ada"`
+	LastName        string `json:"last_name" example:"Lovelace"`
+	Email           string `json:"email" example:"ada@example.com"`
+	Password        string `json:"password" example:"correct-horse-battery"`
+	ConfirmPassword string `json:"confirm_password" example:"correct-horse-battery"`
+}
+
+type SignupResponse struct {
+	Message string `json:"message" example:"Check your email to continue."`
 }
 
 type LoginRequest struct {
@@ -40,8 +55,12 @@ type UserResponse struct {
 }
 
 type User struct {
-	ID           uuid.UUID `db:"id"`
-	Email        string    `db:"email"`
-	PasswordHash string    `db:"password_hash"`
-	CreatedAt    time.Time `db:"created_at"`
+	ID              uuid.UUID
+	FirstName       string
+	LastName        string
+	Email           string
+	PasswordHash    string
+	EmailVerifiedAt *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }

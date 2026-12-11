@@ -5,100 +5,178 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
-	"github.com/google/uuid"
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/validator"
-	"golang.org/x/crypto/bcrypt"
 )
 
-// dummyHash is a bcrypt hash of a random password. Login compares against it
-// when the email is unknown, so an unknown email takes as long as a wrong
-// password. Its cost must match the cost new hashes are made with (a test
-// pins this).
-const dummyHash = "$2a$10$WkcuMITsGEtdm/ScvldHzekBfu9qXc0ANJZa3lcF7qvER0Nag2s1S"
+const (
+	maxNameChars  = 100
+	maxEmailBytes = 254
+)
 
-func ValidateUser(v *validator.Validator, email, password string) {
-	// Email validation
-	v.Check(email != "" && len(email) <= 254, "email", "Email field empty or too long")
-	v.Check(validator.Matches(email, validator.EmailRX), "email", "Email address is not valid")
+// takenEmailMessage goes to the owner of an email someone tried to sign up with.
+const takenEmailMessage = "Someone tried to create a PaySplit account with your email address. " +
+	"If it was you, sign in instead. If not, you can ignore this email: your account is unchanged."
 
-	// Password validation
-	v.Check(password != "", "password", "Password field is empty")
-	v.Check(len(password) >= 8 && len(password) <= 64, "password", "Password must be between 8 and 64 characters long")
+// PasswordHasher is satisfied by crypto.PasswordHasher.
+type PasswordHasher interface {
+	Hash(password string) (string, error)
+	Verify(hash, password string) (bool, error)
+	// VerifyUnknownUser spends the time of a failed Verify.
+	VerifyUnknownUser(password string)
 }
+
+var _ contracts.AuthService = (*AuthService)(nil)
 
 type AuthService struct {
-	store contracts.AuthStore
-	// compare checks a password against a bcrypt hash. Tests replace it to
-	// observe which hash Login compared against.
-	compare func(hash, password []byte) error
+	store    contracts.AuthStore
+	uow      contracts.UnitOfWork
+	hasher   PasswordHasher
+	notifier contracts.Notifier
+	auditor  contracts.Auditor
+	clock    contracts.Clock
+	newID    contracts.IDGenerator
 }
 
-func NewAuthService(store contracts.AuthStore) *AuthService {
-	return &AuthService{
-		store:   store,
-		compare: bcrypt.CompareHashAndPassword,
-	}
-}
-
-func (s *AuthService) SignUp(ctx context.Context, email, password string) (*contracts.User, error) {
-	// Normalize signup data
-	email = strings.ToLower(strings.TrimSpace(email))
-
-	v := validator.NewValidator()
-	if ValidateUser(v, email, password); !v.Valid() {
-		return nil, validator.NewValidatorError(v.Errors)
+// SignUp creates the account and queues a welcome notice. For a taken email
+// it creates nothing and tells the owner instead. Both paths hash the
+// password, so they take about as long.
+func (s *AuthService) SignUp(ctx context.Context, in contracts.SignUpInput) error {
+	in.FirstName = strings.TrimSpace(in.FirstName)
+	in.LastName = strings.TrimSpace(in.LastName)
+	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
+	if err := validateSignUp(in); err != nil {
+		return err
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := s.hasher.Hash(in.Password)
 	if err != nil {
-		return nil, fmt.Errorf("error hashing password: %w", err)
+		return fmt.Errorf("sign up: %w", err)
 	}
-
-	userID, err := uuid.NewV7()
+	id, err := s.newID()
 	if err != nil {
-		return nil, fmt.Errorf("sign up: generate user id: %w", err)
+		return fmt.Errorf("sign up: generate user id: %w", err)
 	}
-
+	now := s.clock.Now()
 	user := &contracts.User{
-		ID:           userID,
-		Email:        email,
-		PasswordHash: string(hash),
+		ID: id, FirstName: in.FirstName, LastName: in.LastName, Email: in.Email,
+		PasswordHash: hash, CreatedAt: now, UpdatedAt: now,
 	}
 
-	err = s.store.CreateUser(ctx, user)
+	return s.uow.Do(ctx, func(ctx context.Context) error {
+		err := s.store.CreateUser(ctx, user)
+		if errors.Is(err, contracts.ErrUserAlreadyExists) {
+			return s.emailTaken(ctx, user.Email, now.UTC().Format("2006-01-02"))
+		}
+		if err != nil {
+			return fmt.Errorf("sign up: %w", err)
+		}
+		if err := s.auditor.Record(ctx, contracts.AuditEvent{
+			ActorType: contracts.ActorUser, ActorID: id, Action: "auth.user_registered",
+			EntityType: "user", EntityID: id,
+		}); err != nil {
+			return fmt.Errorf("sign up: %w", err)
+		}
+		if err := s.notifier.Notify(ctx, contracts.Notification{
+			UserID: id, Type: contracts.NotifyWelcome, EventKey: "signup",
+		}); err != nil {
+			return fmt.Errorf("sign up: %w", err)
+		}
+		return nil
+	})
+}
+
+// emailTaken alerts the owner at most once a day, so repeated attempts
+// can't flood their inbox.
+func (s *AuthService) emailTaken(ctx context.Context, email, day string) error {
+	owner, err := s.store.GetUserByEmail(ctx, email)
+	if errors.Is(err, contracts.ErrUserNotFound) {
+		// Not wrapped: a not-found error would answer 404 and give the email away.
+		return errors.New("sign up: the account holding a taken email was not found")
+	}
 	if err != nil {
-		return nil, fmt.Errorf("auth service: sign up: %w", err)
+		return fmt.Errorf("sign up: find email owner: %w", err)
+	}
+	if err := s.auditor.Record(ctx, contracts.AuditEvent{
+		ActorType: contracts.ActorAnonymous, Action: "auth.signup_email_taken",
+		EntityType: "user", EntityID: owner.ID,
+	}); err != nil {
+		return fmt.Errorf("sign up: %w", err)
+	}
+	if err := s.notifier.Notify(ctx, contracts.Notification{
+		UserID: owner.ID, Type: contracts.NotifySecurityAlert, EventKey: "signup_attempt:" + day,
+		Data: map[string]string{"message": takenEmailMessage},
+	}); err != nil {
+		return fmt.Errorf("sign up: %w", err)
+	}
+	return nil
+}
+
+func validateSignUp(in contracts.SignUpInput) error {
+	v := validator.NewValidator()
+	checkName(v, "first_name", "First name", in.FirstName)
+	checkName(v, "last_name", "Last name", in.LastName)
+
+	v.Check(in.Email != "", "email", "Email is required")
+	if in.Email != "" {
+		v.Check(len(in.Email) <= maxEmailBytes && validator.Matches(in.Email, validator.EmailRX),
+			"email", "Email address is not valid")
 	}
 
-	return user, nil
+	if p := passwordProblem(in.Password, in.Email); p != "" {
+		v.AddError("password", p)
+	}
+	v.Check(in.ConfirmPassword != "", "confirm_password", "Confirm your password")
+	if in.ConfirmPassword != "" {
+		v.Check(in.ConfirmPassword == in.Password, "confirm_password", "Passwords do not match")
+	}
+
+	if !v.Valid() {
+		return validator.NewValidatorError(v.Errors)
+	}
+	return nil
+}
+
+func checkName(v *validator.Validator, field, label, name string) {
+	switch {
+	case name == "":
+		v.AddError(field, label+" is required")
+	case !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl):
+		v.AddError(field, label+" contains characters that aren't allowed")
+	case utf8.RuneCountInString(name) > maxNameChars:
+		v.AddError(field, fmt.Sprintf("%s must be at most %d characters", label, maxNameChars))
+	}
 }
 
 func (s *AuthService) Login(ctx context.Context, email, password string) (*contracts.User, error) {
-	// Normalize login data
 	email = strings.ToLower(strings.TrimSpace(email))
 
 	v := validator.NewValidator()
-	if ValidateUser(v, email, password); !v.Valid() {
+	v.Check(email != "", "email", "Email is required")
+	v.Check(password != "", "password", "Password is required")
+	if !v.Valid() {
 		return nil, validator.NewValidatorError(v.Errors)
 	}
 
 	user, err := s.store.GetUserByEmail(ctx, email)
 	if errors.Is(err, contracts.ErrUserNotFound) {
-		// An unknown email must look exactly like a wrong password: same
-		// error, and a bcrypt compare so it takes the same time.
-		_ = s.compare([]byte(dummyHash), []byte(password))
+		// Same error and same bcrypt work as a wrong password.
+		s.hasher.VerifyUnknownUser(password)
 		return nil, contracts.ErrInvalidCredentials
 	}
 	if err != nil {
-		// The lookup itself failed; that is a server error, not a bad login.
-		return nil, fmt.Errorf("auth service: login: %w", err)
+		return nil, fmt.Errorf("login: %w", err)
 	}
 
-	if err := s.compare([]byte(user.PasswordHash), []byte(password)); err != nil {
+	ok, err := s.hasher.Verify(user.PasswordHash, password)
+	if err != nil {
+		return nil, fmt.Errorf("login: %w", err)
+	}
+	if !ok {
 		return nil, contracts.ErrInvalidCredentials
 	}
-
 	return user, nil
 }

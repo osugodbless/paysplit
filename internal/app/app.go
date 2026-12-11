@@ -9,10 +9,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/osugodbless/paysplit/internal/platform/config"
+	"github.com/osugodbless/paysplit/internal/platform/crypto"
 	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 	"github.com/osugodbless/paysplit/migrations"
@@ -24,9 +26,10 @@ const shutdownTimeout = 15 * time.Second
 
 // App holds the long-lived resources of the running API.
 type App struct {
-	logger *slog.Logger
-	pool   *pgxpool.Pool
-	server *http.Server
+	logger  *slog.Logger
+	pool    *pgxpool.Pool
+	server  *http.Server
+	workers []func(context.Context) error
 }
 
 // Build applies pending migrations, connects to the database, wires every
@@ -43,9 +46,15 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 
 	logger.Info("Database connected successfully")
 
+	hasher, err := crypto.NewPasswordHasher(crypto.DefaultBcryptCost)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 	responder := httpx.NewResponder(logger)
+	w := wire(cfg.Mail, pool, responder, logger, hasher)
 	ready := map[string]func(context.Context) error{"database": pool.Ping}
-	handler, err := routes(cfg.Server, logger, responder, ready, wireModules(pool, responder)...)
+	handler, err := routes(cfg.Server, logger, responder, ready, w.modules...)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -62,7 +71,7 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
-	return &App{logger: logger, pool: pool, server: server}, nil
+	return &App{logger: logger, pool: pool, server: server, workers: w.workers}, nil
 }
 
 // Run serves HTTP until ctx is cancelled (a stop signal), then shuts down
@@ -77,9 +86,22 @@ func (a *App) Run(ctx context.Context) error {
 	return a.serve(ctx, ln)
 }
 
-// serve runs the server on ln. The goroutine it starts ends when Serve
-// returns, which Shutdown causes; serve waits for it before returning.
+// serve runs the server on ln and the workers. The server goroutine ends
+// when Serve returns, which Shutdown causes; the workers end when the server
+// has stopped. serve waits for all of them before returning.
 func (a *App) serve(ctx context.Context, ln net.Listener) error {
+	workerCtx, stopWorkers := context.WithCancel(ctx)
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer stopWorkers()
+	for _, run := range a.workers {
+		workers.Go(func() {
+			if err := run(workerCtx); err != nil {
+				a.logger.Error("worker stopped", "error", err)
+			}
+		})
+	}
+
 	a.logger.Info("server listening", "addr", ln.Addr().String())
 	served := make(chan error, 1)
 	go func() { served <- a.server.Serve(ln) }()

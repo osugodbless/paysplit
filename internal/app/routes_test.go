@@ -140,7 +140,7 @@ func TestWiredModulesAreVersioned(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
 	res := httpx.NewResponder(log)
-	if _, err := routes(config.ServerConfig{}, log, res, nil, wireModules(nil, res)...); err != nil {
+	if _, err := routes(config.ServerConfig{}, log, res, nil, wire(config.MailConfig{}, nil, res, log, nil).modules...); err != nil {
 		t.Error(err)
 	}
 }
