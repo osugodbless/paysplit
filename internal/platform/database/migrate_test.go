@@ -188,3 +188,29 @@ func TestNewMigratorDriverErrorsDoNotLeakPassword(t *testing.T) {
 		}
 	}
 }
+
+// An empty migrations folder (only non-migration files) is nothing to
+// apply, so the app can boot before its first migration exists.
+func TestMigratorUpWithNoMigrations(t *testing.T) {
+	t.Parallel()
+	noSQL := fstest.MapFS{"README.md": {Data: []byte("no migrations yet")}}
+	_, dsn := dbtest.NewWithURL(t, noSQL) // dbtest runs Up itself
+
+	m := newMigrator(t, dsn, noSQL)
+	if err := m.Up(); err != nil {
+		t.Fatalf("Up() with no migrations = %v", err)
+	}
+	wantVersion(t, m, 0, false)
+}
+
+// A database migrated further than the binary knows must not boot quietly.
+func TestMigratorUpWithNoMigrationsRefusesMigratedDatabase(t *testing.T) {
+	t.Parallel()
+	_, dsn := dbtest.NewWithURL(t, twoSteps)
+
+	m := newMigrator(t, dsn, fstest.MapFS{"README.md": {Data: []byte("x")}})
+	err := m.Up()
+	if err == nil || !strings.Contains(err.Error(), "version 2") {
+		t.Errorf("Up() = %v, want an error naming version 2", err)
+	}
+}
