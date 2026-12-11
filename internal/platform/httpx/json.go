@@ -19,6 +19,10 @@ func NewResponder(logger *slog.Logger) *Responder {
 	return &Responder{Logger: logger}
 }
 
+// WriteJSON writes data as a JSON response with the given status and extra
+// headers. An error before anything is written (encoding) leaves w untouched.
+// An error from writing the body means the status and headers were already
+// sent, usually because the client went away.
 func (res *Responder) WriteJSON(w http.ResponseWriter, status int, data any, headers http.Header) error {
 	payload, err := json.Marshal(data)
 	if err != nil {
@@ -33,7 +37,9 @@ func (res *Responder) WriteJSON(w http.ResponseWriter, status int, data any, hea
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	w.Write(payload)
+	if _, err := w.Write(payload); err != nil {
+		return fmt.Errorf("write response body: %w", err)
+	}
 
 	return nil
 }
