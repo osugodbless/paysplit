@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -85,7 +86,7 @@ var (
 	errEntityPair     = errors.New("entity type and entity id go together: set both or neither")
 	errEntityType     = errors.New("entity type must be lowercase snake case, at most 50 characters")
 	errMetadataCount  = fmt.Errorf("at most %d metadata keys", maxMetadataKeys)
-	errMetadataKey    = fmt.Errorf("metadata keys must be 1 to %d bytes", maxMetadataKeyLen)
+	errMetadataKey    = fmt.Errorf("metadata keys must be lowercase snake case, at most %d bytes", maxMetadataKeyLen)
 	errMetadataValue  = fmt.Errorf("metadata values must be at most %d bytes", maxMetadataValueLen)
 )
 
@@ -115,7 +116,7 @@ func validate(e contracts.AuditEvent) error {
 		return errMetadataCount
 	}
 	for k, v := range e.Metadata {
-		if k == "" || len(k) > maxMetadataKeyLen {
+		if len(k) > maxMetadataKeyLen || !entityTypeRX.MatchString(k) {
 			return errMetadataKey
 		}
 		if len(v) > maxMetadataValueLen {
@@ -127,10 +128,14 @@ func validate(e contracts.AuditEvent) error {
 
 // redact applies the log redaction rules to metadata: values under secret
 // keys become [REDACTED] and account numbers keep their last four digits.
-// It never returns nil, so the column always holds a JSON object.
+// It also replaces invalid UTF-8 and NUL with U+FFFD, which PostgreSQL
+// rejects in jsonb: values are often user-entered text, and one bad byte
+// must not stop the audited action. It never returns nil, so the column
+// always holds a JSON object.
 func redact(md map[string]string) map[string]string {
 	out := make(map[string]string, len(md))
 	for k, v := range md {
+		v = strings.ReplaceAll(strings.ToValidUTF8(v, "\uFFFD"), "\x00", "\uFFFD")
 		out[k] = logx.ReplaceAttr(nil, slog.String(k, v)).Value.String()
 	}
 	return out

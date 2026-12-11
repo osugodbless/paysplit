@@ -125,6 +125,28 @@ func TestRecordStoresEveryField(t *testing.T) {
 	}
 }
 
+// User-entered text with a NUL or invalid UTF-8 (a wallet name) must not
+// make the insert fail: PostgreSQL rejects both in jsonb.
+func TestRecordCleansHostileMetadata(t *testing.T) {
+	t.Parallel()
+	svc, pool := newService(t)
+	err := svc.Record(t.Context(), contracts.AuditEvent{
+		ActorType: contracts.ActorSystem,
+		Action:    "jobs.ran",
+		Metadata:  map[string]string{"name": "a\x00b", "note": "caf\xe9", "label": "fine ọ̀"},
+	})
+	if err != nil {
+		t.Fatalf("Record() = %v", err)
+	}
+	md := readAll(t, pool)[0].Metadata
+	want := map[string]string{"name": "a\uFFFDb", "note": "caf\uFFFD", "label": "fine ọ̀"}
+	for k, v := range want {
+		if md[k] != v {
+			t.Errorf("metadata[%s] = %q, want %q", k, md[k], v)
+		}
+	}
+}
+
 // Outside a request (a job or webhook worker) and with no entity, the
 // optional columns are NULL and metadata is an empty object.
 func TestRecordSystemEventOutsideRequest(t *testing.T) {
@@ -185,6 +207,8 @@ func TestRecordRejectsInvalidEvents(t *testing.T) {
 		{"entity type too long", with(func(e *contracts.AuditEvent) { e.EntityType, e.EntityID = strings.Repeat("w", 51), id }), errEntityType},
 		{"too many metadata keys", with(func(e *contracts.AuditEvent) { e.Metadata = many }), errMetadataCount},
 		{"empty metadata key", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"": "v"} }), errMetadataKey},
+		{"metadata key not snake case", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"walletName": "v"} }), errMetadataKey},
+		{"metadata key with NUL", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"name\x00": "v"} }), errMetadataKey},
 		{"metadata key too long", with(func(e *contracts.AuditEvent) {
 			e.Metadata = map[string]string{strings.Repeat("k", maxMetadataKeyLen+1): "v"}
 		}), errMetadataKey},
