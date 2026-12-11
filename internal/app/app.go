@@ -29,7 +29,7 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 		return nil, err
 	}
 
-	logger.Info("Database connected sucessfully")
+	logger.Info("Database connected successfully")
 
 	responder := httpx.NewResponder(logger)
 
