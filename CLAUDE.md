@@ -16,7 +16,7 @@ Everything in this file is specific to this repo (PaySplit backend API, Go). Whe
 - Scope precedence: the global "do the whole thing" rule means finish the unit you were given completely and correctly. It does not mean widen the unit. Anything you find outside the unit goes into a follow-up note in the PR, not into the same branch. "Never leave a dangling thread" applies to threads inside the unit. Out-of-scope findings are not dangling threads, they are separate work.
 - Before starting any task, read `WORK_PLAN.md` and find the task you're on.
 When you finish a task, tick it off in `WORK_PLAN.md`.
-For product rules (split logic, limits, KYC tiers), check `PRODUCT.md`.
+For product rules (split logic, limits, KYC tiers and others), check `PRODUCT.md`.
 
 ### Git workflow: branch, small commits, pull request, human merge
 
@@ -163,7 +163,7 @@ paysplit/
 ### Dependencies: standard library first
 
 - Use the standard library for everything it can do. The HTTP server is plain `net/http` with `ServeMux`. No web framework, no third-party router, no ORM, no JWT library, no DI framework, no config library, no validator library.
-- Approved external modules, and only these: `github.com/jackc/pgx/v5` (including its `pgxpool` and `pgconn` packages), `github.com/jackc/pgerrcode`, `github.com/google/uuid`, `github.com/joho/godotenv`, `github.com/swaggo/http-swagger/v2`, `github.com/swaggo/swag/cmd/swag`, ``, and `golang.org/x/crypto/bcrypt`. Everything else needs approval. Pending decisions, not yet approved: a migration tool, `github.com/go-pdf/fpdf` for PDF statements.
+- Approved external modules, and only these: `github.com/jackc/pgx/v5` (including its `pgxpool` and `pgconn` packages), `github.com/jackc/pgerrcode`, `github.com/google/uuid`, `github.com/joho/godotenv`, `github.com/swaggo/http-swagger/v2`, `github.com/swaggo/swag/cmd/swag`, `github.com/alexedwards/scs/v2`, and `golang.org/x/crypto/bcrypt`. Everything else needs approval. Pending decisions, not yet approved: a migration tool, `github.com/go-pdf/fpdf` for PDF statements.
 - Tests use the standard `testing` package with table-driven tests and hand-written fakes in `test/fakes`. `testify` is used only if Godbless approves it.
 - To propose a dependency, stop and report: what it does, why the standard library is not enough, maintenance evidence (stars, last commit, open issues), license, transitive dependencies, and the alternative of writing it yourself. Use the `golang-popular-libraries` and `golang-dependency-management` skills for the research. Wait for a go-ahead.
 - Dependency changes are their own commit: `build(deps): ...`. Run `go mod tidy`, `go mod verify` and `govulncheck` before committing.
@@ -178,6 +178,50 @@ paysplit/
 - If the MCP is unavailable or does not list what you need, report NEEDS_CONTEXT. Do not fall back to memory.
 - Webhooks: verify the signature on the raw body before parsing, as the MCP's documentation specifies, and store the event before processing it.
 - The same protocol applies to Dojah: use the `dojah` skill as the source, never guess an endpoint, and ask before using a new one.
+
+## API documentation
+
+Every endpoint is documented in the same task that adds or changes it.
+A task isn't done until the docs below are updated.
+
+### Pipeline (one direction only)
+handler annotations → generated OpenAPI spec → Postman collection
+
+1. **Annotate the handler** (`internal/modules/<module>/handler.go`) using the
+   `golang-swagger` skill. Read the skill before writing or changing annotations.
+2. **Generate the spec** into `api/` (not `docs/`, which holds architecture docs):
+   run `make docs`. Never hand-edit generated files in `api/`.
+3. **Sync Postman** with the Postman MCP: update the PaySplit collection from the
+   generated spec, then export it to `postman/paysplit.postman_collection.json`.
+
+### What every endpoint's docs must include
+- Summary, description, and the module tag (`auth`, `wallet`, `splits`...)
+- Request body/params with field descriptions and a realistic example
+- Success response wrapped in our envelope type (`httpx` envelope), with an example
+- Every error it can return, mapped from `contracts/errors.go`
+  (400 validation, 401, 404, 409, 422 business rule, 500) with an example body
+- `BearerAuth` security on protected routes; none on public ones
+- Money fields: integer kobo, stated in the description (e.g. `amount: 500000 // ₦5,000.00`)
+- `Idempotency-Key` header on every POST that moves money
+- Webhook endpoints: document the signature header and that bodies are verified
+
+### Postman collection rules
+- One folder per module, in flow order: Auth → KYC → Wallet → Beneficiaries →
+  Rules → Salary → Splits → Transfers → Webhooks → Admin
+- Use variables, never literal values: `{{baseUrl}}`, `{{accessToken}}`,
+  `{{idempotencyKey}}`
+- Login/refresh requests save `accessToken` with a test script; every request
+  checks its status code and envelope shape
+- Each request has a description and at least one saved example (success and the
+  main error)
+- Examples use fake data only: no real keys, BVNs, NINs, emails or account numbers
+- Environments: `local` and `production` with `baseUrl` only; secrets stay
+  empty in anything committed
+
+### Before marking a task done
+- `make docs` runs without errors and the spec validates
+- New or changed routes appear in both `api/` and the exported Postman collection
+- `README.md` links to the spec and explains how to import the collection
 
 ### Skills: use them
 
@@ -200,6 +244,7 @@ paysplit/
 | Bugs and incidents | `investigate`, `golang-troubleshooting` |
 | Logging and metrics | `golang-observability` |
 | CI | `golang-continuous-integration` |
+| Dockerfile | `multi-stage-dockerfile` |
 | API spec | `golang-swagger` for guidance. `api/openapi.yaml` is hand-written and stays the source of truth. No generator without approval |
 | Docs and README | `golang-documentation`, `technical-writing`, `create-readme`, `document-release`, `document-generate` |
 | Dependencies | `golang-dependency-management`, `golang-popular-libraries`, `golang-stay-updated` |
