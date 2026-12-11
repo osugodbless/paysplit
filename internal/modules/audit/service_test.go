@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"strings"
 	"testing"
 	"time"
 
@@ -177,60 +176,23 @@ func TestRecordAnonymousAttempt(t *testing.T) {
 	}
 }
 
+// Record applies contracts.AuditEvent.Validate (tested rule by rule in
+// contracts) before any database call: the tripwire fails the test if the
+// store is reached.
 func TestRecordRejectsInvalidEvents(t *testing.T) {
 	t.Parallel()
 	id := uuid.MustParse("0193f0a2-7c1e-7b55-9d2a-3f4e5a6b7c8d")
-	ok := contracts.AuditEvent{ActorType: contracts.ActorUser, ActorID: id, Action: "wallet.created"}
-	with := func(f func(*contracts.AuditEvent)) contracts.AuditEvent { e := ok; f(&e); return e }
-	many := map[string]string{}
-	for i := range maxMetadataKeys + 1 {
-		many[strings.Repeat("k", i+1)] = "v"
-	}
-	tests := []struct {
-		name  string
-		event contracts.AuditEvent
-		want  error
-	}{
-		{"unknown actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "robot" }), errActorType},
-		{"empty actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "" }), errActorType},
-		{"system with an actor id", with(func(e *contracts.AuditEvent) { e.ActorType = contracts.ActorSystem }), errActorIDSet},
-		{"anonymous with an actor id", with(func(e *contracts.AuditEvent) { e.ActorType = contracts.ActorAnonymous }), errActorIDSet},
-		{"user without an actor id", with(func(e *contracts.AuditEvent) { e.ActorID = uuid.Nil }), errActorIDMissing},
-		{"admin without an actor id", with(func(e *contracts.AuditEvent) { e.ActorType, e.ActorID = contracts.ActorAdmin, uuid.Nil }), errActorIDMissing},
-		{"action without module", with(func(e *contracts.AuditEvent) { e.Action = "created" }), errAction},
-		{"action upper case", with(func(e *contracts.AuditEvent) { e.Action = "Wallet.Created" }), errAction},
-		{"action with spaces", with(func(e *contracts.AuditEvent) { e.Action = "wallet.created now" }), errAction},
-		{"action too long", with(func(e *contracts.AuditEvent) { e.Action = "wallet." + strings.Repeat("a", 100) }), errAction},
-		{"entity type without id", with(func(e *contracts.AuditEvent) { e.EntityType = "wallet" }), errEntityPair},
-		{"entity id without type", with(func(e *contracts.AuditEvent) { e.EntityID = id }), errEntityPair},
-		{"entity type bad", with(func(e *contracts.AuditEvent) { e.EntityType, e.EntityID = "Wallet!", id }), errEntityType},
-		{"entity type too long", with(func(e *contracts.AuditEvent) { e.EntityType, e.EntityID = strings.Repeat("w", 51), id }), errEntityType},
-		{"too many metadata keys", with(func(e *contracts.AuditEvent) { e.Metadata = many }), errMetadataCount},
-		{"empty metadata key", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"": "v"} }), errMetadataKey},
-		{"metadata key not snake case", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"walletName": "v"} }), errMetadataKey},
-		{"metadata key with NUL", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"name\x00": "v"} }), errMetadataKey},
-		{"metadata key too long", with(func(e *contracts.AuditEvent) {
-			e.Metadata = map[string]string{strings.Repeat("k", maxMetadataKeyLen+1): "v"}
-		}), errMetadataKey},
-		{"metadata value too long", with(func(e *contracts.AuditEvent) {
-			e.Metadata = map[string]string{"note": strings.Repeat("x", maxMetadataValueLen+1)}
-		}), errMetadataValue},
-	}
-	// Validation must reject these in Go, before any database call: the
-	// tripwire fails the test if the store is reached.
 	svc := New(Deps{DB: tripwire{t}, Clock: fakes.NewClock(now), IDs: fakes.SequentialIDs()}).service
-	for _, tt := range tests {
-		if err := svc.Record(t.Context(), tt.event); !errors.Is(err, tt.want) {
-			t.Errorf("%s: Record() = %v, want %v", tt.name, err, tt.want)
+	for _, event := range []contracts.AuditEvent{
+		{ActorType: contracts.ActorUser, Action: "wallet.created"},
+		{ActorType: contracts.ActorSystem, ActorID: id, Action: "jobs.ran"},
+		{ActorType: contracts.ActorUser, ActorID: id, Action: "created"},
+		{ActorType: contracts.ActorUser, ActorID: id, Action: "wallet.created", EntityType: "wallet"},
+		{ActorType: contracts.ActorUser, ActorID: id, Action: "wallet.created", Metadata: map[string]string{"walletName": "v"}},
+	} {
+		if err := svc.Record(t.Context(), event); !errors.Is(err, contracts.ErrInvalidInput) {
+			t.Errorf("Record(%+v) = %v, want ErrInvalidInput", event, err)
 		}
-	}
-
-	real, pool := newService(t)
-	if err := real.Record(t.Context(), ok); err != nil {
-		t.Errorf("the valid base event failed: %v", err)
-	}
-	if n := len(readAll(t, pool)); n != 1 {
-		t.Errorf("rows = %d, want 1", n)
 	}
 }
 
