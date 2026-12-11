@@ -117,7 +117,11 @@ err := auditor.Record(ctx, contracts.AuditEvent{
 - **Transactions:** `Record` joins the unit of work in `ctx`, so an action and its audit row commit or roll back together.
 - **Actors:** `user` and `admin` always carry an actor id. `system` (jobs, webhooks) and `anonymous` (before sign-in: a failed sign-in, a sign-up) never do; name the area in the action, as in `admin.login_failed`.
 - **Append-only:** a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. Rows aren't foreign keys to users, so closing an account keeps its history (PRODUCT.md 8.7).
-- **Metadata:** at most 20 entries, with lowercase snake case keys. A key with a secret word (`customer_bvn`, `otp_code`, `access_key`) is redacted. A key with an account word (`recipient_account_number`) is masked to its last four characters. So is a bare 10 or 11 digit value under any key except an amount key. A NUL or invalid UTF-8 in a value becomes U+FFFD. Still, keep personal data out of metadata.
+- **Metadata:** at most 20 entries, with lowercase snake case keys. Values are cut to 512 bytes, and a NUL or invalid UTF-8 becomes U+FFFD, so user-entered text can't fail the action.
+  - A key that names a secret in any spelling is redacted: `customer_bvn`, `customerbvn`, `otp_code`, `transactionpin`, `cardno`, `access_key`.
+  - An account-number key (`recipient_account_number`, `destination_account`, `nuban`) is masked to its last four characters. `account_id` and `account_name` are kept.
+  - Any number of 10 or more digits (account, BVN, NIN, phone, card; spaces, dashes and a leading `+` allowed) is masked, unless it's a plain amount under a money key (`amount`, `kobo`, `balance`, `salary`, `fee`, `total`, `price`, `cost`). Write times as RFC 3339, not Unix numbers.
+  - Matching errs toward redacting, so a harmless key that looks secret loses its value. Still, keep personal data out of metadata.
 - **Client IP and user agent:** the IP is the connection's peer address. Behind a proxy it is the proxy's address, because `X-Forwarded-For` can be forged by any client. The user agent has invalid UTF-8 replaced and is cut to 512 bytes.
 - **In tests:** use `fakes.Auditor` to assert which events a module records.
 
