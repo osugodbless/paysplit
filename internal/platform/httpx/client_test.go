@@ -53,7 +53,7 @@ func TestClientInfo(t *testing.T) {
 // insert fail.
 func TestClientInfoRepairsInvalidUTF8(t *testing.T) {
 	t.Parallel()
-	for _, ua := range []string{"Mozilla\xff", "\xc3", "ok\xe2\x82", strings.Repeat("\xff", 600)} {
+	for _, ua := range []string{"Mozilla\xff", "\xc3", "ok\xe2\x82", strings.Repeat("\xff", 600), "Mozilla\x00", "\x00"} {
 		var got Client
 		h := ClientInfo(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			got, _ = ClientFrom(r.Context())
@@ -61,7 +61,8 @@ func TestClientInfoRepairsInvalidUTF8(t *testing.T) {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		req.Header.Set("User-Agent", ua)
 		h.ServeHTTP(httptest.NewRecorder(), req)
-		if !utf8.ValidString(got.UserAgent) || len(got.UserAgent) > MaxUserAgentLen || got.UserAgent == "" {
+		if !utf8.ValidString(got.UserAgent) || strings.Contains(got.UserAgent, "\x00") ||
+			len(got.UserAgent) > MaxUserAgentLen || got.UserAgent == "" {
 			t.Errorf("User-Agent %q became %q", ua, got.UserAgent)
 		}
 	}

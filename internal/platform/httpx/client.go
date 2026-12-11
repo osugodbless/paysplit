@@ -17,9 +17,10 @@ type Client struct {
 	// balancer this is the proxy's address; forwarded headers are not
 	// trusted, since any client can set them.
 	IP netip.Addr
-	// UserAgent is the User-Agent header with invalid UTF-8 replaced by
-	// U+FFFD (net/http accepts any byte from 0x80 up in a header, and
-	// PostgreSQL text rejects invalid UTF-8), cut to MaxUserAgentLen bytes on
+	// UserAgent is the User-Agent header with invalid UTF-8 and NUL
+	// replaced by U+FFFD (net/http accepts any byte from 0x80 up in a
+	// header, and PostgreSQL text rejects both; net/http rejects a NUL
+	// today, but nothing here should depend on that), cut to MaxUserAgentLen bytes on
 	// a character boundary. It is client-supplied: never trust it.
 	UserAgent string
 }
@@ -30,7 +31,8 @@ type clientKey struct{}
 // ClientFrom. Audit records use it.
 func ClientInfo(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c := Client{UserAgent: truncate(strings.ToValidUTF8(r.UserAgent(), "\uFFFD"), MaxUserAgentLen)}
+		ua := strings.ReplaceAll(strings.ToValidUTF8(r.UserAgent(), "\uFFFD"), "\x00", "\uFFFD")
+		c := Client{UserAgent: truncate(ua, MaxUserAgentLen)}
 		if addr, err := netip.ParseAddr(remoteIP(r)); err == nil {
 			c.IP = addr.Unmap()
 		}
