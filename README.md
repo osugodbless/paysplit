@@ -13,6 +13,7 @@ The API reads environment variables, plus a `.env` file in the working directory
 | `APP_ENVIRONMENT` | no | `development` | |
 | `APP_VERSION` | no | `1.0.0` | |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
+| `CORS_ALLOWED_ORIGINS` | no | none | Comma-separated browser origins allowed to call the API, such as `https://app.example.com`. Exact `scheme://host[:port]` only, no wildcard |
 
 At startup, every variable is checked. If any are missing or invalid, the API exits and lists all of the problems in one log line. Error messages never include a secret's value.
 
@@ -21,6 +22,58 @@ At startup, every variable is checked. If any are missing or invalid, the API ex
 Logs are JSON lines on stdout. Before a line is written, values under keys that look secret are replaced with `[REDACTED]`. Those keys include passwords, tokens, keys, signatures, cookies, authorization headers, database URLs, BVN, NIN, OTP and PIN. Account numbers keep only their last four digits.
 
 Redaction works on keys only. It can't see inside a struct passed with `slog.Any`, a map, or the text of an error message. Log individual fields, and give any type that holds sensitive data a `LogValue` method (see `config.Secret`).
+
+## HTTP API
+
+### Responses
+
+Every response body is a JSON envelope with exactly one key.
+
+Success:
+
+```json
+{"data": {"id": "0193f0a2-7c1e-7b55-9d2a-3f4e5a6b7c8d", "email": "ada@example.com"}}
+```
+
+Failure:
+
+```json
+{"error": {"code": "invalid_input", "message": "one or more fields are invalid", "request_id": "5f0c7a52-0a3e-4f0e-9b8b-8f4b3f2d1c6a", "fields": {"email": "Email address is not valid"}}}
+```
+
+- `code` is stable. Clients should switch on it, never on `message`, which may change.
+- `request_id` matches the `X-Request-ID` response header and the server logs. A client may send its own `X-Request-ID` (1 to 64 characters from `A-Z a-z 0-9 . _ : -`); anything else is replaced with a new UUID.
+- `fields` appears only on validation errors.
+
+Errors map to statuses by kind (`internal/contracts/errors.go`):
+
+| Status | When | Example `code` |
+| --- | --- | --- |
+| 400 | Invalid fields or a malformed body | `invalid_input`, `malformed_body` |
+| 401 | Not signed in, or wrong credentials | `invalid_credentials` |
+| 403 | Signed in, but not allowed | `forbidden` |
+| 404 | No such resource or route | `not_found`, `user_not_found` |
+| 405 | Route exists, method doesn't (`Allow` header lists the methods) | `method_not_allowed` |
+| 409 | Clashes with current state | `user_already_exists` |
+| 413 | Body over 1 MiB | `body_too_large` |
+| 415 | `Content-Type` is not `application/json` | `unsupported_media_type` |
+| 422 | Well formed, but a product rule forbids it | `business_rule_violated` |
+| 429 | Too many requests | `rate_limited` |
+| 500 | Anything unexpected. The detail is logged, never sent | `internal_error` |
+| 503 | The request ran out of time (8s), or `/readyz` failed | `timeout`, `not_ready` |
+
+Request bodies must be `Content-Type: application/json`, a single JSON object with no unknown fields, and at most 1 MiB.
+
+### Health checks
+
+- `GET /healthz`: liveness. `200` whenever the process can serve HTTP; it never checks the database, so a database outage doesn't get the process restarted.
+- `GET /readyz`: readiness. `200` when the database answers a ping within 2s, otherwise `503 not_ready`. The reason is logged, not returned.
+
+### Middleware
+
+Every request passes through, outermost first: request ID, access log (method, path without the query string, status, bytes, duration, client IP, request ID), panic recovery (500 envelope, stack logged), security headers (`no-store`, `nosniff`, HSTS, deny framing), CORS (only for `CORS_ALLOWED_ORIGINS`, never with credentials) and an 8s deadline on the request context.
+
+Handlers must pass `r.Context()` to every call that does I/O. The deadline only stops work that watches the context.
 
 ## Database
 
