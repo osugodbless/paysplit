@@ -67,6 +67,11 @@ Errors map to statuses by kind (`internal/contracts/errors.go`):
 
 Request bodies must be `Content-Type: application/json`, a single JSON object with no unknown fields, and at most 1 MiB.
 
+### API docs
+
+- **Spec:** [`api/openapi.yaml`](api/openapi.yaml) (and `.json`), OpenAPI 3.1, generated from the `swag` annotations on each handler. Run `make docs` after changing a route or its annotations, and commit the result; never edit `api/` by hand. CI runs `make docs-check` and fails when the committed spec is stale, and a test fails when a served route is undocumented.
+- **Postman:** import [`postman/paysplit.postman_collection.json`](postman/paysplit.postman_collection.json) and an environment from `postman/` (`local` sets `baseUrl` to `http://localhost:8080`; fill in `baseUrl` in `production`). In Postman: **Import**, choose the files, then pick the environment at the top right. Each request checks its status and the envelope shape.
+
 ### Health checks
 
 Every route, health checks included, is under `/v1/`. The API refuses to start if a module registers a route outside it.
