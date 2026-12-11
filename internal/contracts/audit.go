@@ -39,12 +39,13 @@ type AuditEvent struct {
 	EntityID   uuid.UUID
 	// Metadata holds a few short details, at most 20, under lowercase
 	// snake case keys; values over 512 bytes are cut. Before storing, a key
-	// that names a secret in any spelling (password, token, key, bvn, nin,
-	// otp, pin, card, ...) has its value redacted, an account-number key is
-	// masked to the last four characters, and any number of 10 or more
-	// digits is masked unless it is a plain amount under a money key. Still,
-	// never put personal data here on purpose: audit rows are kept when an
-	// account is closed.
+	// that names a secret in a common spelling (password, pwd, token, key,
+	// bvn, nin, otp, pin, card, auth_code, ...) has its value redacted, an
+	// account-number key is masked to the last four characters, and every
+	// number of 10 or more digits, even inside text, is masked unless the
+	// value is a plain amount under a money key. This is a safety net, not
+	// a guarantee: never put secrets or personal data here on purpose, as
+	// audit rows are kept when an account is closed.
 	Metadata map[string]string
 }
 
