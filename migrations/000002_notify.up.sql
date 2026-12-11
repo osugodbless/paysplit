@@ -1,5 +1,5 @@
--- Notifications and their email outbox (PRODUCT.md FR-24). user_id is not a
--- foreign key: users belong to the auth module.
+-- Notifications and their email outbox. user_id is not a foreign key: users
+-- belong to the auth module.
 
 CREATE SCHEMA notify;
 
@@ -14,7 +14,7 @@ CREATE TABLE notify.notifications (
     created_at timestamptz NOT NULL,
     read_at    timestamptz,
 
-    -- One notice per event (FR-24: duplicate notifications are avoided).
+    -- A repeated event must not notify twice.
     CONSTRAINT notifications_once_per_event UNIQUE (user_id, type, event_key)
 );
 

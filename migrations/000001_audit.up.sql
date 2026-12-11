@@ -1,5 +1,5 @@
--- Append-only audit log (PRODUCT.md FR-26, FR-29, FR-33). Actors are not
--- foreign keys, so closed accounts keep their history (PRODUCT.md 8.7).
+-- Append-only audit log. Actors are not foreign keys, so closed accounts
+-- keep their history.
 
 CREATE SCHEMA audit;
 
