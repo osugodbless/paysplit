@@ -31,53 +31,72 @@ func TestRedactCutsLongValues(t *testing.T) {
 func TestRedact(t *testing.T) {
 	t.Parallel()
 	const r = "[REDACTED]"
-	tests := []struct{ key, value, want string }{
-		// Secret words anywhere in the key, including the spellings the log
-		// rules miss because they match whole keys only.
-		{"password", "hunter2", r},
-		{"new_password", "hunter2", r},
-		{"bvn", "22222222222", r},
-		{"customer_bvn", "22222222222", r},
-		{"bvn_number", "22222222222", r},
-		{"user_nin", "11111111111", r},
-		{"nin_number", "11111111111", r},
-		{"otp_code", "123456", r},
-		{"pin_code", "1234", r},
-		{"card_pan", "4084084084084081", r},
-		{"credentials", "user:pass", r},
-		{"access_key", "AKIA...", r},
-		{"refresh_token", "eyJ...", r},
-		{"paystack_secret_key", "sk_test_x", r},
-		{"webhook_signature", "abc", r},
-		// Account words mask to the last four characters.
-		{"account_number", "0123456789", "******6789"},
-		{"recipient_account_number", "0123456789", "******6789"},
-		{"destination_account", "0123456789", "******6789"},
-		{"bank_account_no", "0123456789", "******6789"},
-		{"bank_acct_no", "0123456789", "******6789"},
-		{"account", "0123456789", "******6789"},
-		{"nuban", "0123456789", "******6789"},
-		{"account", "12", "**"},
-		// Backstop: a bare 10 or 11 digit value under any other key.
-		{"note", "0123456789", "******6789"},
-		{"phone", "08012345678", "*******5678"},
-		{"value", " 22222222222 ", "*******2222"},
-		// Kept: ordinary values, words that only contain a secret word,
-		// amounts, and numbers of other lengths.
-		{"name", "Rent", "Rent"},
-		{"pinned", "true", "true"},
-		{"company", "Acme", "Acme"},
-		{"spinner", "x", "x"},
-		{"amount_kobo", "5000000000", "5000000000"},
-		{"amount", "50000000000", "50000000000"},
-		{"count", "123456789", "123456789"},
-		{"rule_id", "0193f0a2-7c1e-7b55-9d2a-000000000001", "0193f0a2-7c1e-7b55-9d2a-000000000001"},
-		{"reference", "PS_0123456789", "PS_0123456789"},
-		{"total", "123456789012", "123456789012"},
-		// Cleaning happens before the rules.
-		{"name", "a\x00b", "a�b"},
-		{"note", "caf\xe9", "caf�"},
+	type c struct{ key, value, want string }
+	var tests []c
+
+	// Secret keys, in snake case, one word, plural and numbered spellings.
+	for _, key := range []string{
+		"password", "new_password", "passcode", "pass_code", "passphrase", "passwd",
+		"bvn", "customer_bvn", "customerbvn", "bvn_number", "bvnnumber", "bvns", "bvn2",
+		"nin", "user_nin", "nin_number", "ninnumber", "nins",
+		"otp", "otp_code", "otpcode", "otps", "totp", "mfa_code", "verification_code",
+		"pin", "pin_code", "pincode", "pins", "pin1", "pin2", "transaction_pin", "transactionpin", "transactionpin2", "newpin", "backup_card1",
+		"card", "card_no", "cardno", "card_number", "card_pan", "pan", "cvv", "cvv2", "cvc", "security_code",
+		"credentials", "access_key", "accesskey", "authkey", "api_key", "keys", "idempotency_key",
+		"refresh_token", "jwt", "bearer", "session_id", "sessionid", "paystack_secret_key", "webhook_signature",
+	} {
+		for _, v := range []string{"1234", "4084084084084081", "222-333-44455", "hunter2"} {
+			tests = append(tests, c{key, v, r})
+		}
 	}
+	// Account-number keys keep the last four characters.
+	for _, key := range []string{
+		"account", "account_number", "recipient_account_number", "destination_account",
+		"recipientaccount", "bank_account_no", "bank_acct_no", "acct", "acc_number",
+		"accno", "nuban", "iban",
+	} {
+		tests = append(tests, c{key, "0123456789", "******6789"})
+	}
+	tests = append(tests,
+		c{"account", "12", "**"},
+		c{"account_number", " 0123456789 ", "******6789"},
+
+		// Keys that only mention an account keep their value.
+		c{"account_id", "0193f0a2-7c1e-7b55-9d2a-3f4e5a6b7c8d", "0193f0a2-7c1e-7b55-9d2a-3f4e5a6b7c8d"},
+		c{"account_name", "Ada Obi", "Ada Obi"},
+		c{"account_status", "active", "active"},
+
+		// Backstop: long numbers under any other key, in any common format.
+		c{"note", "0123456789", "******6789"},
+		c{"phone", "08012345678", "*******5678"},
+		c{"phone", "+2348012345678", "**********5678"},
+		c{"value", " 22222222222 ", "*******2222"},
+		c{"value", "222-333-44455", "*********4455"},
+		c{"ref", "4084 0840 8408 4081", "***************4081"},
+		c{"amount", "4084-0840-8408-4081", "***************4081"}, // not plain digits, so not money
+
+		// Money keys keep plain-digit amounts of any size.
+		c{"amount", "50000000000", "50000000000"},
+		c{"amount_kobo", "5000000000", "5000000000"},
+		c{"balance", "1500000000", "1500000000"},
+		c{"salary", "1500000000", "1500000000"},
+		c{"fee", "1500000000", "1500000000"},
+		c{"total_kobo_due", "1500000000", "1500000000"},
+
+		// Ordinary values, and words that only contain a short stem inside.
+		c{"name", "Rent", "Rent"},
+		c{"shipping", "express", "express"},
+		c{"remaining", "3", "3"},
+		c{"company", "Acme", "Acme"},
+		c{"count", "123456789", "123456789"},
+		c{"rule_id", "0193f0a2-7c1e-7b55-9d2a-000000000001", "0193f0a2-7c1e-7b55-9d2a-000000000001"},
+		c{"reference", "PS_0123456789", "PS_0123456789"},
+		c{"status", "pending", "pending"},
+
+		// Cleaning happens before the rules.
+		c{"name", "a\x00b", "a\uFFFDb"},
+		c{"note", "caf\xe9", "caf\uFFFD"},
+	)
 	for _, tt := range tests {
 		got := redact(map[string]string{tt.key: tt.value})[tt.key]
 		if got != tt.want {
