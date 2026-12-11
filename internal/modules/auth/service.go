@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -11,10 +12,11 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const (
-	// dummyHash is a bcrypt hash of a random password used for timing attack mitigation.
-	dummyHash = "$2a$10$WkcuMITsGEtdm/ScvldHzekBfu9qXc0ANJZa3lcF7qvER0Nag2s1S"
-)
+// dummyHash is a bcrypt hash of a random password. Login compares against it
+// when the email is unknown, so an unknown email takes as long as a wrong
+// password. Its cost must match the cost new hashes are made with (a test
+// pins this).
+const dummyHash = "$2a$10$WkcuMITsGEtdm/ScvldHzekBfu9qXc0ANJZa3lcF7qvER0Nag2s1S"
 
 func ValidateUser(v *validator.Validator, email, password string) {
 	// Email validation
@@ -28,11 +30,15 @@ func ValidateUser(v *validator.Validator, email, password string) {
 
 type AuthService struct {
 	store contracts.AuthStore
+	// compare checks a password against a bcrypt hash. Tests replace it to
+	// observe which hash Login compared against.
+	compare func(hash, password []byte) error
 }
 
 func NewAuthService(store contracts.AuthStore) *AuthService {
 	return &AuthService{
-		store: store,
+		store:   store,
+		compare: bcrypt.CompareHashAndPassword,
 	}
 }
 
@@ -79,16 +85,19 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*contr
 	}
 
 	user, err := s.store.GetUserByEmail(ctx, email)
+	if errors.Is(err, contracts.ErrUserNotFound) {
+		// An unknown email must look exactly like a wrong password: same
+		// error, and a bcrypt compare so it takes the same time.
+		_ = s.compare([]byte(dummyHash), []byte(password))
+		return nil, contracts.ErrInvalidCredentials
+	}
 	if err != nil {
-		// Mitigate timing attacks
-		_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), []byte(password))
-
+		// The lookup itself failed; that is a server error, not a bad login.
 		return nil, fmt.Errorf("auth service: login: %w", err)
 	}
 
-	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password))
-	if err != nil {
-		return nil, fmt.Errorf("auth service: login: %w", contracts.ErrInvalidCredentials)
+	if err := s.compare([]byte(user.PasswordHash), []byte(password)); err != nil {
+		return nil, contracts.ErrInvalidCredentials
 	}
 
 	return user, nil
