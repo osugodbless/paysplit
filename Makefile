@@ -17,11 +17,14 @@ DB_CONTAINER_NAME=paysplit_db
 DB_USER=paysplit
 DB_NAME=paysplitdb
 
+# Tool versions, kept in step with .github/workflows/ci.yml
+GOVULNCHECK_VERSION=v1.11.0
+
 # Build variables
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all build clean test lint fmt run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
+.PHONY: all build clean test lint fmt fmt-check vet vuln hooks test-hooks ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
 
 all: fmt test build
 
@@ -50,6 +53,30 @@ lint:
 fmt:
 	$(GO) fmt ./...
 	$(GO) vet ./...
+
+## fmt-check: Fail if any Go file is not gofmt clean (changes nothing)
+fmt-check:
+	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "not gofmt clean:"; echo "$$out"; exit 1; fi
+
+## vet: Run go vet
+vet:
+	$(GO) vet ./...
+
+## vuln: Scan for known vulnerabilities in code paths the module calls
+vuln:
+	$(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+## hooks: Install the pre-commit gate (format, vet, changed-package tests)
+hooks:
+	git config core.hooksPath scripts/githooks
+	@echo "pre-commit hook installed from scripts/githooks"
+
+## test-hooks: Test the pre-commit hook against throwaway repos
+test-hooks:
+	./scripts/githooks/pre-commit_test.sh
+
+## ci: Run the same checks as GitHub Actions, locally
+ci: fmt-check vet lint test vuln test-hooks
 
 ## run: Build and run the application
 run: build

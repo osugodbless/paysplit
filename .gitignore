@@ -2,3 +2,6 @@
 .mcp.json
 WORK_PLAN.md
 PRODUCT.md
+coverage.out
+coverage.html
+bin/

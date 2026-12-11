@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# PaySplit pre-commit gate. Install with `make hooks`.
+#
+# For the Go files staged in this commit:
+#   1. gofmt on the staged content (what will be committed, not the working tree)
+#   2. go vet on the packages those files belong to
+#   3. go test on the same packages
+# Budget: under 2 seconds with a warm build cache. CI runs the full suite.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+start=$(date +%s%N)
+
+mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
+if [ "${#files[@]}" -eq 0 ]; then
+	exit 0
+fi
+
+fail() {
+	echo "pre-commit: $1" >&2
+	exit 1
+}
+
+# 1. Format, on the staged blob.
+unformatted=()
+for f in "${files[@]}"; do
+	if [ -n "$(git show ":$f" | gofmt -l 2>&1)" ]; then
+		unformatted+=("$f")
+	fi
+done
+if [ "${#unformatted[@]}" -gt 0 ]; then
+	printf '  %s\n' "${unformatted[@]}" >&2
+	fail "files above are not gofmt clean (or do not parse); run 'gofmt -w' on them and stage again"
+fi
+
+# Packages touched by the commit, skipping directories with no Go files left.
+mapfile -t pkgs < <(
+	for f in "${files[@]}"; do dirname "$f"; done | sort -u | while read -r d; do
+		if compgen -G "$d/*.go" >/dev/null; then echo "./$d"; fi
+	done
+)
+if [ "${#pkgs[@]}" -eq 0 ]; then
+	exit 0
+fi
+
+# 2. Vet. 3. Tests. These read the working tree, so stage whole files.
+go vet "${pkgs[@]}" || fail "go vet failed"
+if ! out=$(go test "${pkgs[@]}" 2>&1); then
+	echo "$out" >&2
+	fail "tests failed"
+fi
+
+elapsed_ms=$((($(date +%s%N) - start) / 1000000))
+if [ "$elapsed_ms" -gt 2000 ]; then
+	echo "pre-commit: passed in ${elapsed_ms}ms, over the 2s budget" >&2
+fi

@@ -209,7 +209,7 @@ func TestUnitOfWork(t *testing.T) {
 				t.Fatalf("Do() = %v, want nil", err)
 			}
 			// The contract says "unchanged": the exact value, not a rewrap.
-			if tc.wantErr != nil && err != tc.wantErr { //nolint:errorlint // identity is the point
+			if tc.wantErr != nil && err != tc.wantErr {
 				t.Fatalf("Do() = %#v, want exactly %#v", err, tc.wantErr)
 			}
 			if got := u.Begun(); got != 1 {

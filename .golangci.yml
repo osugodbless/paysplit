@@ -1,0 +1,38 @@
+# golangci-lint v2 configuration. The source of truth for `make lint` and CI.
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose # HTTP response bodies are closed
+    - contextcheck # context is propagated, not replaced
+    - copyloopvar
+    - durationcheck
+    - errorlint # errors.Is / errors.As instead of == and type assertions
+    - gosec
+    - misspell
+    - nilerr # returning nil when an error was checked
+    - noctx # outbound HTTP requests carry a context
+    - nolintlint # every //nolint names a linter and gives a reason
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      # Tests assert exact error identity on purpose (a contract says an
+      # error comes back "unchanged"), which errorlint would reject.
+      - path: _test\.go
+        linters:
+          - errorlint
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
