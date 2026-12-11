@@ -179,6 +179,9 @@ func TestHandleLoginSameResponseForUnknownEmailAndWrongPassword(t *testing.T) {
 	if !bytes.Equal(unknownBody, wrongBody) {
 		t.Errorf("bodies differ:\nunknown email:  %s\nwrong password: %s", unknownBody, wrongBody)
 	}
+	if !bytes.Contains(wrongBody, []byte(`"code":"invalid_credentials"`)) {
+		t.Errorf("body = %s, want code invalid_credentials", wrongBody)
+	}
 	if !bytes.Contains(wrongBody, []byte(contracts.ErrInvalidCredentials.Error())) {
 		t.Errorf("body = %s, want the invalid credentials message", wrongBody)
 	}
