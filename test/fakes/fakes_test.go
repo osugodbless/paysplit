@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/test/fakes"
 )
 
@@ -285,5 +286,49 @@ func TestUnitOfWorkConcurrent(t *testing.T) {
 	wg.Wait()
 	if u.Begun() != 50 || u.Commits() != 25 || u.Rollbacks() != 25 {
 		t.Errorf("begun=%d commits=%d rollbacks=%d, want 50/25/25", u.Begun(), u.Commits(), u.Rollbacks())
+	}
+}
+
+func TestAuditor(t *testing.T) {
+	t.Parallel()
+	a := &fakes.Auditor{}
+	md := map[string]string{"k": "v"}
+	ev := contracts.AuditEvent{ActorType: contracts.ActorSystem, Action: "jobs.ran", Metadata: md}
+
+	if err := a.Record(t.Context(), ev); err != nil {
+		t.Fatal(err)
+	}
+	md["k"] = "changed after recording"
+	got := a.Events()
+	if len(got) != 1 || got[0].Action != "jobs.ran" || got[0].Metadata["k"] != "v" {
+		t.Errorf("Events() = %+v, want the event as recorded", got)
+	}
+	got[0].Action = "tampered"
+	if a.Events()[0].Action != "jobs.ran" {
+		t.Error("Events() returned the internal slice")
+	}
+
+	boom := errors.New("db down")
+	a.Err = boom
+	if err := a.Record(t.Context(), ev); !errors.Is(err, boom) {
+		t.Errorf("Record() = %v, want %v", err, boom)
+	}
+	if n := len(a.Events()); n != 1 {
+		t.Errorf("a failed Record was kept: %d events", n)
+	}
+}
+
+func TestAuditorConcurrent(t *testing.T) {
+	t.Parallel()
+	a := &fakes.Auditor{}
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Go(func() {
+			_ = a.Record(context.Background(), contracts.AuditEvent{ActorType: contracts.ActorSystem, Action: "jobs.ran"})
+		})
+	}
+	wg.Wait()
+	if n := len(a.Events()); n != 50 {
+		t.Errorf("events = %d, want 50", n)
 	}
 }
