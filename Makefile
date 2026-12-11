@@ -21,7 +21,7 @@ DB_NAME=paysplitdb
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all build clean test lint fmt run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
+.PHONY: all build clean test lint fmt hooks test-hooks run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
 
 all: fmt test build
 
@@ -50,6 +50,15 @@ lint:
 fmt:
 	$(GO) fmt ./...
 	$(GO) vet ./...
+
+## hooks: Install the pre-commit gate (format, vet, changed-package tests)
+hooks:
+	git config core.hooksPath scripts/githooks
+	@echo "pre-commit hook installed from scripts/githooks"
+
+## test-hooks: Test the pre-commit hook against throwaway repos
+test-hooks:
+	./scripts/githooks/pre-commit_test.sh
 
 ## run: Build and run the application
 run: build
