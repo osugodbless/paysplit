@@ -8,16 +8,23 @@ import (
 
 var notReadyBody = ErrorBody{Code: "not_ready", Message: "the service is not ready to take requests"}
 
+// Health is the liveness payload.
+type Health struct {
+	Status  string `json:"status" example:"ok"`
+	Version string `json:"version" example:"1.0.0"`
+}
+
+// Ready is the readiness payload.
+type Ready struct {
+	Status string `json:"status" example:"ready"`
+}
+
 // Healthz answers liveness probes: 200 as long as the process can serve
 // HTTP. It checks no dependencies, so a database outage never gets the
 // process restarted.
 func Healthz(res *Responder, version string) http.Handler {
-	type health struct {
-		Status  string `json:"status"`
-		Version string `json:"version"`
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		res.Data(w, r, http.StatusOK, health{Status: "ok", Version: version})
+		res.Data(w, r, http.StatusOK, Health{Status: "ok", Version: version})
 	})
 }
 
@@ -25,9 +32,6 @@ func Healthz(res *Responder, version string) http.Handler {
 // timeout (all checks share it), otherwise 503 not_ready. Which check failed
 // and why is logged, never sent: the endpoint is public.
 func Readyz(res *Responder, timeout time.Duration, checks map[string]func(context.Context) error) http.Handler {
-	type ready struct {
-		Status string `json:"status"`
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
@@ -39,6 +43,6 @@ func Readyz(res *Responder, timeout time.Duration, checks map[string]func(contex
 				return
 			}
 		}
-		res.Data(w, r, http.StatusOK, ready{Status: "ready"})
+		res.Data(w, r, http.StatusOK, Ready{Status: "ready"})
 	})
 }

@@ -27,20 +27,23 @@ func NewResponder(log *slog.Logger) *Responder {
 // ErrorBody is the value of "error" in a failure response.
 type ErrorBody struct {
 	// Code is stable and machine-readable; clients switch on it.
-	Code string `json:"code"`
+	Code string `json:"code" example:"invalid_input"`
 	// Message is safe to show to the client. It may change; never match on it.
-	Message string `json:"message"`
+	Message string `json:"message" example:"one or more fields are invalid"`
 	// RequestID matches the X-Request-ID response header and the server logs.
-	RequestID string `json:"request_id,omitempty"`
+	RequestID string `json:"request_id,omitempty" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"`
 	// Fields holds per-field validation messages (400 invalid_input only).
 	Fields map[string]string `json:"fields,omitempty"`
 }
 
-type dataEnvelope struct {
-	Data any `json:"data"`
+// Envelope is a success response body. API docs name the payload type,
+// e.g. httpx.Envelope[contracts.SignupResponse].
+type Envelope[T any] struct {
+	Data T `json:"data"`
 }
 
-type errorEnvelope struct {
+// ErrorEnvelope is a failure response body.
+type ErrorEnvelope struct {
 	Error ErrorBody `json:"error"`
 }
 
@@ -48,7 +51,7 @@ type errorEnvelope struct {
 // on w before calling. If data cannot be encoded, nothing has been sent yet,
 // so the client gets a 500 error envelope instead.
 func (res *Responder) Data(w http.ResponseWriter, r *http.Request, status int, data any) {
-	payload, err := json.Marshal(dataEnvelope{Data: data})
+	payload, err := json.Marshal(Envelope[any]{Data: data})
 	if err != nil {
 		res.Error(w, r, err)
 		return
@@ -81,7 +84,7 @@ func (res *Responder) Error(w http.ResponseWriter, r *http.Request, err error) {
 func (res *Responder) writeError(w http.ResponseWriter, r *http.Request, status int, body ErrorBody) {
 	body.RequestID = RequestIDFrom(r.Context())
 	// An ErrorBody holds only strings, so encoding cannot fail.
-	payload, _ := json.Marshal(errorEnvelope{Error: body})
+	payload, _ := json.Marshal(ErrorEnvelope{Error: body})
 	res.write(w, r, status, payload)
 }
 
