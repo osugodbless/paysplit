@@ -1,14 +1,36 @@
+// Package config reads the application configuration from environment
+// variables (and a local .env file, if present). It fails fast: Load checks
+// every variable and reports every problem at once, so the process never
+// starts half configured.
 package config
 
 import (
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
+var (
+	// ErrMissing means a required variable is unset or empty.
+	ErrMissing = errors.New("is required")
+	// ErrInvalid means a variable is set to a value that cannot be used.
+	ErrInvalid = errors.New("is invalid")
+	// ErrLiveKey means a live Paystack key was configured. PaySplit runs on
+	// Paystack test mode only and refuses to start with a live key.
+	ErrLiveKey = errors.New("is a live Paystack key; PaySplit runs on Paystack test mode only")
+)
+
+// paystackTestKeyPrefix is the prefix of every Paystack test secret key.
+// Source: the Paystack MCP server, which only accepts sk_test_* keys.
+const paystackTestKeyPrefix = "sk_test_"
+
+// ServerConfig configures the HTTP server.
 type ServerConfig struct {
 	Host    string
 	Port    int
@@ -16,53 +38,144 @@ type ServerConfig struct {
 	Version string
 }
 
+// DBConfig configures the database connection.
 type DBConfig struct {
-	URL string
+	// URL holds a password, so it is a Secret.
+	URL Secret
 }
 
-// AppConfig combines all configurations
+// LogConfig configures the logger.
+type LogConfig struct {
+	Level slog.Level
+}
+
+// PaystackConfig configures the Paystack client.
+type PaystackConfig struct {
+	// SecretKey is always a test key (sk_test_...); Load refuses anything else.
+	SecretKey Secret
+}
+
+// AppConfig combines all configurations.
 type AppConfig struct {
-	Server ServerConfig
-	DB     DBConfig
+	Server   ServerConfig
+	DB       DBConfig
+	Log      LogConfig
+	Paystack PaystackConfig
 }
 
+// Load reads .env from the working directory if it exists (variables already
+// in the environment win), then builds the configuration from the
+// environment.
 func Load() (*AppConfig, error) {
 	err := godotenv.Load(filepath.Join(".", ".env"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+		return nil, fmt.Errorf("load .env: %w", err)
 	}
-
-	dbURL := getEnv("DB_URL", "")
-	if dbURL == "" {
-		return nil, errors.New("DB_URL is required")
-	}
-
-	return &AppConfig{
-		Server: ServerConfig{
-			Host:    getEnv("APP_HOST", "localhost"),
-			Port:    getEnvInt("APP_PORT", 8080),
-			Env:     getEnv("APP_ENVIRONMENT", "development"),
-			Version: getEnv("APP_VERSION", "1.0.0"),
-		},
-		DB: DBConfig{
-			URL: dbURL,
-		},
-	}, nil
-
+	return FromEnv(os.Getenv)
 }
 
-func getEnv(key, def string) string {
-	if v, ok := os.LookupEnv(key); ok && v != "" {
+// FromEnv builds the configuration from getenv, which returns "" for an
+// unset variable. It returns every problem found, joined, and never echoes a
+// secret value in an error.
+func FromEnv(getenv func(string) string) (*AppConfig, error) {
+	e := env{getenv: getenv}
+
+	cfg := &AppConfig{
+		Server: ServerConfig{
+			Host:    e.str("APP_HOST", "localhost"),
+			Port:    e.port("APP_PORT", 8080),
+			Env:     e.str("APP_ENVIRONMENT", "development"),
+			Version: e.str("APP_VERSION", "1.0.0"),
+		},
+		DB: DBConfig{
+			URL: Secret(e.required("DB_URL")),
+		},
+		Log: LogConfig{
+			Level: e.level("LOG_LEVEL", slog.LevelInfo),
+		},
+		Paystack: PaystackConfig{
+			SecretKey: e.paystackTestKey("PAYSTACK_SECRET_KEY"),
+		},
+	}
+
+	if err := errors.Join(e.errs...); err != nil {
+		return nil, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return cfg, nil
+}
+
+// env reads variables and collects every problem instead of stopping at the
+// first one.
+type env struct {
+	getenv func(string) string
+	errs   []error
+}
+
+func (e *env) fail(key string, err error, detail string) {
+	if detail != "" {
+		e.errs = append(e.errs, fmt.Errorf("%s %w: %s", key, err, detail))
+		return
+	}
+	e.errs = append(e.errs, fmt.Errorf("%s %w", key, err))
+}
+
+func (e *env) get(key string) string { return strings.TrimSpace(e.getenv(key)) }
+
+func (e *env) str(key, def string) string {
+	if v := e.get(key); v != "" {
 		return v
 	}
 	return def
 }
 
-func getEnvInt(key string, def int) int {
-	if v, ok := os.LookupEnv(key); ok && v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
+func (e *env) required(key string) string {
+	v := e.get(key)
+	if v == "" {
+		e.fail(key, ErrMissing, "")
 	}
-	return def
+	return v
+}
+
+func (e *env) port(key string, def int) int {
+	v := e.get(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 65535 {
+		e.fail(key, ErrInvalid, fmt.Sprintf("want a port number from 1 to 65535, got %q", v))
+		return def
+	}
+	return n
+}
+
+func (e *env) level(key string, def slog.Level) slog.Level {
+	v := e.get(key)
+	if v == "" {
+		return def
+	}
+	var l slog.Level
+	if err := l.UnmarshalText([]byte(v)); err != nil {
+		e.fail(key, ErrInvalid, fmt.Sprintf("want debug, info, warn or error, got %q", v))
+		return def
+	}
+	return l
+}
+
+// paystackTestKey requires a Paystack test secret key. Error messages name
+// the kind of key found, never the key itself.
+func (e *env) paystackTestKey(key string) Secret {
+	v := e.get(key)
+	switch {
+	case v == "":
+		e.fail(key, ErrMissing, "set a Paystack test secret key (sk_test_...)")
+	case strings.HasPrefix(v, "sk_live_") || strings.HasPrefix(v, "pk_live_"):
+		e.fail(key, ErrLiveKey, "")
+	case !strings.HasPrefix(v, paystackTestKeyPrefix) || len(v) == len(paystackTestKeyPrefix) ||
+		strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r > '~' }):
+		e.fail(key, ErrInvalid, "want a Paystack test secret key starting with sk_test_")
+	default:
+		return Secret(v)
+	}
+	return ""
 }

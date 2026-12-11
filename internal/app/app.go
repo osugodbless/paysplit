@@ -24,7 +24,7 @@ type App struct {
 // Build connects to the database, wires every module and prepares the HTTP
 // server. The caller must call Close when done.
 func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
-	pool, err := database.OpenDB(cfg.DB.URL)
+	pool, err := database.OpenDB(cfg.DB.URL.Reveal())
 	if err != nil {
 		return nil, err
 	}
