@@ -1,0 +1,140 @@
+package notify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/database"
+)
+
+type store struct {
+	db database.Querier
+}
+
+// insertNotification returns false if the event was already recorded.
+func (s *store) insertNotification(ctx context.Context, r notificationRow) (bool, error) {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO notify.notifications (id, user_id, type, event_key, title, body, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT ON CONSTRAINT notifications_once_per_event DO NOTHING`,
+		r.ID, r.UserID, r.Type, r.EventKey, r.Title, r.Body, r.CreatedAt)
+	if err != nil {
+		return false, fmt.Errorf("insert notification: %w", mapError(err))
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (s *store) insertOutbox(ctx context.Context, id, notificationID uuid.UUID, now time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO notify.email_outbox (id, notification_id, status, next_attempt_at, created_at)
+		VALUES ($1, $2, 'pending', $3, $3)`,
+		id, notificationID, now)
+	if err != nil {
+		return fmt.Errorf("insert email outbox: %w", mapError(err))
+	}
+	return nil
+}
+
+// emailEnabled is true when the user has not switched the type off.
+func (s *store) emailEnabled(ctx context.Context, userID uuid.UUID, t contracts.NotificationType) (bool, error) {
+	var enabled bool
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT email_enabled FROM notify.notification_preferences WHERE user_id = $1 AND type = $2`,
+		userID, string(t)).Scan(&enabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read preference: %w", mapError(err))
+	}
+	return enabled, nil
+}
+
+func (s *store) upsertPreference(ctx context.Context, userID uuid.UUID, t contracts.NotificationType, enabled bool, now time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO notify.notification_preferences (user_id, type, email_enabled, updated_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (user_id, type) DO UPDATE SET email_enabled = EXCLUDED.email_enabled, updated_at = EXCLUDED.updated_at`,
+		userID, string(t), enabled, now)
+	if err != nil {
+		return fmt.Errorf("save preference: %w", mapError(err))
+	}
+	return nil
+}
+
+// claimDue takes up to limit due rows, counts the attempt and pushes them
+// to leaseUntil. SKIP LOCKED lets several workers claim without overlap.
+func (s *store) claimDue(ctx context.Context, now, leaseUntil time.Time, limit int) ([]claimed, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		UPDATE notify.email_outbox o
+		SET attempts = o.attempts + 1, next_attempt_at = $2
+		FROM notify.notifications n
+		WHERE n.id = o.notification_id
+		  AND o.id IN (
+			SELECT id FROM notify.email_outbox
+			WHERE status = 'pending' AND next_attempt_at <= $1
+			ORDER BY next_attempt_at
+			LIMIT $3
+			FOR UPDATE SKIP LOCKED)
+		RETURNING o.id, o.attempts, n.user_id, n.title, n.body`,
+		now, leaseUntil, limit)
+	if err != nil {
+		return nil, fmt.Errorf("claim email outbox: %w", mapError(err))
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (claimed, error) {
+		var c claimed
+		err := r.Scan(&c.ID, &c.Attempts, &c.UserID, &c.Title, &c.Body)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("claim email outbox: %w", mapError(err))
+	}
+	return out, nil
+}
+
+func (s *store) markSent(ctx context.Context, id uuid.UUID, now time.Time) error {
+	return s.finish(ctx, `UPDATE notify.email_outbox SET status = 'sent', sent_at = $2, last_error = NULL
+		WHERE id = $1 AND status = 'pending'`, id, now)
+}
+
+func (s *store) markFailed(ctx context.Context, id uuid.UUID, reason string) error {
+	return s.finish(ctx, `UPDATE notify.email_outbox SET status = 'failed', last_error = $2
+		WHERE id = $1 AND status = 'pending'`, id, reason)
+}
+
+func (s *store) reschedule(ctx context.Context, id uuid.UUID, at time.Time, reason string) error {
+	return s.finish(ctx, `UPDATE notify.email_outbox SET next_attempt_at = $2, last_error = $3
+		WHERE id = $1 AND status = 'pending'`, id, at, reason)
+}
+
+func (s *store) finish(ctx context.Context, sql string, args ...any) error {
+	if _, err := database.FromContext(ctx, s.db).Exec(ctx, sql, args...); err != nil {
+		return fmt.Errorf("update email outbox: %w", mapError(err))
+	}
+	return nil
+}
+
+// mapError hides pgx types from callers. Non-PostgreSQL errors pass through.
+func mapError(err error) error {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return err
+	}
+	kind := errors.New("database error")
+	switch pgErr.Code {
+	case pgerrcode.UniqueViolation, pgerrcode.ForeignKeyViolation:
+		kind = contracts.ErrConflict
+	case pgerrcode.CheckViolation, pgerrcode.NotNullViolation,
+		pgerrcode.CharacterNotInRepertoire, pgerrcode.UntranslatableCharacter:
+		kind = contracts.ErrInvalidInput
+	}
+	return fmt.Errorf("%w (SQLSTATE %s, constraint %q)", kind, pgErr.Code, pgErr.ConstraintName)
+}

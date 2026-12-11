@@ -125,6 +125,26 @@ err := auditor.Record(ctx, contracts.AuditEvent{
 - **Client IP and user agent:** the IP is the connection's peer address. Behind a proxy it is the proxy's address, because `X-Forwarded-For` can be forged by any client. The user agent has invalid UTF-8 replaced and is cut to 512 bytes.
 - **In tests:** use `fakes.Auditor` to assert which events a module records.
 
+## Notifications
+
+Modules tell users about events through `contracts.Notifier` (the `notify` module, PRODUCT.md FR-24):
+
+```go
+err := notifier.Notify(ctx, contracts.Notification{
+    UserID:   userID,
+    Type:     contracts.NotifySalaryReceived,
+    EventKey: incomeID.String(), // same user, type and key: notified once
+    Data:     map[string]string{"amount_kobo": "50000000"}, // shown as ₦500,000.00
+})
+```
+
+- **Once per event:** a repeated call with the same user, type and event key is a no-op.
+- **Same transaction:** `Notify` joins the unit of work in `ctx`, so the notice and its queued email commit with the event.
+- **Mandatory or optional:** welcome, verification result, failed-transfer and security notices always send. Salary received, disbursement receipts and the monthly summary can be switched off; the in-app notice is still kept.
+- **Delivery:** a worker sends queued emails from `notify.email_outbox`. It uses `FOR UPDATE SKIP LOCKED` with a two-minute lease and retries with backoff (30s doubling to 1h, 8 attempts). An invalid address or unknown user fails at once.
+- **Templates:** the wording per type lives in `internal/modules/notify/templates.go`. Never put identity or account numbers in notification data.
+- **Local email:** the log mailer (`internal/providers/mailer`) logs a masked recipient and the subject instead of sending.
+
 ## Container
 
 ```sh
