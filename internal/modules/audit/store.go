@@ -2,8 +2,13 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/database"
 )
 
@@ -24,7 +29,27 @@ func (s *store) insert(ctx context.Context, r row) error {
 		r.RequestID, r.IP, r.UserAgent, r.Metadata,
 	)
 	if err != nil {
-		return fmt.Errorf("insert audit log: %w", err)
+		return fmt.Errorf("insert audit log: %w", mapError(err))
 	}
 	return nil
+}
+
+// mapError turns a PostgreSQL error into a contracts kind, keeping the
+// SQLSTATE and constraint in the message, so callers never see pgx types.
+// Other errors (a cancelled context, a lost connection) pass through.
+func mapError(err error) error {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return err
+	}
+	kind := errors.New("database error")
+	switch pgErr.Code {
+	case pgerrcode.UniqueViolation:
+		kind = contracts.ErrConflict
+	case pgerrcode.CheckViolation, pgerrcode.NotNullViolation,
+		pgerrcode.CharacterNotInRepertoire, pgerrcode.UntranslatableCharacter,
+		pgerrcode.StringDataRightTruncationDataException:
+		kind = contracts.ErrInvalidInput
+	}
+	return fmt.Errorf("%w (SQLSTATE %s, constraint %q)", kind, pgErr.Code, pgErr.ConstraintName)
 }
