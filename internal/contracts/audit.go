@@ -36,9 +36,12 @@ type AuditEvent struct {
 	// id). Both are empty when the action touches no single entity.
 	EntityType string
 	EntityID   uuid.UUID
-	// Metadata holds a few short details. Values under keys that look secret
-	// (password, token, bvn, nin, ...) are redacted and account numbers are
-	// masked before storing, but never put personal data here on purpose:
+	// Metadata holds a few short details, at most 20, under lowercase
+	// snake case keys. Before storing, a key with a secret word (password,
+	// token, key, bvn, nin, otp, pin, ...) has its value redacted, a key with
+	// an account word (account, acct, nuban) is masked to the last four
+	// characters, and a bare 10 or 11 digit value is masked under any key
+	// but an amount key. Still, never put personal data here on purpose:
 	// audit rows are kept when an account is closed.
 	Metadata map[string]string
 }

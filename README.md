@@ -115,9 +115,10 @@ err := auditor.Record(ctx, contracts.AuditEvent{
 
 - **Filled in by the auditor:** the id, the time (from the injected clock), and the request id, client IP and user agent from the request context. Outside a request, those three are empty.
 - **Transactions:** `Record` joins the unit of work in `ctx`, so an action and its audit row commit or roll back together.
+- **Actors:** `user` and `admin` always carry an actor id. `system` (jobs, webhooks) and `anonymous` (before sign-in: a failed sign-in, a sign-up) never do; name the area in the action, as in `admin.login_failed`.
 - **Append-only:** a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. Rows aren't foreign keys to users, so closing an account keeps its history (PRODUCT.md 8.7).
-- **Metadata:** values under secret-looking keys (password, token, BVN, NIN, ...) are redacted and account numbers are masked, as in the logs. Still, keep personal data out of metadata.
-- **Client IP:** this is the connection's peer address. Behind a proxy it is the proxy's address, because `X-Forwarded-For` can be forged by any client.
+- **Metadata:** at most 20 entries, with lowercase snake case keys. A key with a secret word (`customer_bvn`, `otp_code`, `access_key`) is redacted. A key with an account word (`recipient_account_number`) is masked to its last four characters. So is a bare 10 or 11 digit value under any key except an amount key. A NUL or invalid UTF-8 in a value becomes U+FFFD. Still, keep personal data out of metadata.
+- **Client IP and user agent:** the IP is the connection's peer address. Behind a proxy it is the proxy's address, because `X-Forwarded-For` can be forged by any client. The user agent has invalid UTF-8 replaced and is cut to 512 bytes.
 - **In tests:** use `fakes.Auditor` to assert which events a module records.
 
 ## Container
