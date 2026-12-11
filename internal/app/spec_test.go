@@ -31,11 +31,10 @@ type operation struct {
 }
 
 type spec struct {
-	OpenAPI    string                          `json:"openapi"`
-	Paths      map[string]map[string]operation `json:"paths"`
-	Components struct {
-		Schemas map[string]any `json:"schemas"`
-	} `json:"components"`
+	Swagger     string                          `json:"swagger"`
+	BasePath    string                          `json:"basePath"`
+	Paths       map[string]map[string]operation `json:"paths"`
+	Definitions map[string]any                  `json:"definitions"`
 }
 
 func loadSpec(t *testing.T) (spec, []byte) {
@@ -60,8 +59,8 @@ func TestSpecMatchesRoutes(t *testing.T) {
 	register(&served, config.ServerConfig{}, res, nil, wire(config.MailConfig{}, nil, res, log, nil).modules)
 
 	s, _ := loadSpec(t)
-	if s.OpenAPI != "3.1.0" {
-		t.Errorf("openapi = %q, want 3.1.0", s.OpenAPI)
+	if s.Swagger != "2.0" || s.BasePath != "/" {
+		t.Errorf("swagger = %q, basePath = %q, want 2.0 and /", s.Swagger, s.BasePath)
 	}
 	var documented []string
 	ids := map[string]bool{}
@@ -98,8 +97,8 @@ func TestSpecRefsResolve(t *testing.T) {
 		switch v := v.(type) {
 		case map[string]any:
 			if ref, ok := v["$ref"].(string); ok {
-				name, found := strings.CutPrefix(ref, "#/components/schemas/")
-				if _, ok := s.Components.Schemas[name]; !found || !ok {
+				name, found := strings.CutPrefix(ref, "#/definitions/")
+				if _, ok := s.Definitions[name]; !found || !ok {
 					t.Errorf("$ref %q does not resolve", ref)
 				}
 			}
