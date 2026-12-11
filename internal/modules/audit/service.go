@@ -12,15 +12,13 @@ import (
 
 var _ contracts.Auditor = (*Service)(nil)
 
-// Service records audit events. It implements contracts.Auditor.
 type Service struct {
 	store *store
 	clock contracts.Clock
 	newID contracts.IDGenerator
 }
 
-// Record validates event, fills in the id, time and request details from
-// ctx, redacts the metadata and writes the row.
+// Record validates, adds request details from ctx, redacts and inserts.
 func (s *Service) Record(ctx context.Context, event contracts.AuditEvent) error {
 	if err := event.Validate(); err != nil {
 		return fmt.Errorf("audit: invalid event %q: %w", event.Action, err)

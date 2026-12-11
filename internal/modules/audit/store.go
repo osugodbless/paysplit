@@ -12,13 +12,11 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/database"
 )
 
-// store reads and writes audit.audit_logs. It has no update or delete
-// method, and the table's trigger rejects both anyway.
+// store only inserts: audit rows are immutable.
 type store struct {
 	db database.Querier
 }
 
-// insert writes r, inside the unit of work in ctx if there is one.
 func (s *store) insert(ctx context.Context, r row) error {
 	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO audit.audit_logs
@@ -34,9 +32,7 @@ func (s *store) insert(ctx context.Context, r row) error {
 	return nil
 }
 
-// mapError turns a PostgreSQL error into a contracts kind, keeping the
-// SQLSTATE and constraint in the message, so callers never see pgx types.
-// Other errors (a cancelled context, a lost connection) pass through.
+// mapError hides pgx types from callers. Non-PostgreSQL errors pass through.
 func mapError(err error) error {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) {

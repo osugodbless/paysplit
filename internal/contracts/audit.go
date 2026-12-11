@@ -10,63 +10,42 @@ import (
 // ActorType says who performed an audited action.
 type ActorType string
 
-// Actor types. A user or admin always has an actor id; a system action
-// (a job, a webhook) and an anonymous one never do.
+// User and admin actors need an ActorID; system and anonymous ones have none.
 const (
 	ActorUser   ActorType = "user"
 	ActorAdmin  ActorType = "admin"
 	ActorSystem ActorType = "system"
-	// ActorAnonymous is someone not signed in: a failed sign-in, a sign-up,
-	// a password-reset request. Name the area in the action
-	// ("admin.login_failed" against "auth.login_failed").
+	// ActorAnonymous is someone not signed in, e.g. a failed sign-in.
 	ActorAnonymous ActorType = "anonymous"
 )
 
-// AuditEvent is one sensitive action to record: who did what to which
-// entity. The auditor adds the id, time, request id, client IP and user
-// agent itself.
+// AuditEvent is one sensitive action. The auditor adds the id, time,
+// request id, client IP and user agent.
 type AuditEvent struct {
 	ActorType ActorType
-	// ActorID is the user or admin id. It is required for ActorUser and
-	// ActorAdmin, and must be uuid.Nil for ActorSystem and ActorAnonymous.
-	ActorID uuid.UUID
-	// Action names what happened, as "<module>.<verb_or_event>" in lowercase
-	// snake case: "auth.login_failed", "wallet.created".
+	ActorID   uuid.UUID
+	// Action is "<module>.<event>" in snake case, e.g. "wallet.created".
 	Action string
-	// EntityType and EntityID name what the action touched ("wallet" and its
-	// id). Both are empty when the action touches no single entity.
+	// EntityType and EntityID are both set or both empty.
 	EntityType string
 	EntityID   uuid.UUID
-	// Metadata holds a few short details, at most 20, under lowercase
-	// snake case keys; values over 512 bytes are cut. Before storing, a key
-	// that names a secret in a common spelling (password, pwd, token, key,
-	// bvn, nin, otp, pin, card, auth_code, ...) has its value redacted, an
-	// account-number key is masked to the last four characters, and every
-	// number of 10 or more digits, even inside text, is masked unless the
-	// value is a plain amount under a money key. This is a safety net, not
-	// a guarantee: never put secrets or personal data here on purpose, as
-	// audit rows are kept when an account is closed.
+	// Metadata keys are snake case. Secret-looking values and long numbers
+	// are redacted as a safety net; never put secrets or personal data here.
 	Metadata map[string]string
 }
 
-// Auditor records sensitive actions in the append-only audit log.
-//
-// Record joins the unit of work in ctx, if any, so an action and its audit
-// row commit or roll back together. An invalid event is a programming error
-// and returns an error without writing anything.
+// Auditor records sensitive actions in the append-only audit log. Record
+// joins the unit of work in ctx, so the action and its row commit together.
 type Auditor interface {
 	Record(ctx context.Context, event AuditEvent) error
 }
 
-// Limits on an AuditEvent; the audit table bounds the other fields.
 const (
 	MaxAuditActionLen      = 100
 	MaxAuditEntityTypeLen  = 50
 	MaxAuditMetadataKeys   = 20
 	MaxAuditMetadataKeyLen = 64
-	// MaxAuditMetadataValueLen is where a longer value is cut, on a
-	// character boundary. Values are often user-entered text, so a long one
-	// is shortened rather than failing the audited action.
+	// Longer metadata values are cut, not rejected.
 	MaxAuditMetadataValueLen = 512
 )
 
@@ -75,8 +54,6 @@ var (
 	auditWordRX   = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 )
 
-// One error per rule, so tests can tell which rule fired. All are
-// ErrInvalidInput.
 var (
 	errAuditActorType     = NewError(ErrInvalidInput, "audit_actor_type", "unknown audit actor type")
 	errAuditActorIDNeeded = NewError(ErrInvalidInput, "audit_actor_id_needed", "a user or admin actor needs an actor id")
@@ -88,9 +65,8 @@ var (
 	errAuditMetadataKey   = NewError(ErrInvalidInput, "audit_metadata_key", "metadata keys must be lowercase snake case, at most 64 bytes")
 )
 
-// Validate reports whether e breaks a rule above. Every Auditor, fakes
-// included, rejects an event that fails it, so a module's tests against a
-// fake catch what production would reject.
+// Validate returns ErrInvalidInput if e breaks a rule. Every Auditor,
+// fakes included, calls it.
 func (e AuditEvent) Validate() error {
 	switch e.ActorType {
 	case ActorUser, ActorAdmin:

@@ -10,10 +10,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/database/dbtest"
 )
 
-// TestMigrationsReverse applies every migration, rolls all of them back,
-// and applies them again. A down file that misses something its up file
-// created fails the second apply (or leaves objects behind, which the
-// schema count catches).
+// TestMigrationsReverse catches down files that leave objects behind.
 func TestMigrationsReverse(t *testing.T) {
 	t.Parallel()
 	ups, err := fs.Glob(FS, "*.up.sql")
@@ -50,9 +47,7 @@ func TestMigrationsReverse(t *testing.T) {
 	}
 }
 
-// objectCount counts the schemas, relations (tables, indexes, sequences,
-// views) and functions the migrations own: everything outside the system
-// schemas and public, where golang-migrate keeps its own table.
+// objectCount counts migration-owned objects; public holds golang-migrate's table.
 func objectCount(t *testing.T, pool *pgxpool.Pool, label string) int {
 	t.Helper()
 	var n int

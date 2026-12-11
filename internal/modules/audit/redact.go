@@ -11,13 +11,10 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/logx"
 )
 
-// Redaction looks at the key with its underscores removed ("transactionpin"
-// for both "transaction_pin" and "transactionpin"), so one-word spellings
-// are caught too. Losing a harmless value to a false match is the accepted
-// cost: an audit row can never be changed, so a leaked secret stays.
+// Keys are matched with underscores removed, so "transaction_pin" and
+// "transactionpin" both hit. Over-redacting is preferred: rows are immutable.
 
-// secretStems redact a value when they appear anywhere in the key. They are
-// long or rare enough not to turn up inside ordinary words.
+// secretStems redact when found anywhere in the key.
 var secretStems = []string{
 	"password", "passwd", "passcode", "passphrase", "secret", "token",
 	"credential", "privatekey", "apikey", "accesskey", "authkey",
@@ -27,24 +24,17 @@ var secretStems = []string{
 	"pwd", "onetime", "tfa", "twofa", "2fa",
 }
 
-// edgeStems are short, so they redact a value only when a word of the key
-// (between underscores, trailing digits ignored) starts or ends with them:
-// "transactionpin", "pincode", "pin2" and "keys", but not "shipping",
-// "remaining" or "company".
+// edgeStems redact when a key word starts or ends with them, so
+// "transactionpin" hits but "shipping" does not.
 var edgeStems = []string{"pin", "nin", "pan", "key", "card", "pass", "pw"}
 
-// codeContexts redact a key that ends in "code" when it also names one of
-// them: "auth_code", "sms_code", "reset_code", "confirmation_code". Other
-// codes ("bank_code", "error_code") are kept.
+// codeContexts redact "...code" keys such as "sms_code", not "bank_code".
 var codeContexts = []string{
 	"auth", "verif", "confirm", "reset", "recover", "sms", "login", "signin",
 	"security", "access", "activat", "backup", "email", "phone", "otp", "mfa",
 }
 
-// accountStems mask a value to its last four characters when they appear
-// anywhere in the key; accountEnds do when the key ends with them. Other
-// keys that only mention an account ("account_id", "account_name") are
-// left alone.
+// Account-number keys are masked; "account_id" and "account_name" are not.
 var (
 	accountStems = []string{
 		"accountnumber", "accountnum", "accountno", "acctnumber", "acctno",
@@ -53,45 +43,23 @@ var (
 	accountEnds = []string{"account", "acct"}
 )
 
-// moneyWords mark keys whose plain-digit values are money, which the
-// number backstop leaves alone: a 10-digit kobo amount is not an account
-// number. A key word must be one of them or end in "amount" or "kobo"
-// ("total_amount", "amountkobo"), so "feedback" and "subtotal_ref" are not
-// money keys. maxAmountDigits caps the exemption: no kobo amount PaySplit
-// handles has more than 12 digits (₦10,000,000,000.00), and a card number
-// has 16.
+// Plain-digit amounts under a money word are not masked as long numbers.
+// Amounts never exceed 12 digits; card numbers have 16.
 var (
 	moneyWords      = []string{"amount", "amounts", "kobo", "balance", "salary", "price", "total", "fee", "fees", "cost"}
 	moneyWordEnds   = []string{"amount", "kobo"}
 	maxAmountDigits = 12
 )
 
-// longNumberRX finds numbers of 10 or more digits, with single spaces or
-// dashes between digits and an optional leading plus: a NUBAN, BVN, NIN,
-// phone or card number ("0123456789", "222-333-44455", "+2348012345678",
-// "4084 0840 8408 4081"), alone or inside text.
+// longNumberRX matches NUBAN, BVN, NIN, phone and card numbers, e.g.
+// "222-333-44455" or "+2348012345678".
 var longNumberRX = regexp.MustCompile(`\+?\d(?:[ -]?\d){9,}`)
 
-// uuidRX finds UUIDs, whose last group can be twelve digits that are not an
-// identity number.
+// A UUID's last group can be all digits; it is not masked.
 var uuidRX = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
-// redact returns a cleaned copy of metadata. In order, for each value:
-//
-//  1. Invalid UTF-8 and NUL become U+FFFD. PostgreSQL rejects both in
-//     jsonb, and values are often user-entered text: one bad byte must not
-//     stop the audited action. The value is then cut to
-//     contracts.MaxAuditMetadataValueLen bytes on a character boundary.
-//  2. A key with a secret stem gives "[REDACTED]" (see secretStems and
-//     edgeStems), as does a key the log rules call secret.
-//  3. A number-shaped account key keeps the last four characters (see
-//     accountStems), as does a key the log rules mask.
-//  4. Backstop: every number of 10 or more digits (account, BVN, NIN,
-//     phone, card), alone or inside text, keeps only its last four
-//     characters, unless the whole value is a plain amount of at most 12
-//     digits under a money key. Digits inside a UUID are kept.
-//
-// It never returns nil, so the column always holds a JSON object.
+// redact makes values valid UTF-8 without NUL (jsonb rejects both), cuts
+// them to the size limit, then redacts. It never returns nil.
 func redact(md map[string]string) map[string]string {
 	out := make(map[string]string, len(md))
 	for k, v := range md {
@@ -119,8 +87,6 @@ func redactValue(key, value string) string {
 	return maskLongNumbers(value)
 }
 
-// isAmount reports whether value is a plain-digit amount of at most
-// maxAmountDigits under a money key.
 func isAmount(key, value string) bool {
 	if !plainDigits(value) || len(value) > maxAmountDigits {
 		return false
@@ -134,8 +100,6 @@ func isAmount(key, value string) bool {
 	return false
 }
 
-// maskLongNumbers masks every long number in v (see longNumberRX) to its
-// last four characters, except digits that are part of a UUID.
 func maskLongNumbers(v string) string {
 	matches := longNumberRX.FindAllStringIndex(v, -1)
 	if matches == nil {
@@ -156,7 +120,6 @@ func maskLongNumbers(v string) string {
 	return b.String()
 }
 
-// within reports whether span m lies inside one of spans.
 func within(m []int, spans [][]int) bool {
 	for _, s := range spans {
 		if m[0] >= s[0] && m[1] <= s[1] {
@@ -184,8 +147,7 @@ func endsWithAny(s string, stems []string) bool {
 	return false
 }
 
-// wordEdgeMatch reports whether a word of key, without trailing digits,
-// starts or ends with one of stems.
+// wordEdgeMatch ignores trailing digits ("pin2").
 func wordEdgeMatch(key string, stems []string) bool {
 	for word := range strings.SplitSeq(key, "_") {
 		word = strings.TrimRight(word, "0123456789")
@@ -199,7 +161,6 @@ func wordEdgeMatch(key string, stems []string) bool {
 	return false
 }
 
-// plainDigits reports whether v is only digits, as an amount in kobo is.
 func plainDigits(v string) bool {
 	if v == "" {
 		return false
@@ -212,8 +173,7 @@ func plainDigits(v string) bool {
 	return true
 }
 
-// cut shortens s to at most n bytes without splitting a UTF-8 character.
-// s must be valid UTF-8.
+// cut shortens valid UTF-8 to n bytes without splitting a character.
 func cut(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -224,8 +184,7 @@ func cut(s string, n int) string {
 	return s[:n]
 }
 
-// mask keeps the last four characters of v and stars out the rest; a value
-// of four characters or fewer is fully masked.
+// mask keeps the last four characters; four or fewer are fully masked.
 func mask(v string) string {
 	r := []rune(v)
 	if len(r) <= 4 {

@@ -1,11 +1,5 @@
--- Audit log (PRODUCT.md FR-26, FR-29, FR-33, 10.6, 11.1): an append-only
--- record of sensitive user, admin and system actions.
---
--- Rows are immutable: a trigger rejects UPDATE, DELETE and TRUNCATE.
--- Actors are not foreign keys: an actor may be a user, an admin, the system
--- or someone not signed in, and closing an account must keep its records
--- (PRODUCT.md 8.7).
--- IDs and times come from the application.
+-- Append-only audit log (PRODUCT.md FR-26, FR-29, FR-33). Actors are not
+-- foreign keys, so closed accounts keep their history (PRODUCT.md 8.7).
 
 CREATE SCHEMA audit;
 
@@ -22,12 +16,10 @@ CREATE TABLE audit.audit_logs (
     user_agent  text CHECK (length(user_agent) <= 512),
     metadata    jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(metadata) = 'object'),
 
-    -- A user or admin always has an id; the system and anonymous never do.
     CONSTRAINT audit_logs_actor_id_matches_type CHECK ((actor_type IN ('system', 'anonymous')) = (actor_id IS NULL)),
     CONSTRAINT audit_logs_entity_pair CHECK ((entity_type IS NULL) = (entity_id IS NULL))
 );
 
--- "What did this actor do", "what happened to this entity", newest first.
 CREATE INDEX audit_logs_actor_idx ON audit.audit_logs (actor_type, actor_id, occurred_at DESC);
 CREATE INDEX audit_logs_entity_idx ON audit.audit_logs (entity_type, entity_id, occurred_at DESC);
 CREATE INDEX audit_logs_occurred_at_idx ON audit.audit_logs (occurred_at DESC);
