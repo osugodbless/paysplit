@@ -127,7 +127,7 @@ err := auditor.Record(ctx, contracts.AuditEvent{
 
 ## Notifications
 
-Modules tell users about events through `contracts.Notifier` (the `notify` module, PRODUCT.md FR-24):
+Modules tell users about events through `contracts.Notifier` (the `notify` module):
 
 ```go
 err := notifier.Notify(ctx, contracts.Notification{
