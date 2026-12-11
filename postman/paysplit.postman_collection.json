@@ -192,25 +192,26 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/v1/users",
+              "raw": "{{baseUrl}}/v1/auth/signup",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
-                "users"
+                "auth",
+                "signup"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"correct-horse-battery\"\n}",
+              "raw": "{\n  \"first_name\": \"Ada\",\n  \"last_name\": \"Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"correct-horse-battery\",\n  \"confirm_password\": \"correct-horse-battery\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Creates a user with a lowercased email and a bcrypt-hashed password."
+            "description": "Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.\nA new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.\nPasswords: 8 characters to 72 bytes, not a common password, not the email or the part before @."
           },
           "event": [
             {
@@ -230,14 +231,14 @@
                   "    pm.expect(e.message).to.be.a('string');",
                   "  });",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([201, 400, 409, 415, 500]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([202, 400, 415, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
           ],
           "response": [
             {
-              "name": "201 success",
+              "name": "202 success",
               "originalRequest": {
                 "method": "POST",
                 "header": [
@@ -247,18 +248,19 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/v1/users",
+                  "raw": "{{baseUrl}}/v1/auth/signup",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "v1",
-                    "users"
+                    "auth",
+                    "signup"
                   ]
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"correct-horse-battery\"\n}",
+                  "raw": "{\n  \"first_name\": \"Ada\",\n  \"last_name\": \"Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"correct-horse-battery\",\n  \"confirm_password\": \"correct-horse-battery\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -266,8 +268,8 @@
                   }
                 }
               },
-              "status": "Created",
-              "code": 201,
+              "status": "Accepted",
+              "code": 202,
               "_postman_previewlanguage": "json",
               "header": [
                 {
@@ -275,10 +277,10 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-000000000001\",\n    \"email\": \"ada@example.com\",\n    \"created_at\": \"2026-12-11T09:00:00Z\"\n  }\n}"
+              "body": "{\n  \"data\": {\n    \"message\": \"Check your email to continue.\"\n  }\n}"
             },
             {
-              "name": "409 email_already_in_use",
+              "name": "400 invalid_input",
               "originalRequest": {
                 "method": "POST",
                 "header": [
@@ -288,18 +290,19 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/v1/users",
+                  "raw": "{{baseUrl}}/v1/auth/signup",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "v1",
-                    "users"
+                    "auth",
+                    "signup"
                   ]
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"correct-horse-battery\"\n}",
+                  "raw": "{\n  \"first_name\": \"Ada\",\n  \"last_name\": \"Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"correct-horse-battery\",\n  \"confirm_password\": \"correct-horse-battery\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -307,8 +310,8 @@
                   }
                 }
               },
-              "status": "Conflict",
-              "code": 409,
+              "status": "Bad Request",
+              "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
                 {
@@ -316,7 +319,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"error\": {\n    \"code\": \"email_already_in_use\",\n    \"message\": \"email already in use\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"password\": \"Password is too common\",\n      \"confirm_password\": \"Passwords do not match\"\n    }\n  }\n}"
             }
           ]
         },
