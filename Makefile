@@ -19,7 +19,7 @@ DB_NAME=paysplitdb
 
 # Database tests (dbtest) use the throwaway db-test service from compose.yaml.
 # A TEST_DATABASE_URL in .env wins over this default.
-TEST_DATABASE_URL ?= postgres://paysplit_test:paysplit_test@localhost:5433/postgres?sslmode=disable
+TEST_DATABASE_URL ?= postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
 
 # Tool versions, kept in step with .github/workflows/ci.yml
 GOVULNCHECK_VERSION=v1.11.0

@@ -3,7 +3,7 @@
 // Point TEST_DATABASE_URL at a local PostgreSQL server you can create
 // databases on, for example the db-test service in compose.yaml:
 //
-//	TEST_DATABASE_URL=postgres://paysplit_test:paysplit_test@localhost:5433/postgres?sslmode=disable
+//	TEST_DATABASE_URL=postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
 //
 // New creates a database with a random name on that server, applies the
 // migrations, and drops it when the test ends. Tests never touch the

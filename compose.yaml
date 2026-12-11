@@ -32,15 +32,16 @@ services:
       retries: 5
 
   # Throwaway server for database tests (internal/platform/database/dbtest).
-  # Start with `make test-db-up`. Fixed, non-secret credentials; data lives
-  # in memory and is gone when the container stops. Never point it at real data.
+  # Start with `make test-db-up`. No password: it accepts any connection
+  # (trust), which is safe only because it listens on 127.0.0.1, holds no
+  # real data, and keeps everything in memory. Never point it at real data.
   db-test:
     image: postgres:18
     container_name: paysplit_db_test
     profiles: ["test"]
     environment:
       POSTGRES_USER: paysplit_test
-      POSTGRES_PASSWORD: paysplit_test
+      POSTGRES_HOST_AUTH_METHOD: trust
       POSTGRES_DB: postgres
     ports:
       - "127.0.0.1:5433:5432"

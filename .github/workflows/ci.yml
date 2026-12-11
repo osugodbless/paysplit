@@ -21,14 +21,14 @@ jobs:
     name: Format, vet, test
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Throwaway Postgres for database tests (dbtest). Same image and fixed,
-    # non-secret credentials as the db-test service in compose.yaml.
+    # Throwaway Postgres for database tests (dbtest), set up like the db-test
+    # service in compose.yaml: no password (trust), lives only for this job.
     services:
       postgres:
         image: postgres:18
         env:
           POSTGRES_USER: paysplit_test
-          POSTGRES_PASSWORD: paysplit_test
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: postgres
         ports:
           - 5433:5432
@@ -60,7 +60,7 @@ jobs:
 
       - name: go test -race
         env:
-          TEST_DATABASE_URL: postgres://paysplit_test:paysplit_test@localhost:5433/postgres?sslmode=disable
+          TEST_DATABASE_URL: postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
           REQUIRE_DB_TESTS: "1" # database tests must run here, never skip
         run: go test -race -shuffle=on -count=1 ./...
 
