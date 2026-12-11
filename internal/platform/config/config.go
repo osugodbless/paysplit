@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -59,12 +60,28 @@ type PaystackConfig struct {
 	SecretKey Secret
 }
 
+// Mail drivers.
+const (
+	MailDriverLog    = "log"
+	MailDriverResend = "resend"
+)
+
+// MailConfig configures outgoing email.
+type MailConfig struct {
+	// Driver is MailDriverLog (log instead of sending) or MailDriverResend.
+	Driver string
+	// ResendAPIKey and From are set only for the resend driver.
+	ResendAPIKey Secret
+	From         string
+}
+
 // AppConfig combines all configurations.
 type AppConfig struct {
 	Server   ServerConfig
 	DB       DBConfig
 	Log      LogConfig
 	Paystack PaystackConfig
+	Mail     MailConfig
 }
 
 // Load reads .env from the working directory if it exists (variables already
@@ -102,6 +119,7 @@ func FromEnv(getenv func(string) string) (*AppConfig, error) {
 		Paystack: PaystackConfig{
 			SecretKey: e.paystackTestKey("PAYSTACK_SECRET_KEY"),
 		},
+		Mail: e.mail(),
 	}
 
 	if err := errors.Join(e.errs...); err != nil {
@@ -184,6 +202,40 @@ func (e *env) paystackTestKey(key string) Secret {
 		return Secret(v)
 	}
 	return ""
+}
+
+// mail reads MAIL_DRIVER, and for resend also RESEND_API_KEY and MAIL_FROM.
+func (e *env) mail() MailConfig {
+	driver := e.str("MAIL_DRIVER", MailDriverLog)
+	switch driver {
+	case MailDriverLog:
+		return MailConfig{Driver: driver}
+	case MailDriverResend:
+	default:
+		e.fail("MAIL_DRIVER", ErrInvalid, fmt.Sprintf("want log or resend, got %q", driver))
+		return MailConfig{Driver: MailDriverLog}
+	}
+
+	cfg := MailConfig{Driver: driver}
+	key := e.get("RESEND_API_KEY")
+	switch {
+	case key == "":
+		e.fail("RESEND_API_KEY", ErrMissing, "the resend mail driver needs an API key (re_...)")
+	case !strings.HasPrefix(key, "re_") || len(key) == len("re_") ||
+		strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' || r > '~' }):
+		e.fail("RESEND_API_KEY", ErrInvalid, "want a Resend API key starting with re_")
+	default:
+		cfg.ResendAPIKey = Secret(key)
+	}
+	from := e.get("MAIL_FROM")
+	if from == "" {
+		e.fail("MAIL_FROM", ErrMissing, `the resend mail driver needs a sender, e.g. "PaySplit <no-reply@example.com>"`)
+	} else if _, err := mail.ParseAddress(from); err != nil {
+		e.fail("MAIL_FROM", ErrInvalid, fmt.Sprintf("want an address like \"PaySplit <no-reply@example.com>\", got %q", from))
+	} else {
+		cfg.From = from
+	}
+	return cfg
 }
 
 // origins reads a comma-separated list of browser origins. Each must be

@@ -261,3 +261,67 @@ func TestLoadReadsProcessEnvironment(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 }
+
+func TestMailConfig(t *testing.T) {
+	t.Parallel()
+	cfg, err := FromEnv(envOf(nil))
+	if err != nil || cfg.Mail != (MailConfig{Driver: MailDriverLog}) {
+		t.Fatalf("default mail = %+v, %v; want the log driver", cfg.Mail, err)
+	}
+
+	// The log driver ignores Resend settings, even invalid ones.
+	cfg, err = FromEnv(envOf(map[string]string{"MAIL_DRIVER": "log", "RESEND_API_KEY": "junk", "MAIL_FROM": "junk"}))
+	if err != nil || cfg.Mail != (MailConfig{Driver: MailDriverLog}) {
+		t.Errorf("log driver = %+v, %v", cfg.Mail, err)
+	}
+
+	cfg, err = FromEnv(envOf(map[string]string{
+		"MAIL_DRIVER": "resend", "RESEND_API_KEY": " re_abc123 ", "MAIL_FROM": "PaySplit <no-reply@example.com>",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Mail.Driver != MailDriverResend || cfg.Mail.ResendAPIKey.Reveal() != "re_abc123" ||
+		cfg.Mail.From != "PaySplit <no-reply@example.com>" {
+		t.Errorf("resend driver = %+v", cfg.Mail)
+	}
+	if strings.Contains(fmt.Sprintf("%v %+v", cfg.Mail, cfg.Mail), "re_abc123") {
+		t.Error("printing MailConfig reveals the API key")
+	}
+}
+
+func TestMailConfigInvalid(t *testing.T) {
+	t.Parallel()
+	resend := map[string]string{"MAIL_DRIVER": "resend", "RESEND_API_KEY": "re_abc123", "MAIL_FROM": "no-reply@example.com"}
+	with := func(k, v string) map[string]string {
+		m := map[string]string{}
+		for a, b := range resend {
+			m[a] = b
+		}
+		m[k] = v
+		return m
+	}
+	tests := []struct {
+		name string
+		vars map[string]string
+		key  string
+		want error
+	}{
+		{"unknown driver", map[string]string{"MAIL_DRIVER": "smtp"}, "MAIL_DRIVER", ErrInvalid},
+		{"resend without key", with("RESEND_API_KEY", ""), "RESEND_API_KEY", ErrMissing},
+		{"key without prefix", with("RESEND_API_KEY", "abc123"), "RESEND_API_KEY", ErrInvalid},
+		{"key only prefix", with("RESEND_API_KEY", "re_"), "RESEND_API_KEY", ErrInvalid},
+		{"key with space", with("RESEND_API_KEY", "re_abc 123"), "RESEND_API_KEY", ErrInvalid},
+		{"resend without sender", with("MAIL_FROM", ""), "MAIL_FROM", ErrMissing},
+		{"sender not an address", with("MAIL_FROM", "PaySplit"), "MAIL_FROM", ErrInvalid},
+	}
+	for _, tt := range tests {
+		_, err := FromEnv(envOf(tt.vars))
+		if !errors.Is(err, tt.want) || !strings.Contains(err.Error(), tt.key) {
+			t.Errorf("%s: err = %v, want %v naming %s", tt.name, err, tt.want, tt.key)
+		}
+		if err != nil && strings.Contains(err.Error(), "abc") {
+			t.Errorf("%s: error echoes the key: %v", tt.name, err)
+		}
+	}
+}

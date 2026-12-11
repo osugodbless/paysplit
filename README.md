@@ -14,6 +14,9 @@ The API reads environment variables, plus a `.env` file in the working directory
 | `APP_VERSION` | no | `1.0.0` | |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
 | `CORS_ALLOWED_ORIGINS` | no | none | Comma-separated browser origins allowed to call the API, such as `https://app.example.com`. Exact `scheme://host[:port]` only, no wildcard |
+| `MAIL_DRIVER` | no | `log` | `log` logs emails instead of sending; `resend` sends through Resend |
+| `RESEND_API_KEY` | with `resend` | | Resend API key (`re_...`) |
+| `MAIL_FROM` | with `resend` | | Sender, such as `PaySplit <no-reply@example.com>`. The domain must be verified in Resend |
 
 At startup, every variable is checked. If any are missing or invalid, the API exits and lists all of the problems in one log line. Error messages never include a secret's value.
 
@@ -143,7 +146,9 @@ err := notifier.Notify(ctx, contracts.Notification{
 - **Mandatory or optional:** welcome, verification result, failed-transfer and security notices always send. Salary received, disbursement receipts and the monthly summary can be switched off; the in-app notice is still kept.
 - **Delivery:** a worker sends queued emails from `notify.email_outbox`. It uses `FOR UPDATE SKIP LOCKED` with a two-minute lease and retries with backoff (30s doubling to 1h, 8 attempts). An invalid address or unknown user fails at once.
 - **Templates:** the wording per type lives in `internal/modules/notify/templates.go`. Never put identity or account numbers in notification data.
-- **Local email:** the log mailer (`internal/providers/mailer`) logs a masked recipient and the subject instead of sending.
+- **Mailers** (`internal/providers/mailer`, chosen by `MAIL_DRIVER`):
+  - `log`: logs a masked recipient and the subject instead of sending. Use it locally.
+  - `resend`: sends plain text through the Resend API, with the outbox id as the idempotency key so a retried send isn't delivered twice. A 400 response fails the email; a bad key, rate limit or server error is retried, so fixing the key lets queued emails go out.
 
 ## Container
 
