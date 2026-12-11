@@ -2,6 +2,7 @@ package contracts
 
 import (
 	"context"
+	"regexp"
 
 	"github.com/google/uuid"
 )
@@ -53,4 +54,71 @@ type AuditEvent struct {
 // and returns an error without writing anything.
 type Auditor interface {
 	Record(ctx context.Context, event AuditEvent) error
+}
+
+// Limits on an AuditEvent; the audit table bounds the other fields.
+const (
+	MaxAuditActionLen        = 100
+	MaxAuditEntityTypeLen    = 50
+	MaxAuditMetadataKeys     = 20
+	MaxAuditMetadataKeyLen   = 64
+	MaxAuditMetadataValueLen = 512
+)
+
+var (
+	auditActionRX = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`)
+	auditWordRX   = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+)
+
+// One error per rule, so tests can tell which rule fired. All are
+// ErrInvalidInput.
+var (
+	errAuditActorType     = NewError(ErrInvalidInput, "audit_actor_type", "unknown audit actor type")
+	errAuditActorIDNeeded = NewError(ErrInvalidInput, "audit_actor_id_needed", "a user or admin actor needs an actor id")
+	errAuditActorIDSet    = NewError(ErrInvalidInput, "audit_actor_id_set", "a system or anonymous actor has no actor id")
+	errAuditAction        = NewError(ErrInvalidInput, "audit_action", `action must look like "module.event" in lowercase snake case, at most 100 bytes`)
+	errAuditEntityPair    = NewError(ErrInvalidInput, "audit_entity_pair", "entity type and entity id go together: set both or neither")
+	errAuditEntityType    = NewError(ErrInvalidInput, "audit_entity_type", "entity type must be lowercase snake case, at most 50 bytes")
+	errAuditMetadataCount = NewError(ErrInvalidInput, "audit_metadata_count", "at most 20 metadata entries")
+	errAuditMetadataKey   = NewError(ErrInvalidInput, "audit_metadata_key", "metadata keys must be lowercase snake case, at most 64 bytes")
+	errAuditMetadataValue = NewError(ErrInvalidInput, "audit_metadata_value", "metadata values must be at most 512 bytes")
+)
+
+// Validate reports whether e breaks a rule above. Every Auditor, fakes
+// included, rejects an event that fails it, so a module's tests against a
+// fake catch what production would reject.
+func (e AuditEvent) Validate() error {
+	switch e.ActorType {
+	case ActorUser, ActorAdmin:
+		if e.ActorID == uuid.Nil {
+			return errAuditActorIDNeeded
+		}
+	case ActorSystem, ActorAnonymous:
+		if e.ActorID != uuid.Nil {
+			return errAuditActorIDSet
+		}
+	default:
+		return errAuditActorType
+	}
+	if len(e.Action) > MaxAuditActionLen || !auditActionRX.MatchString(e.Action) {
+		return errAuditAction
+	}
+	if (e.EntityType == "") != (e.EntityID == uuid.Nil) {
+		return errAuditEntityPair
+	}
+	if e.EntityType != "" && (len(e.EntityType) > MaxAuditEntityTypeLen || !auditWordRX.MatchString(e.EntityType)) {
+		return errAuditEntityType
+	}
+	if len(e.Metadata) > MaxAuditMetadataKeys {
+		return errAuditMetadataCount
+	}
+	for k, v := range e.Metadata {
+		if len(k) > MaxAuditMetadataKeyLen || !auditWordRX.MatchString(k) {
+			return errAuditMetadataKey
+		}
+		if len(v) > MaxAuditMetadataValueLen {
+			return errAuditMetadataValue
+		}
+	}
+	return nil
 }
