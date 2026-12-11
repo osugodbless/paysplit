@@ -51,9 +51,9 @@ func TestAuditEventValidate(t *testing.T) {
 		{"metadata key too long", with(func(e *AuditEvent) {
 			e.Metadata = map[string]string{strings.Repeat("k", MaxAuditMetadataKeyLen+1): "v"}
 		}), errAuditMetadataKey},
-		{"metadata value too long", with(func(e *AuditEvent) {
-			e.Metadata = map[string]string{"note": strings.Repeat("x", MaxAuditMetadataValueLen+1)}
-		}), errAuditMetadataValue},
+		{"long metadata value is not an error", with(func(e *AuditEvent) {
+			e.Metadata = map[string]string{"note": strings.Repeat("x", 10*MaxAuditMetadataValueLen)}
+		}), nil},
 	}
 	for _, tt := range tests {
 		err := tt.event.Validate()

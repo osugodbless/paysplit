@@ -1,6 +1,32 @@
 package audit
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+)
+
+// A long value is cut, not rejected, and never mid-character.
+func TestRedactCutsLongValues(t *testing.T) {
+	t.Parallel()
+	const n = contracts.MaxAuditMetadataValueLen
+	for _, v := range []string{
+		strings.Repeat("x", 3*n),
+		strings.Repeat("x", n-1) + "\u1ecd\u0300\u1ecd\u0300", // multi-byte characters across the cut
+		strings.Repeat("\u20ac", n),
+		strings.Repeat("\xffa", n), // each lone bad byte grows to 3 bytes when repaired
+	} {
+		got := redact(map[string]string{"note": v})["note"]
+		if len(got) > n || !utf8.ValidString(got) || len(got) < n-3 {
+			t.Errorf("cut %d bytes to %d (valid %v)", len(v), len(got), utf8.ValidString(got))
+		}
+	}
+	if got := redact(map[string]string{"note": "short"})["note"]; got != "short" {
+		t.Errorf("short value changed to %q", got)
+	}
+}
 
 func TestRedact(t *testing.T) {
 	t.Parallel()

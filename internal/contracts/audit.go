@@ -58,10 +58,13 @@ type Auditor interface {
 
 // Limits on an AuditEvent; the audit table bounds the other fields.
 const (
-	MaxAuditActionLen        = 100
-	MaxAuditEntityTypeLen    = 50
-	MaxAuditMetadataKeys     = 20
-	MaxAuditMetadataKeyLen   = 64
+	MaxAuditActionLen      = 100
+	MaxAuditEntityTypeLen  = 50
+	MaxAuditMetadataKeys   = 20
+	MaxAuditMetadataKeyLen = 64
+	// MaxAuditMetadataValueLen is where a longer value is cut, on a
+	// character boundary. Values are often user-entered text, so a long one
+	// is shortened rather than failing the audited action.
 	MaxAuditMetadataValueLen = 512
 )
 
@@ -81,7 +84,6 @@ var (
 	errAuditEntityType    = NewError(ErrInvalidInput, "audit_entity_type", "entity type must be lowercase snake case, at most 50 bytes")
 	errAuditMetadataCount = NewError(ErrInvalidInput, "audit_metadata_count", "at most 20 metadata entries")
 	errAuditMetadataKey   = NewError(ErrInvalidInput, "audit_metadata_key", "metadata keys must be lowercase snake case, at most 64 bytes")
-	errAuditMetadataValue = NewError(ErrInvalidInput, "audit_metadata_value", "metadata values must be at most 512 bytes")
 )
 
 // Validate reports whether e breaks a rule above. Every Auditor, fakes
@@ -112,12 +114,9 @@ func (e AuditEvent) Validate() error {
 	if len(e.Metadata) > MaxAuditMetadataKeys {
 		return errAuditMetadataCount
 	}
-	for k, v := range e.Metadata {
+	for k := range e.Metadata {
 		if len(k) > MaxAuditMetadataKeyLen || !auditWordRX.MatchString(k) {
 			return errAuditMetadataKey
-		}
-		if len(v) > MaxAuditMetadataValueLen {
-			return errAuditMetadataValue
 		}
 	}
 	return nil

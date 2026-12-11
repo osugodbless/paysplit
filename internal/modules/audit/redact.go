@@ -3,7 +3,9 @@ package audit
 import (
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/logx"
 )
 
@@ -32,7 +34,8 @@ var amountWords = map[string]bool{"amount": true, "kobo": true}
 //
 //  1. Invalid UTF-8 and NUL become U+FFFD. PostgreSQL rejects both in
 //     jsonb, and values are often user-entered text: one bad byte must not
-//     stop the audited action.
+//     stop the audited action. The value is then cut to
+//     contracts.MaxAuditMetadataValueLen bytes on a character boundary.
 //  2. A key with a secret word, or one the log rules call secret, gives
 //     "[REDACTED]".
 //  3. A key with an account word, or one the log rules mask, keeps the last
@@ -44,7 +47,8 @@ var amountWords = map[string]bool{"amount": true, "kobo": true}
 func redact(md map[string]string) map[string]string {
 	out := make(map[string]string, len(md))
 	for k, v := range md {
-		out[k] = redactValue(k, strings.ReplaceAll(strings.ToValidUTF8(v, "�"), "\x00", "�"))
+		v = strings.ReplaceAll(strings.ToValidUTF8(v, "\uFFFD"), "\x00", "\uFFFD")
+		out[k] = redactValue(k, cut(v, contracts.MaxAuditMetadataValueLen))
 	}
 	return out
 }
@@ -89,6 +93,18 @@ func looksLikeIdentityNumber(v string) bool {
 		}
 	}
 	return true
+}
+
+// cut shortens s to at most n bytes without splitting a UTF-8 character.
+// s must be valid UTF-8.
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // mask keeps the last four characters of v and stars out the rest; a value
