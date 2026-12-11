@@ -21,6 +21,22 @@ jobs:
     name: Format, vet, test
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Throwaway Postgres for database tests (dbtest), set up like the db-test
+    # service in compose.yaml: no password (trust), lives only for this job.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: paysplit_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U paysplit_test -d postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -43,6 +59,9 @@ jobs:
         run: go vet ./...
 
       - name: go test -race
+        env:
+          TEST_DATABASE_URL: postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
+          REQUIRE_DB_TESTS: "1" # database tests must run here, never skip
         run: go test -race -shuffle=on -count=1 ./...
 
   lint:

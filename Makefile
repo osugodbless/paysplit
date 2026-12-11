@@ -17,6 +17,10 @@ DB_CONTAINER_NAME=paysplit_db
 DB_USER=paysplit
 DB_NAME=paysplitdb
 
+# Database tests (dbtest) use the throwaway db-test service from compose.yaml.
+# A TEST_DATABASE_URL in .env wins over this default.
+TEST_DATABASE_URL ?= postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
+
 # Tool versions, kept in step with .github/workflows/ci.yml
 GOVULNCHECK_VERSION=v1.11.0
 
@@ -24,7 +28,7 @@ GOVULNCHECK_VERSION=v1.11.0
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all build clean test lint fmt fmt-check vet vuln hooks test-hooks ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
+.PHONY: all build clean test lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
 
 all: fmt test build
 
@@ -74,6 +78,14 @@ hooks:
 ## test-hooks: Test the pre-commit hook against throwaway repos
 test-hooks:
 	./scripts/githooks/pre-commit_test.sh
+
+## test-db-up: Start the throwaway Postgres that database tests use (port 5433)
+test-db-up:
+	docker compose --profile test up -d --wait db-test
+
+## test-db-down: Stop the test Postgres (its data is in memory and is discarded)
+test-db-down:
+	docker compose --profile test rm -sf db-test
 
 ## ci: Run the same checks as GitHub Actions, locally
 ci: fmt-check vet lint test vuln test-hooks
