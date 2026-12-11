@@ -153,7 +153,7 @@ paths:
       - application/json
       description: |-
         Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.
-        An unverified account gets a new code, which replaces the old one, at most once a minute.
+        An unverified account gets a new code, which replaces the old one, at most once a minute and 10 times a day.
       operationId: resendVerification
       parameters:
       - description: Email

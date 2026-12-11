@@ -15,7 +15,7 @@
     "paths": {
         "/v1/auth/resend-verification": {
             "post": {
-                "description": "Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.\nAn unverified account gets a new code, which replaces the old one, at most once a minute.",
+                "description": "Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.\nAn unverified account gets a new code, which replaces the old one, at most once a minute and 10 times a day.",
                 "consumes": [
                     "application/json"
                 ],

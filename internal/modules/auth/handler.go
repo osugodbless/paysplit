@@ -91,7 +91,7 @@ func (h *Handler) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 //	@Summary		Resend the verification code
 //	@ID				resendVerification
 //	@Description	Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.
-//	@Description	An unverified account gets a new code, which replaces the old one, at most once a minute.
+//	@Description	An unverified account gets a new code, which replaces the old one, at most once a minute and 10 times a day.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
