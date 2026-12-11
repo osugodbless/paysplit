@@ -1,4 +1,6 @@
 .env
 .mcp.json
 WORK_PLAN.md
-PRODUCT.md
+PRODUCT.mdcoverage.out
+coverage.html
+bin/
