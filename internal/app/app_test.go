@@ -119,7 +119,9 @@ func TestServeStopsWorkers(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- a.serve(ctx, ln) }()
 		<-running
-		cancel()
+		if signal {
+			cancel()
+		}
 		if err := <-done; (err == nil) != signal {
 			t.Errorf("signal=%v: serve() = %v", signal, err)
 		}
@@ -128,6 +130,7 @@ func TestServeStopsWorkers(t *testing.T) {
 		default:
 			t.Errorf("signal=%v: serve returned before its worker exited", signal)
 		}
+		cancel()
 	}
 }
 
