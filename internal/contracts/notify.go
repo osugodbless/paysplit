@@ -17,6 +17,7 @@ const (
 	NotifyTransferFailed      NotificationType = "transfer_failed"
 	NotifyMonthlySummary      NotificationType = "monthly_summary"
 	NotifySecurityAlert       NotificationType = "security_alert"
+	NotifyEmailVerification   NotificationType = "email_verification"
 )
 
 // Notification is one event to tell a user about.

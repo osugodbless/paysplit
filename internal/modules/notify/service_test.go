@@ -107,7 +107,7 @@ func TestMandatoryNoticesCannotBeSwitchedOff(t *testing.T) {
 	e := newEnv(t)
 	for _, typ := range []contracts.NotificationType{
 		contracts.NotifyWelcome, contracts.NotifyVerificationResult,
-		contracts.NotifyTransferFailed, contracts.NotifySecurityAlert,
+		contracts.NotifyTransferFailed, contracts.NotifySecurityAlert, contracts.NotifyEmailVerification,
 	} {
 		if err := e.m.Service().SetEmailPreference(t.Context(), ada, typ, false); !errors.Is(err, contracts.ErrBusinessRule) {
 			t.Errorf("%s: err = %v, want ErrBusinessRule", typ, err)
@@ -191,5 +191,19 @@ func TestNotifyJoinsUnitOfWork(t *testing.T) {
 	}
 	if n, q := e.count(t, "notify.notifications"), e.count(t, "notify.email_outbox"); n != 0 || q != 0 {
 		t.Errorf("rolled back event left notifications %d, outbox %d", n, q)
+	}
+}
+
+// The database accepts the email verification type, and its email is queued.
+func TestEmailVerificationNoticeIsQueued(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	n := contracts.Notification{UserID: ada, Type: contracts.NotifyEmailVerification, EventKey: "token-1",
+		Data: map[string]string{"code": "042917", "minutes": "15"}}
+	if err := e.m.Notifier().Notify(t.Context(), n); err != nil {
+		t.Fatal(err)
+	}
+	if q := e.count(t, "notify.email_outbox"); q != 1 {
+		t.Errorf("outbox %d, want 1", q)
 	}
 }

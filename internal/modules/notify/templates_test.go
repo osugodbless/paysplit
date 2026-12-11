@@ -28,6 +28,9 @@ func TestRender(t *testing.T) {
 			"Your November 2026 summary", "In November 2026 you received ₦1.00 and split ₦0.99."},
 		{contracts.NotifySecurityAlert, map[string]string{"message": "New sign-in from Lagos."},
 			"Security alert", "New sign-in from Lagos."},
+		{contracts.NotifyEmailVerification, map[string]string{"code": "042917", "minutes": "15"},
+			"Your PaySplit verification code",
+			"Your code is 042917. It expires in 15 minutes. If you didn't create a PaySplit account, ignore this email."},
 	}
 	if len(tests) != len(templateText) {
 		t.Fatalf("%d cases for %d templates: test every type", len(tests), len(templateText))
@@ -49,6 +52,7 @@ func TestRenderRejects(t *testing.T) {
 	}{
 		{"unknown type", "birthday", nil},
 		{"missing key", contracts.NotifySalaryReceived, nil},
+		{"code without expiry", contracts.NotifyEmailVerification, map[string]string{"code": "042917"}},
 		{"amount not a number", contracts.NotifySalaryReceived, map[string]string{"amount_kobo": "5k"}},
 		{"negative amount", contracts.NotifySalaryReceived, map[string]string{"amount_kobo": "-1"}},
 		{"amount in naira format", contracts.NotifySalaryReceived, map[string]string{"amount_kobo": "5,000.00"}},
