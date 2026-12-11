@@ -1,0 +1,248 @@
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"testing"
+)
+
+const (
+	testKey = "sk_test_0123456789abcdef"
+	dbURL   = "postgres://paysplit:hunter2@localhost:5432/paysplitdb?sslmode=disable" //nolint:gosec // fake fixture credentials
+)
+
+// envOf returns a getenv over vars, starting from a valid minimal set.
+// A key mapped to "" is treated as unset.
+func envOf(vars map[string]string) func(string) string {
+	base := map[string]string{
+		"DB_URL":              dbURL,
+		"PAYSTACK_SECRET_KEY": testKey,
+	}
+	for k, v := range vars {
+		base[k] = v
+	}
+	return func(k string) string { return base[k] }
+}
+
+func TestFromEnvDefaults(t *testing.T) {
+	t.Parallel()
+	cfg, err := FromEnv(envOf(nil))
+	if err != nil {
+		t.Fatalf("FromEnv() error = %v", err)
+	}
+	want := ServerConfig{Host: "localhost", Port: 8080, Env: "development", Version: "1.0.0"}
+	if cfg.Server != want {
+		t.Errorf("Server = %+v, want %+v", cfg.Server, want)
+	}
+	if cfg.Log.Level != slog.LevelInfo {
+		t.Errorf("Log.Level = %v, want INFO", cfg.Log.Level)
+	}
+	if cfg.DB.URL.Reveal() != dbURL {
+		t.Error("DB.URL does not hold DB_URL")
+	}
+	if cfg.Paystack.SecretKey.Reveal() != testKey {
+		t.Error("Paystack.SecretKey does not hold PAYSTACK_SECRET_KEY")
+	}
+}
+
+func TestFromEnvReadsEveryVariable(t *testing.T) {
+	t.Parallel()
+	cfg, err := FromEnv(envOf(map[string]string{
+		"APP_HOST":        "0.0.0.0",
+		"APP_PORT":        "9090",
+		"APP_ENVIRONMENT": "production",
+		"APP_VERSION":     "2.3.4",
+		"LOG_LEVEL":       "debug",
+	}))
+	if err != nil {
+		t.Fatalf("FromEnv() error = %v", err)
+	}
+	want := ServerConfig{Host: "0.0.0.0", Port: 9090, Env: "production", Version: "2.3.4"}
+	if cfg.Server != want {
+		t.Errorf("Server = %+v, want %+v", cfg.Server, want)
+	}
+	if cfg.Log.Level != slog.LevelDebug {
+		t.Errorf("Log.Level = %v, want DEBUG", cfg.Log.Level)
+	}
+}
+
+func TestFromEnvTrimsSpaces(t *testing.T) {
+	t.Parallel()
+	cfg, err := FromEnv(envOf(map[string]string{
+		"PAYSTACK_SECRET_KEY": "  " + testKey + "\n",
+		"APP_PORT":            " 9090 ",
+	}))
+	if err != nil {
+		t.Fatalf("FromEnv() error = %v", err)
+	}
+	if cfg.Paystack.SecretKey.Reveal() != testKey || cfg.Server.Port != 9090 {
+		t.Errorf("values not trimmed: port %d", cfg.Server.Port)
+	}
+}
+
+func TestLogLevels(t *testing.T) {
+	t.Parallel()
+	tests := map[string]slog.Level{
+		"debug": slog.LevelDebug, "INFO": slog.LevelInfo, "Warn": slog.LevelWarn, "error": slog.LevelError,
+	}
+	for in, want := range tests {
+		cfg, err := FromEnv(envOf(map[string]string{"LOG_LEVEL": in}))
+		if err != nil || cfg.Log.Level != want {
+			t.Errorf("LOG_LEVEL=%q: level %v, err %v; want %v", in, cfg.Log.Level, err, want)
+		}
+	}
+}
+
+func TestPaystackKey(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		key  string
+		want error
+	}{
+		{"test key accepted", testKey, nil},
+		{"short test key accepted", "sk_test_x", nil},
+		{"missing", "", ErrMissing},
+		{"only spaces", "   ", ErrMissing},
+		{"live secret key refused", "sk_live_0123456789abcdef", ErrLiveKey},
+		{"live public key refused", "pk_live_0123456789abcdef", ErrLiveKey},
+		{"test public key refused", "pk_test_0123456789abcdef", ErrInvalid},
+		{"prefix only", "sk_test_", ErrInvalid},
+		{"wrong case", "SK_TEST_0123456789abcdef", ErrInvalid},
+		{"no prefix", "0123456789abcdef", ErrInvalid},
+		{"prefix not at start", "x_sk_test_0123", ErrInvalid},
+		{"space inside", "sk_test_0123 4567", ErrInvalid},
+		{"non-ascii", "sk_test_0123é", ErrInvalid},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := FromEnv(envOf(map[string]string{"PAYSTACK_SECRET_KEY": tc.key}))
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("FromEnv() error = %v", err)
+				}
+				if cfg.Paystack.SecretKey.Reveal() != strings.TrimSpace(tc.key) {
+					t.Errorf("SecretKey not stored")
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("FromEnv() error = %v, want %v", err, tc.want)
+			}
+			if cfg != nil {
+				t.Error("FromEnv() returned a config with an error")
+			}
+			if !strings.Contains(err.Error(), "PAYSTACK_SECRET_KEY") {
+				t.Errorf("error does not name the variable: %v", err)
+			}
+			// The error must never echo the key itself.
+			if k := strings.TrimSpace(tc.key); len(k) > len("sk_test_") && strings.Contains(err.Error(), k) {
+				t.Errorf("error leaks the key: %v", err)
+			}
+		})
+	}
+}
+
+func TestInvalidValues(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		vars map[string]string
+		key  string
+		want error
+	}{
+		{"missing DB_URL", map[string]string{"DB_URL": ""}, "DB_URL", ErrMissing},
+		{"port not a number", map[string]string{"APP_PORT": "eighty"}, "APP_PORT", ErrInvalid},
+		{"port zero", map[string]string{"APP_PORT": "0"}, "APP_PORT", ErrInvalid},
+		{"port too large", map[string]string{"APP_PORT": "65536"}, "APP_PORT", ErrInvalid},
+		{"port negative", map[string]string{"APP_PORT": "-1"}, "APP_PORT", ErrInvalid},
+		{"unknown log level", map[string]string{"LOG_LEVEL": "verbose"}, "LOG_LEVEL", ErrInvalid},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := FromEnv(envOf(tc.vars))
+			if !errors.Is(err, tc.want) || cfg != nil {
+				t.Fatalf("FromEnv() = %v, %v; want nil, %v", cfg, err, tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.key) {
+				t.Errorf("error does not name %s: %v", tc.key, err)
+			}
+		})
+	}
+}
+
+func TestEveryProblemIsReportedAtOnce(t *testing.T) {
+	t.Parallel()
+	_, err := FromEnv(func(k string) string {
+		return map[string]string{"APP_PORT": "x", "LOG_LEVEL": "loud"}[k]
+	})
+	if err == nil {
+		t.Fatal("FromEnv() = nil error")
+	}
+	for _, want := range []string{"DB_URL", "PAYSTACK_SECRET_KEY", "APP_PORT", "LOG_LEVEL"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not mention %s:\n%v", want, err)
+		}
+	}
+	if !errors.Is(err, ErrMissing) || !errors.Is(err, ErrInvalid) {
+		t.Errorf("joined error lost a sentinel: %v", err)
+	}
+}
+
+func TestSecretsNeverPrint(t *testing.T) {
+	t.Parallel()
+	cfg, err := FromEnv(envOf(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var logged bytes.Buffer
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("config", "cfg", cfg, "key", cfg.Paystack.SecretKey)
+	asJSON, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	outputs := map[string]string{
+		"%v":    fmt.Sprintf("%v", cfg),
+		"%+v":   fmt.Sprintf("%+v", *cfg),
+		"%#v":   fmt.Sprintf("%#v", *cfg),
+		"%s":    fmt.Sprintf("url=%s", cfg.DB.URL),
+		"%q":    fmt.Sprintf("%q", cfg.Paystack.SecretKey),
+		"Print": fmt.Sprint(cfg.Paystack.SecretKey, cfg.DB.URL),
+		"json":  string(asJSON),
+		"slog":  logged.String(),
+	}
+	// %x hex-encodes what String returns, so it shows the redacted text.
+	if got, want := fmt.Sprintf("%x", cfg.Paystack.SecretKey), fmt.Sprintf("%x", redacted); got != want {
+		t.Errorf("%%x = %s, want %s", got, want)
+	}
+	for name, out := range outputs {
+		if strings.Contains(out, testKey) || strings.Contains(out, "hunter2") {
+			t.Errorf("%s leaks a secret: %s", name, out)
+		}
+		if !strings.Contains(out, redacted) {
+			t.Errorf("%s does not show %s: %s", name, redacted, out)
+		}
+	}
+}
+
+func TestLoadReadsProcessEnvironment(t *testing.T) {
+	// Not parallel: t.Setenv. Runs in a directory without .env.
+	t.Chdir(t.TempDir())
+	t.Setenv("DB_URL", dbURL)
+	t.Setenv("PAYSTACK_SECRET_KEY", "sk_live_0123456789abcdef")
+	if _, err := Load(); !errors.Is(err, ErrLiveKey) {
+		t.Fatalf("Load() error = %v, want ErrLiveKey", err)
+	}
+	t.Setenv("PAYSTACK_SECRET_KEY", testKey)
+	if _, err := Load(); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+}

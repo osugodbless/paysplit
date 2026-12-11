@@ -1,5 +1,27 @@
 # PaySplit
 
+## Configuration
+
+The API reads environment variables, plus a `.env` file in the working directory if there is one. Variables already set in the environment take priority. Copy `.env.example` to `.env` and fill it in.
+
+| Variable | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `DB_URL` | yes | | PostgreSQL connection URL |
+| `PAYSTACK_SECRET_KEY` | yes | | Must be a test key (`sk_test_...`). A live key stops startup |
+| `APP_HOST` | no | `localhost` | |
+| `APP_PORT` | no | `8080` | 1 to 65535 |
+| `APP_ENVIRONMENT` | no | `development` | |
+| `APP_VERSION` | no | `1.0.0` | |
+| `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
+
+At startup, every variable is checked. If any are missing or invalid, the API exits and lists all of the problems in one log line. Error messages never include a secret's value.
+
+### Logs
+
+Logs are JSON lines on stdout. Before a line is written, values under keys that look secret are replaced with `[REDACTED]`. Those keys include passwords, tokens, keys, signatures, cookies, authorization headers, database URLs, BVN, NIN, OTP and PIN. Account numbers keep only their last four digits.
+
+Redaction works on keys only. It can't see inside a struct passed with `slog.Any`, a map, or the text of an error message. Log individual fields, and give any type that holds sensitive data a `LogValue` method (see `config.Secret`).
+
 ## Checks
 
 Every pull request runs `.github/workflows/ci.yml`:
