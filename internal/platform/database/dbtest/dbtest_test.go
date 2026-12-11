@@ -64,9 +64,13 @@ func TestNewGivesIsolatedDatabaseAndDropsIt(t *testing.T) {
 			if !strings.HasPrefix(names[i], NamePrefix) {
 				t.Errorf("database %q lacks prefix %q", names[i], NamePrefix)
 			}
-			// Migrations ran.
+			// Migrations ran, and the pool has the app's session settings.
 			if _, err := pool.Exec(t.Context(), `INSERT INTO t VALUES (1)`); err != nil {
 				t.Errorf("migrated table missing: %v", err)
+			}
+			var tz string
+			if err := pool.QueryRow(t.Context(), `SHOW timezone`).Scan(&tz); err != nil || tz != "UTC" {
+				t.Errorf("timezone = %q, %v; want UTC (pool not from database.OpenDB?)", tz, err)
 			}
 		})
 	}
@@ -87,5 +91,27 @@ func TestNewGivesIsolatedDatabaseAndDropsIt(t *testing.T) {
 	}
 	if left != 0 {
 		t.Errorf("%d test databases left behind after cleanup", left)
+	}
+}
+
+func TestPoolSessionSettings(t *testing.T) {
+	if os.Getenv(EnvURL) == "" {
+		t.Skipf("set %s to run", EnvURL)
+	}
+	pool := New(t, nil)
+	want := map[string]string{
+		"timezone":                            "UTC",
+		"application_name":                    "paysplit",
+		"statement_timeout":                   "30s",
+		"idle_in_transaction_session_timeout": "1min",
+	}
+	for setting, v := range want {
+		var got string
+		if err := pool.QueryRow(t.Context(), "SHOW "+setting).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != v {
+			t.Errorf("%s = %q, want %q", setting, got, v)
+		}
 	}
 }
