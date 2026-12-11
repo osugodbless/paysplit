@@ -139,14 +139,14 @@ help:
 docker-build:
 	docker build -t paysplit-api:dev .
 
-# Every package directory, the entry point first. swag resolves generic types
-# across packages only when each directory is listed.
+# Every package directory, the entry point first. swag reads annotations and
+# types only from the directories it is given.
 SWAG_DIRS = $(shell $(GO) list -f '{{.Dir}}' ./cmd/api ./internal/... | sed 's|^$(CURDIR)/|./|' | paste -sd, -)
 
-## docs: Generate the OpenAPI 3.1 spec in api/ from handler annotations
+## docs: Generate the OpenAPI 2.0 (Swagger) spec in api/ from handler annotations
 docs:
 	$(GO) tool swag fmt -d $(SWAG_DIRS)
-	$(GO) tool swag init --v3.1 --parseInternal -g main.go -d $(SWAG_DIRS) -o api --ot json,yaml
+	$(GO) tool swag init --parseInternal -g main.go -d $(SWAG_DIRS) -o api --ot json,yaml
 	mv api/swagger.json api/openapi.json
 	mv api/swagger.yaml api/openapi.yaml
 

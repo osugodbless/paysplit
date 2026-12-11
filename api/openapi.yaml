@@ -1,175 +1,164 @@
-components:
-  schemas:
-    contracts.LoginRequest:
-      properties:
-        email:
-          example: ada@example.com
+basePath: /
+definitions:
+  contracts.LoginRequest:
+    properties:
+      email:
+        example: ada@example.com
+        type: string
+      password:
+        example: correct-horse-battery
+        type: string
+    type: object
+  contracts.SignupRequest:
+    properties:
+      confirm_password:
+        example: correct-horse-battery
+        type: string
+      email:
+        example: ada@example.com
+        type: string
+      first_name:
+        example: Ada
+        type: string
+      last_name:
+        example: Lovelace
+        type: string
+      password:
+        example: correct-horse-battery
+        type: string
+    type: object
+  contracts.SignupResponse:
+    properties:
+      message:
+        example: Check your email to continue.
+        type: string
+    type: object
+  contracts.UserResponse:
+    properties:
+      created_at:
+        example: "2026-12-11T09:00:00Z"
+        type: string
+      email:
+        example: ada@example.com
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
+        type: string
+    type: object
+  httpx.Envelope-contracts_SignupResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.SignupResponse'
+    type: object
+  httpx.Envelope-contracts_UserResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.UserResponse'
+    type: object
+  httpx.Envelope-httpx_Health:
+    properties:
+      data:
+        $ref: '#/definitions/httpx.Health'
+    type: object
+  httpx.Envelope-httpx_Ready:
+    properties:
+      data:
+        $ref: '#/definitions/httpx.Ready'
+    type: object
+  httpx.ErrorBody:
+    properties:
+      code:
+        description: Code is stable and machine-readable; clients switch on it.
+        example: invalid_input
+        type: string
+      fields:
+        additionalProperties:
           type: string
-        password:
-          example: correct-horse-battery
-          type: string
-      type: object
-    contracts.SignupRequest:
-      properties:
-        confirm_password:
-          example: correct-horse-battery
-          type: string
-        email:
-          example: ada@example.com
-          type: string
-        first_name:
-          example: Ada
-          type: string
-        last_name:
-          example: Lovelace
-          type: string
-        password:
-          example: correct-horse-battery
-          type: string
-      type: object
-    contracts.SignupResponse:
-      properties:
-        message:
-          example: Check your email to continue.
-          type: string
-      type: object
-    contracts.UserResponse:
-      properties:
-        created_at:
-          example: "2026-12-11T09:00:00Z"
-          type: string
-        email:
-          example: ada@example.com
-          type: string
-        id:
-          example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
-          type: string
-      type: object
-    httpx.Envelope-contracts_SignupResponse:
-      properties:
-        data:
-          $ref: '#/components/schemas/contracts.SignupResponse'
-      type: object
-    httpx.Envelope-contracts_UserResponse:
-      properties:
-        data:
-          $ref: '#/components/schemas/contracts.UserResponse'
-      type: object
-    httpx.Envelope-httpx_Health:
-      properties:
-        data:
-          $ref: '#/components/schemas/httpx.Health'
-      type: object
-    httpx.Envelope-httpx_Ready:
-      properties:
-        data:
-          $ref: '#/components/schemas/httpx.Ready'
-      type: object
-    httpx.ErrorBody:
-      properties:
-        code:
-          description: Code is stable and machine-readable; clients switch on it.
-          example: invalid_input
-          type: string
-        fields:
-          additionalProperties:
-            type: string
-          description: Fields holds per-field validation messages (400 invalid_input
-            only).
-          type: object
-        message:
-          description: Message is safe to show to the client. It may change; never
-            match on it.
-          example: one or more fields are invalid
-          type: string
-        request_id:
-          description: RequestID matches the X-Request-ID response header and the
-            server logs.
-          example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
-          type: string
-      type: object
-    httpx.ErrorEnvelope:
-      properties:
-        error:
-          $ref: '#/components/schemas/httpx.ErrorBody'
-      type: object
-    httpx.Health:
-      properties:
-        status:
-          example: ok
-          type: string
-        version:
-          example: 1.0.0
-          type: string
-      type: object
-    httpx.Ready:
-      properties:
-        status:
-          example: ready
-          type: string
-      type: object
-  securitySchemes:
-    BearerAuth:
-      scheme: bearer
-      type: http
+        description: Fields holds per-field validation messages (400 invalid_input
+          only).
+        type: object
+      message:
+        description: Message is safe to show to the client. It may change; never match
+          on it.
+        example: one or more fields are invalid
+        type: string
+      request_id:
+        description: RequestID matches the X-Request-ID response header and the server
+          logs.
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
+        type: string
+    type: object
+  httpx.ErrorEnvelope:
+    properties:
+      error:
+        $ref: '#/definitions/httpx.ErrorBody'
+    type: object
+  httpx.Health:
+    properties:
+      status:
+        example: ok
+        type: string
+      version:
+        example: 1.0.0
+        type: string
+    type: object
+  httpx.Ready:
+    properties:
+      status:
+        example: ready
+        type: string
+    type: object
 externalDocs:
   description: 'README: configuration, envelope and error codes'
   url: https://github.com/osugodbless/paysplit#readme
+host: localhost:8080
 info:
+  contact: {}
   description: |-
     Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.
     Every body is a JSON envelope: {"data": ...} on success, {"error": {...}} on failure. Money is integer kobo.
   title: PaySplit API
   version: "1.0"
-openapi: 3.1.0
 paths:
   /v1/auth/signup:
     post:
+      consumes:
+      - application/json
       description: |-
         Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.
         A new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
         Passwords: 8 characters to 72 bytes, not a common password, not the email or the part before @.
       operationId: signUp
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/contracts.SignupRequest'
-              description: New account
-              summary: body
-        description: New account
+      parameters:
+      - description: New account
+        in: body
+        name: body
         required: true
+        schema:
+          $ref: '#/definitions/contracts.SignupRequest'
+      produces:
+      - application/json
       responses:
         "202":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.Envelope-contracts_SignupResponse'
           description: Accepted
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_SignupResponse'
         "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: invalid_input with a message per field in fields, or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "503":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
       summary: Register an account
       tags:
       - auth
@@ -177,67 +166,57 @@ paths:
     get:
       description: 200 whenever the process can serve HTTP. Never checks the database.
       operationId: liveness
+      produces:
+      - application/json
       responses:
         "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.Envelope-httpx_Health'
           description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-httpx_Health'
       summary: Liveness
       tags:
       - health
   /v1/login:
     post:
+      consumes:
+      - application/json
       description: Checks an email and password. An unknown email and a wrong password
         get the same 401.
       operationId: logIn
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/contracts.LoginRequest'
-              description: Credentials
-              summary: body
-        description: Credentials
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
         required: true
+        schema:
+          $ref: '#/definitions/contracts.LoginRequest'
+      produces:
+      - application/json
       responses:
         "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.Envelope-contracts_UserResponse'
           description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_UserResponse'
         "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: invalid_credentials
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "503":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
       summary: Log in
       tags:
       - auth
@@ -246,22 +225,27 @@ paths:
       description: 200 when the database answers a ping within 2s. The failing check
         is logged, not returned.
       operationId: readiness
+      produces:
+      - application/json
       responses:
         "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.Envelope-httpx_Ready'
           description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-httpx_Ready'
         "503":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
           description: code not_ready
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
       summary: Readiness
       tags:
       - health
-servers:
-- description: Local development
-  url: http://localhost:8080
+schemes:
+- http
+- https
+securityDefinitions:
+  BearerAuth:
+    description: '"Bearer" followed by a space and the access token.'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
