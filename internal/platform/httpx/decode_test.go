@@ -74,19 +74,23 @@ func TestDecodeJSON(t *testing.T) {
 			if !errors.Is(err, contracts.ErrInvalidInput) {
 				t.Error("body errors must match contracts.ErrInvalidInput")
 			}
+			if got := ErrorStatus(err); got != tt.wantStatus {
+				t.Errorf("ErrorStatus = %d, want %d", got, tt.wantStatus)
+			}
 		})
 	}
 }
 
-// A non-pointer destination is our bug, not the client's: a plain error,
-// not a *bodyError, and no panic.
+// A non-pointer destination is our bug, not the client's: a 500, no panic.
 func TestDecodeJSONNonPointerIsInternal(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(`{"email":"a"}`))
 	req.Header.Set("Content-Type", "application/json")
 	err := DecodeJSON(httptest.NewRecorder(), req, loginBody{})
-	var be *bodyError
-	if err == nil || errors.As(err, &be) {
-		t.Fatalf("DecodeJSON(non-pointer) = %v, want a plain error", err)
+	if err == nil {
+		t.Fatal("DecodeJSON(non-pointer) = nil")
+	}
+	if got := ErrorStatus(err); got != http.StatusInternalServerError {
+		t.Errorf("ErrorStatus = %d, want 500", got)
 	}
 }

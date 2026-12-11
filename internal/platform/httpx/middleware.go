@@ -27,7 +27,7 @@ func LogRequest(responder *Responder) func(http.Handler) http.Handler {
 				uri    = r.URL.RequestURI()
 			)
 
-			responder.Logger.Info("received request", "ip", ip, "proto", proto, "method", method, "uri", uri)
+			responder.log.Info("received request", "ip", ip, "proto", proto, "method", method, "uri", uri)
 
 			next.ServeHTTP(w, r)
 		})

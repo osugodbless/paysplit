@@ -9,14 +9,14 @@ import (
 	"testing"
 )
 
-// failingWriter accepts headers but fails every body write, like a client
+// legacyFailingWriter accepts headers but fails every body write, like a client
 // that disconnected.
-type failingWriter struct {
+type legacyFailingWriter struct {
 	*httptest.ResponseRecorder
 	err error
 }
 
-func (f failingWriter) Write([]byte) (int, error) { return 0, f.err }
+func (f legacyFailingWriter) Write([]byte) (int, error) { return 0, f.err }
 
 func TestWriteJSON(t *testing.T) {
 	t.Parallel()
@@ -38,7 +38,7 @@ func TestWriteJSON(t *testing.T) {
 		},
 		{
 			name:    "returns the body write error",
-			w:       func() http.ResponseWriter { return failingWriter{httptest.NewRecorder(), gone} },
+			w:       func() http.ResponseWriter { return legacyFailingWriter{httptest.NewRecorder(), gone} },
 			data:    EnvelopeJSON{"ok": true},
 			wantErr: gone,
 		},
