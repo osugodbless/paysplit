@@ -84,6 +84,7 @@ PostgreSQL through `pgx/v5` (`internal/platform/database`):
 - `OpenDB` opens the pool. Every connection runs in UTC with a 30s `statement_timeout` and a 60s `idle_in_transaction_session_timeout`.
 - `UnitOfWork.Do(ctx, fn)` runs `fn` in one transaction. Stores run every query through `database.FromContext(ctx, pool)`, so the same store code works inside and outside a transaction. A `Do` inside another `Do` joins the outer one.
 - `Migrator` applies the SQL files in a migrations folder with [golang-migrate](https://github.com/golang-migrate/migrate) (`NNNN_name.up.sql` / `NNNN_name.down.sql`). Every run holds a PostgreSQL advisory lock, so two instances starting together take turns. Each file runs as one transaction. If a file fails, the version is marked dirty and must be fixed by hand.
+- The API applies pending migrations from `migrations/` (embedded in the binary) before it serves. A database left dirty by a failed migration stops startup until it is fixed by hand. See `migrations/README.md` for the rules every migration follows.
 
 ### Database tests
 
@@ -96,6 +97,21 @@ make test-db-down
 ```
 
 Each test calls `dbtest.New(t, migrations)`. That creates a database with a random `paysplit_test_` name, applies the migrations, and drops the database when the test ends, so tests can run in parallel. Without `TEST_DATABASE_URL`, database tests are skipped, which keeps plain `go test` and the pre-commit hook fast. CI sets `REQUIRE_DB_TESTS=1`, so a skip there fails the build. `dbtest` refuses any URL whose host is not on this machine.
+
+## Container
+
+```sh
+make docker-build   # builds paysplit-api:dev
+docker run --rm -p 8080:8080 \
+  -e DB_URL='postgres://user:password@host:5432/paysplit?sslmode=require' \
+  -e PAYSTACK_SECRET_KEY='sk_test_...' \
+  paysplit-api:dev
+```
+
+- The image is a static binary on distroless (`static-debian13:nonroot`): about 5 MB, no shell, and it runs as a non-root user. Both base images are pinned by digest.
+- The image listens on `0.0.0.0:8080` (`APP_HOST`, `APP_PORT`) with `APP_ENVIRONMENT=production`. Everything else comes from environment variables at run time, so no secrets are baked in. `.dockerignore` is an allowlist, so `.env` never enters the build.
+- On start the API applies pending migrations, then serves. On `SIGTERM` or `SIGINT` it stops accepting connections and gives in-flight requests up to 15s to finish.
+- With no shell in the image there is no Docker `HEALTHCHECK`. Point the host's health check at `GET /v1/healthz` and its readiness check at `GET /v1/readyz`.
 
 ## Checks
 
