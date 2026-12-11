@@ -121,6 +121,10 @@ var (
 	ErrUserAlreadyExists  = NewError(ErrConflict, "email_already_in_use", "email already in use")
 	ErrInvalidCredentials = NewError(ErrUnauthenticated, "invalid_credentials", "invalid email or password")
 
+	// Verification failures share one error, so they can't be told apart.
+	ErrInvalidVerificationCode = NewError(ErrInvalidInput, "invalid_verification_code",
+		"the code is wrong or has expired; request a new one")
+
 	// The token errors are for stores and never reach a client.
 	ErrTokenNotFound   = NewError(ErrNotFound, "token_not_found", "token not found")
 	ErrLiveTokenExists = NewError(ErrConflict, "live_token_exists", "a live token already exists")

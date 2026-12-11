@@ -1,4 +1,5 @@
-// Package auth owns user accounts: signup, login and contact details.
+// Package auth owns user accounts: signup, email verification, login and
+// contact details.
 package auth
 
 import (
@@ -29,7 +30,7 @@ type Module struct {
 func New(d Deps) *Module {
 	s := &AuthService{
 		store: &store{db: d.DB}, uow: d.UoW, hasher: d.Hasher,
-		notifier: d.Notifier, auditor: d.Auditor, clock: d.Clock, newID: d.IDs,
+		notifier: d.Notifier, auditor: d.Auditor, clock: d.Clock, newID: d.IDs, newCode: randomCode,
 	}
 	return &Module{httpHandler: NewHandler(s, d.Responder)}
 }

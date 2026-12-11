@@ -7,8 +7,13 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
-// signupAccepted is the answer to every valid signup, new email or not.
-const signupAccepted = "Check your email to continue."
+const (
+	// signupAccepted is the answer to every valid signup, new email or not.
+	signupAccepted = "Check your email to continue."
+	emailVerified  = "Email verified."
+	// resendAccepted is the answer to every valid resend, whatever the email's state.
+	resendAccepted = "If this email needs verifying, a new code is on its way."
+)
 
 // Handler serves the auth routes. Every response is in the httpx envelope;
 // errors are mapped to status codes by httpx.Responder.Error.
@@ -26,7 +31,7 @@ func NewHandler(service contracts.AuthService, res *httpx.Responder) *Handler {
 //	@Summary		Register an account
 //	@ID				signUp
 //	@Description	Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.
-//	@Description	A new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
+//	@Description	A new email creates the account and emails a 6-digit verification code that expires in 15 minutes. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
 //	@Description	Passwords: 8 characters to 72 bytes, not a common password, not the email or the part before @.
 //	@Tags			auth
 //	@Accept			json
@@ -50,6 +55,64 @@ func (h *Handler) handleSignUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.res.Data(w, r, http.StatusAccepted, contracts.SignupResponse{Message: signupAccepted})
+}
+
+// handleVerifyEmail godoc
+//
+//	@Summary		Verify an email address
+//	@ID				verifyEmail
+//	@Description	Checks the 6-digit code from the verification email. A code expires 15 minutes after it is sent, works once, and is burned after 5 wrong tries; resending replaces it.
+//	@Description	An unknown email and a wrong, expired, used or burned code all get the same 400 invalid_verification_code. Success queues the welcome email.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.VerifyEmailRequest	true	"Email and code"
+//	@Success		200		{object}	httpx.Envelope[contracts.MessageResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_verification_code, invalid_input (see fields) or malformed_body"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/verify-email [post]
+func (h *Handler) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
+	var req contracts.VerifyEmailRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	if err := h.service.VerifyEmail(r.Context(), contracts.VerifyEmailInput(req)); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, contracts.MessageResponse{Message: emailVerified})
+}
+
+// handleResendVerification godoc
+//
+//	@Summary		Resend the verification code
+//	@ID				resendVerification
+//	@Description	Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.
+//	@Description	An unverified account gets a new code, which replaces the old one, at most once a minute.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.ResendVerificationRequest	true	"Email"
+//	@Success		202		{object}	httpx.Envelope[contracts.MessageResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/resend-verification [post]
+func (h *Handler) handleResendVerification(w http.ResponseWriter, r *http.Request) {
+	var req contracts.ResendVerificationRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	if err := h.service.ResendVerification(r.Context(), req.Email); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusAccepted, contracts.MessageResponse{Message: resendAccepted})
 }
 
 func toUserResponse(user *contracts.User) *contracts.UserResponse {

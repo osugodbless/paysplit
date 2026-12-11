@@ -102,7 +102,7 @@ func TestOldSignupRouteIsGone(t *testing.T) {
 func TestHandleLogin(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	owner := e.withUser(t)
+	owner := e.withVerifiedUser(t)
 	login := func(email, password string) (int, []byte) {
 		rec := e.post(t, "/v1/login", `{"email":"`+email+`","password":"`+password+`"}`)
 		return rec.Code, rec.Body.Bytes()
@@ -121,5 +121,59 @@ func TestHandleLogin(t *testing.T) {
 	}
 	if env := decode(t, wrongBody); env.Error.Code != "invalid_credentials" {
 		t.Errorf("code = %q", env.Error.Code)
+	}
+}
+
+func TestHandleVerifyEmail(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withUser(t)
+	body := func(code string) string { return `{"email":"ada@example.com","code":"` + code + `"}` }
+
+	wrong := e.post(t, "/v1/auth/verify-email", body(otherCode))
+	unknown := e.post(t, "/v1/auth/verify-email", `{"email":"nobody@example.com","code":"123456"}`)
+	if wrong.Code != http.StatusBadRequest || decode(t, wrong.Body.Bytes()).Error.Code != "invalid_verification_code" {
+		t.Errorf("wrong code: %d %s", wrong.Code, wrong.Body)
+	}
+	if unknown.Code != wrong.Code || decode(t, unknown.Body.Bytes()).Error.Message != decode(t, wrong.Body.Bytes()).Error.Message {
+		t.Errorf("unknown email %d %s and wrong code %d %s differ", unknown.Code, unknown.Body, wrong.Code, wrong.Body)
+	}
+	if bad := e.post(t, "/v1/auth/verify-email", body("12ab")); bad.Code != http.StatusBadRequest ||
+		decode(t, bad.Body.Bytes()).Error.Fields["code"] == "" {
+		t.Errorf("malformed code: %d %s", bad.Code, bad.Body)
+	}
+
+	ok := e.post(t, "/v1/auth/verify-email", body(firstCode))
+	var data contracts.MessageResponse
+	if err := json.Unmarshal(decode(t, ok.Body.Bytes()).Data, &data); ok.Code != http.StatusOK || err != nil || data.Message != emailVerified {
+		t.Errorf("right code: %d %s", ok.Code, ok.Body)
+	}
+}
+
+func TestHandleResendVerificationSameAnswerForEveryEmail(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withUser(t)
+	e.clock.Advance(resendCooldown)
+	unverified := e.post(t, "/v1/auth/resend-verification", `{"email":"ada@example.com"}`)
+	unknown := e.post(t, "/v1/auth/resend-verification", `{"email":"nobody@example.com"}`)
+	cooling := e.post(t, "/v1/auth/resend-verification", `{"email":"ada@example.com"}`)
+	for name, rec := range map[string][]byte{"unknown": unknown.Body.Bytes(), "cooling down": cooling.Body.Bytes()} {
+		if !bytes.Equal(rec, unverified.Body.Bytes()) {
+			t.Errorf("%s: %s, want %s", name, rec, unverified.Body)
+		}
+	}
+	if unverified.Code != http.StatusAccepted || unknown.Code != http.StatusAccepted || cooling.Code != http.StatusAccepted {
+		t.Errorf("status: %d %d %d, want 202s", unverified.Code, unknown.Code, cooling.Code)
+	}
+	var data contracts.MessageResponse
+	if err := json.Unmarshal(decode(t, unverified.Body.Bytes()).Data, &data); err != nil || data.Message != resendAccepted {
+		t.Errorf("data = %+v, %v", data, err)
+	}
+	if len(e.store.allTokens()) != 2 {
+		t.Errorf("tokens = %d, want the signup code and one resend", len(e.store.allTokens()))
+	}
+	if bad := e.post(t, "/v1/auth/resend-verification", `{"email":"nope"}`); bad.Code != http.StatusBadRequest {
+		t.Errorf("invalid email: %d", bad.Code)
 	}
 }

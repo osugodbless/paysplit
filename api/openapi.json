@@ -13,9 +13,68 @@
     "host": "localhost:8080",
     "basePath": "/",
     "paths": {
+        "/v1/auth/resend-verification": {
+            "post": {
+                "description": "Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.\nAn unverified account gets a new code, which replaces the old one, at most once a minute.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Resend the verification code",
+                "operationId": "resendVerification",
+                "parameters": [
+                    {
+                        "description": "Email",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.ResendVerificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/auth/signup": {
             "post": {
-                "description": "Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.\nA new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.\nPasswords: 8 characters to 72 bytes, not a common password, not the email or the part before @.",
+                "description": "Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.\nA new email creates the account and emails a 6-digit verification code that expires in 15 minutes. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.\nPasswords: 8 characters to 72 bytes, not a common password, not the email or the part before @.",
                 "consumes": [
                     "application/json"
                 ],
@@ -47,6 +106,65 @@
                     },
                     "400": {
                         "description": "invalid_input with a message per field in fields, or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/auth/verify-email": {
+            "post": {
+                "description": "Checks the 6-digit code from the verification email. A code expires 15 minutes after it is sent, works once, and is burned after 5 wrong tries; resending replaces it.\nAn unknown email and a wrong, expired, used or burned code all get the same 400 invalid_verification_code. Success queues the welcome email.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Verify an email address",
+                "operationId": "verifyEmail",
+                "parameters": [
+                    {
+                        "description": "Email and code",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.VerifyEmailRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_verification_code, invalid_input (see fields) or malformed_body",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -200,6 +318,24 @@
                 }
             }
         },
+        "contracts.MessageResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Email verified."
+                }
+            }
+        },
+        "contracts.ResendVerificationRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                }
+            }
+        },
         "contracts.SignupRequest": {
             "type": "object",
             "properties": {
@@ -248,6 +384,28 @@
                 "id": {
                     "type": "string",
                     "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"
+                }
+            }
+        },
+        "contracts.VerifyEmailRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is the six digits from the verification email.",
+                    "type": "string",
+                    "example": "042917"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_MessageResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.MessageResponse"
                 }
             }
         },

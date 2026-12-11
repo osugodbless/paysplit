@@ -25,6 +25,7 @@ const (
 	rightPassword = "correct-horse-battery"
 	wrongPassword = "wrong-horse-battery"
 	unknownEmail  = "nobody@example.com"
+	firstCode     = "123456"
 )
 
 var start = time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
@@ -191,6 +192,17 @@ func (s *memStore) live(userID uuid.UUID, p contracts.TokenPurpose) *contracts.T
 	return nil
 }
 
+// allTokens returns copies of every token, oldest first.
+func (s *memStore) allTokens() []contracts.Token {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]contracts.Token, len(s.tokens))
+	for i, t := range s.tokens {
+		out[i] = *t
+	}
+	return out
+}
+
 func (s *memStore) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -239,6 +251,7 @@ type env struct {
 	notifier *fakes.Notifier
 	auditor  *fakes.Auditor
 	clock    *fakes.Clock
+	codes    []string // handed out in order; then "123456"
 }
 
 func newEnv(t *testing.T) *env {
@@ -253,9 +266,18 @@ func newEnv(t *testing.T) *env {
 	}
 	e.svc = &AuthService{
 		store: e.store, uow: e.uow, hasher: e.hasher, notifier: e.notifier,
-		auditor: e.auditor, clock: e.clock, newID: fakes.SequentialIDs(),
+		auditor: e.auditor, clock: e.clock, newID: fakes.SequentialIDs(), newCode: e.nextCode,
 	}
 	return e
+}
+
+func (e *env) nextCode() (string, error) {
+	if len(e.codes) == 0 {
+		return firstCode, nil
+	}
+	c := e.codes[0]
+	e.codes = e.codes[1:]
+	return c, nil
 }
 
 func validSignUp() contracts.SignUpInput {
@@ -269,6 +291,23 @@ func validSignUp() contracts.SignUpInput {
 func (e *env) withUser(t *testing.T) *contracts.User {
 	t.Helper()
 	if err := e.svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	*e.notifier = fakes.Notifier{}
+	*e.auditor = fakes.Auditor{}
+	u, err := e.store.GetUserByEmail(t.Context(), knownEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// withVerifiedUser signs up knownEmail, verifies it and forgets the notices
+// and events that made.
+func (e *env) withVerifiedUser(t *testing.T) *contracts.User {
+	t.Helper()
+	e.withUser(t)
+	if err := e.svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: firstCode}); err != nil {
 		t.Fatal(err)
 	}
 	*e.notifier = fakes.Notifier{}

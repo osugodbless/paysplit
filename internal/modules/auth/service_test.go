@@ -33,9 +33,19 @@ func TestSignUpCreatesAccount(t *testing.T) {
 		t.Error("the stored hash doesn't verify the password")
 	}
 
+	toks := e.store.allTokens()
+	if len(toks) != 1 || toks[0].UserID != u.ID || toks[0].Purpose != contracts.TokenEmailVerification ||
+		toks[0].Attempts != 0 || toks[0].ConsumedAt != nil || !toks[0].CreatedAt.Equal(start) ||
+		!toks[0].ExpiresAt.Equal(start.Add(15*time.Minute)) {
+		t.Fatalf("tokens = %+v, want one live verification code", toks)
+	}
+	if string(toks[0].CodeHash) == firstCode || len(toks[0].CodeHash) != 32 {
+		t.Error("the code is not stored as a SHA-256 hash")
+	}
 	notes := e.notifier.Sent()
-	if len(notes) != 1 || notes[0].UserID != u.ID || notes[0].Type != contracts.NotifyWelcome {
-		t.Errorf("notices = %+v, want one welcome", notes)
+	if len(notes) != 1 || notes[0].UserID != u.ID || notes[0].Type != contracts.NotifyEmailVerification ||
+		notes[0].EventKey != toks[0].ID.String() || notes[0].Data["code"] != firstCode || notes[0].Data["minutes"] != "15" {
+		t.Errorf("notices = %+v, want one verification code and no welcome yet", notes)
 	}
 	events := e.auditor.Events()
 	if len(events) != 1 || events[0].Action != "auth.user_registered" || events[0].ActorType != contracts.ActorUser ||
@@ -43,7 +53,7 @@ func TestSignUpCreatesAccount(t *testing.T) {
 		t.Errorf("audit = %+v", events)
 	}
 	if e.uow.Commits() != 1 {
-		t.Errorf("commits = %d, want the account, notice and audit row in one transaction", e.uow.Commits())
+		t.Errorf("commits = %d, want the account, code, notice and audit row in one transaction", e.uow.Commits())
 	}
 }
 
@@ -227,7 +237,7 @@ func TestLoginUnknownEmailLooksLikeWrongPassword(t *testing.T) {
 func TestLogin(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	owner := e.withUser(t)
+	owner := e.withVerifiedUser(t)
 
 	user, err := e.svc.Login(t.Context(), "  ADA@Example.com ", rightPassword)
 	if err != nil || user.ID != owner.ID {

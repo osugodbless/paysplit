@@ -11,6 +11,12 @@ type AuthService interface {
 	// SignUp returns nil for a new and an already registered email alike,
 	// so callers can't learn which emails exist.
 	SignUp(ctx context.Context, in SignUpInput) error
+	// VerifyEmail returns ErrInvalidVerificationCode for an unknown email and
+	// for a wrong, expired, used or burned code alike.
+	VerifyEmail(ctx context.Context, in VerifyEmailInput) error
+	// ResendVerification returns nil whether or not the email belongs to an
+	// unverified account.
+	ResendVerification(ctx context.Context, email string) error
 	Login(ctx context.Context, email, password string) (*User, error)
 }
 
@@ -58,6 +64,11 @@ type Token struct {
 	ConsumedAt *time.Time
 }
 
+type VerifyEmailInput struct {
+	Email string
+	Code  string
+}
+
 type SignUpInput struct {
 	FirstName       string
 	LastName        string
@@ -77,6 +88,20 @@ type SignupRequest struct {
 
 type SignupResponse struct {
 	Message string `json:"message" example:"Check your email to continue."`
+}
+
+type VerifyEmailRequest struct {
+	Email string `json:"email" example:"ada@example.com"`
+	// Code is the six digits from the verification email.
+	Code string `json:"code" example:"042917"`
+}
+
+type ResendVerificationRequest struct {
+	Email string `json:"email" example:"ada@example.com"`
+}
+
+type MessageResponse struct {
+	Message string `json:"message" example:"Email verified."`
 }
 
 type LoginRequest struct {
