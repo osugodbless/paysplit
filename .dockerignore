@@ -1,1 +1,10 @@
-.env
+# Allowlist: only what the image build needs enters the build context, so
+# .env and other secrets can never be copied into an image.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!migrations/
+**/*_test.go
+**/testdata/
