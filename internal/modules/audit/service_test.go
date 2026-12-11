@@ -167,29 +167,34 @@ func TestRecordRejectsInvalidEvents(t *testing.T) {
 	tests := []struct {
 		name  string
 		event contracts.AuditEvent
+		want  error
 	}{
-		{"unknown actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "robot" })},
-		{"empty actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "" })},
-		{"system with an actor id", with(func(e *contracts.AuditEvent) { e.ActorType = contracts.ActorSystem })},
-		{"action without module", with(func(e *contracts.AuditEvent) { e.Action = "created" })},
-		{"action upper case", with(func(e *contracts.AuditEvent) { e.Action = "Wallet.Created" })},
-		{"action with spaces", with(func(e *contracts.AuditEvent) { e.Action = "wallet.created now" })},
-		{"action too long", with(func(e *contracts.AuditEvent) { e.Action = "wallet." + strings.Repeat("a", 100) })},
-		{"entity type without id", with(func(e *contracts.AuditEvent) { e.EntityType = "wallet" })},
-		{"entity id without type", with(func(e *contracts.AuditEvent) { e.EntityID = id })},
-		{"entity type bad", with(func(e *contracts.AuditEvent) { e.EntityType, e.EntityID = "Wallet!", id })},
-		{"too many metadata keys", with(func(e *contracts.AuditEvent) { e.Metadata = many })},
-		{"empty metadata key", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"": "v"} })},
+		{"unknown actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "robot" }), errActorType},
+		{"empty actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "" }), errActorType},
+		{"system with an actor id", with(func(e *contracts.AuditEvent) { e.ActorType = contracts.ActorSystem }), errSystemActorID},
+		{"action without module", with(func(e *contracts.AuditEvent) { e.Action = "created" }), errAction},
+		{"action upper case", with(func(e *contracts.AuditEvent) { e.Action = "Wallet.Created" }), errAction},
+		{"action with spaces", with(func(e *contracts.AuditEvent) { e.Action = "wallet.created now" }), errAction},
+		{"action too long", with(func(e *contracts.AuditEvent) { e.Action = "wallet." + strings.Repeat("a", 100) }), errAction},
+		{"entity type without id", with(func(e *contracts.AuditEvent) { e.EntityType = "wallet" }), errEntityPair},
+		{"entity id without type", with(func(e *contracts.AuditEvent) { e.EntityID = id }), errEntityPair},
+		{"entity type bad", with(func(e *contracts.AuditEvent) { e.EntityType, e.EntityID = "Wallet!", id }), errEntityType},
+		{"entity type too long", with(func(e *contracts.AuditEvent) { e.EntityType, e.EntityID = strings.Repeat("w", 51), id }), errEntityType},
+		{"too many metadata keys", with(func(e *contracts.AuditEvent) { e.Metadata = many }), errMetadataCount},
+		{"empty metadata key", with(func(e *contracts.AuditEvent) { e.Metadata = map[string]string{"": "v"} }), errMetadataKey},
+		{"metadata key too long", with(func(e *contracts.AuditEvent) {
+			e.Metadata = map[string]string{strings.Repeat("k", maxMetadataKeyLen+1): "v"}
+		}), errMetadataKey},
 		{"metadata value too long", with(func(e *contracts.AuditEvent) {
 			e.Metadata = map[string]string{"note": strings.Repeat("x", maxMetadataValueLen+1)}
-		})},
+		}), errMetadataValue},
 	}
 	// Validation must reject these in Go, before any database call: the
 	// tripwire fails the test if the store is reached.
 	svc := New(Deps{DB: tripwire{t}, Clock: fakes.NewClock(now), IDs: fakes.SequentialIDs()}).service
 	for _, tt := range tests {
-		if err := svc.Record(t.Context(), tt.event); err == nil {
-			t.Errorf("%s: Record() = nil, want an error", tt.name)
+		if err := svc.Record(t.Context(), tt.event); !errors.Is(err, tt.want) {
+			t.Errorf("%s: Record() = %v, want %v", tt.name, err, tt.want)
 		}
 	}
 

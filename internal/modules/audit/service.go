@@ -76,31 +76,46 @@ func (s *Service) Record(ctx context.Context, event contracts.AuditEvent) error 
 	return nil
 }
 
+// One error per validation rule, so tests can tell which rule fired.
+var (
+	errActorType     = errors.New("unknown actor type")
+	errSystemActorID = errors.New("a system actor has no actor id")
+	errAction        = errors.New(`action must look like "module.event" in lowercase snake case, at most 100 characters`)
+	errEntityPair    = errors.New("entity type and entity id go together: set both or neither")
+	errEntityType    = errors.New("entity type must be lowercase snake case, at most 50 characters")
+	errMetadataCount = fmt.Errorf("at most %d metadata keys", maxMetadataKeys)
+	errMetadataKey   = fmt.Errorf("metadata keys must be 1 to %d bytes", maxMetadataKeyLen)
+	errMetadataValue = fmt.Errorf("metadata values must be at most %d bytes", maxMetadataValueLen)
+)
+
 func validate(e contracts.AuditEvent) error {
 	switch e.ActorType {
 	case contracts.ActorUser, contracts.ActorAdmin:
 	case contracts.ActorSystem:
 		if e.ActorID != uuid.Nil {
-			return errors.New("a system actor has no actor id")
+			return errSystemActorID
 		}
 	default:
-		return fmt.Errorf("unknown actor type %q", e.ActorType)
+		return fmt.Errorf("%w %q", errActorType, e.ActorType)
 	}
 	if len(e.Action) > 100 || !actionRX.MatchString(e.Action) {
-		return errors.New(`action must look like "module.event" in lowercase snake case, at most 100 characters`)
+		return errAction
 	}
 	if (e.EntityType == "") != (e.EntityID == uuid.Nil) {
-		return errors.New("entity type and entity id go together: set both or neither")
+		return errEntityPair
 	}
 	if e.EntityType != "" && (len(e.EntityType) > 50 || !entityTypeRX.MatchString(e.EntityType)) {
-		return errors.New("entity type must be lowercase snake case, at most 50 characters")
+		return errEntityType
 	}
 	if len(e.Metadata) > maxMetadataKeys {
-		return fmt.Errorf("at most %d metadata keys", maxMetadataKeys)
+		return errMetadataCount
 	}
 	for k, v := range e.Metadata {
-		if k == "" || len(k) > maxMetadataKeyLen || len(v) > maxMetadataValueLen {
-			return fmt.Errorf("metadata keys must be 1 to %d bytes and values at most %d bytes", maxMetadataKeyLen, maxMetadataValueLen)
+		if k == "" || len(k) > maxMetadataKeyLen {
+			return errMetadataKey
+		}
+		if len(v) > maxMetadataValueLen {
+			return errMetadataValue
 		}
 	}
 	return nil
