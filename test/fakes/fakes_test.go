@@ -1,0 +1,289 @@
+package fakes_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/osugodbless/paysplit/test/fakes"
+)
+
+func TestClock(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 1, 25, 9, 0, 0, 0, time.UTC)
+	c := fakes.NewClock(start)
+
+	if got := c.Now(); !got.Equal(start) {
+		t.Fatalf("Now() = %v, want %v", got, start)
+	}
+	if got := c.Now(); !got.Equal(start) {
+		t.Fatalf("clock moved on its own: %v", got)
+	}
+
+	c.Advance(90 * time.Minute)
+	if want := start.Add(90 * time.Minute); !c.Now().Equal(want) {
+		t.Errorf("after Advance: %v, want %v", c.Now(), want)
+	}
+
+	c.Advance(-30 * time.Minute)
+	if want := start.Add(60 * time.Minute); !c.Now().Equal(want) {
+		t.Errorf("after negative Advance: %v, want %v", c.Now(), want)
+	}
+
+	earlier := start.Add(-24 * time.Hour)
+	c.Set(earlier)
+	if !c.Now().Equal(earlier) {
+		t.Errorf("after Set: %v, want %v", c.Now(), earlier)
+	}
+}
+
+func TestClockConcurrentAdvance(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	c := fakes.NewClock(start)
+	var wg sync.WaitGroup
+	for range 100 {
+		wg.Go(func() {
+			c.Advance(time.Second)
+			_ = c.Now()
+		})
+	}
+	wg.Wait()
+	if want := start.Add(100 * time.Second); !c.Now().Equal(want) {
+		t.Errorf("Now() = %v, want %v", c.Now(), want)
+	}
+
+	// Set racing with readers must be safe too.
+	for range 50 {
+		wg.Go(func() { c.Set(start) })
+		wg.Go(func() { _ = c.Now() })
+	}
+	wg.Wait()
+	if want := start; !c.Now().Equal(want) {
+		t.Errorf("Now() = %v, want %v", c.Now(), want)
+	}
+}
+
+func TestSequentialIDs(t *testing.T) {
+	t.Parallel()
+	gen := fakes.SequentialIDs()
+	want := []string{
+		"00000000-0000-0000-0000-000000000001",
+		"00000000-0000-0000-0000-000000000002",
+		"00000000-0000-0000-0000-000000000003",
+	}
+	for i, w := range want {
+		id, err := gen()
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		if id.String() != w {
+			t.Errorf("call %d = %s, want %s", i, id, w)
+		}
+	}
+
+	// A new generator starts its own sequence.
+	id, _ := fakes.SequentialIDs()()
+	if id.String() != want[0] {
+		t.Errorf("fresh generator = %s, want %s", id, want[0])
+	}
+}
+
+func TestSequentialIDsPastOneByte(t *testing.T) {
+	t.Parallel()
+	gen := fakes.SequentialIDs()
+	var id uuid.UUID
+	for range 257 {
+		id, _ = gen()
+	}
+	if want := "00000000-0000-0000-0000-000000000101"; id.String() != want {
+		t.Errorf("257th id = %s, want %s", id, want)
+	}
+}
+
+func TestSequentialIDsUniqueUnderConcurrency(t *testing.T) {
+	t.Parallel()
+	gen := fakes.SequentialIDs()
+	const n = 1000
+	ids := make(chan uuid.UUID, n)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() {
+			id, err := gen()
+			if err != nil {
+				t.Error(err)
+			}
+			ids <- id
+		})
+	}
+	wg.Wait()
+	close(ids)
+	seen := map[uuid.UUID]bool{}
+	for id := range ids {
+		if seen[id] {
+			t.Fatalf("duplicate id %s", id)
+		}
+		seen[id] = true
+	}
+	if len(seen) != n {
+		t.Errorf("got %d ids, want %d", len(seen), n)
+	}
+}
+
+func TestFailingIDs(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("entropy exhausted")
+	id, err := fakes.FailingIDs(boom)()
+	if !errors.Is(err, boom) {
+		t.Errorf("err = %v, want %v", err, boom)
+	}
+	if id != uuid.Nil {
+		t.Errorf("id = %s, want nil uuid", id)
+	}
+}
+
+func TestUnitOfWork(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	wrappedBoom := fmt.Errorf("op: %w", boom)
+	commitFailed := errors.New("commit failed")
+
+	tests := []struct {
+		name          string
+		commitErr     error
+		fn            func(ctx context.Context, u *fakes.UnitOfWork) error
+		wantErr       error
+		wantCommits   int
+		wantRollbacks int
+	}{
+		{
+			name:        "success commits",
+			fn:          func(context.Context, *fakes.UnitOfWork) error { return nil },
+			wantCommits: 1,
+		},
+		{
+			name:          "error rolls back and comes back unchanged",
+			fn:            func(context.Context, *fakes.UnitOfWork) error { return wrappedBoom },
+			wantErr:       wrappedBoom,
+			wantRollbacks: 1,
+		},
+		{
+			name:          "commit error rolls back",
+			commitErr:     commitFailed,
+			fn:            func(context.Context, *fakes.UnitOfWork) error { return nil },
+			wantErr:       commitFailed,
+			wantRollbacks: 1,
+		},
+		{
+			name: "nested success joins the outer transaction",
+			fn: func(ctx context.Context, u *fakes.UnitOfWork) error {
+				return u.Do(ctx, func(context.Context) error { return nil })
+			},
+			wantCommits: 1,
+		},
+		{
+			name: "nested error rolls back the outer transaction",
+			fn: func(ctx context.Context, u *fakes.UnitOfWork) error {
+				return u.Do(ctx, func(context.Context) error { return boom })
+			},
+			wantErr:       boom,
+			wantRollbacks: 1,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			u := &fakes.UnitOfWork{CommitErr: tc.commitErr}
+			err := u.Do(context.Background(), func(ctx context.Context) error {
+				if !fakes.InTx(ctx) {
+					t.Error("fn context is not marked as in a transaction")
+				}
+				return tc.fn(ctx, u)
+			})
+			if tc.wantErr == nil && err != nil {
+				t.Fatalf("Do() = %v, want nil", err)
+			}
+			// The contract says "unchanged": the exact value, not a rewrap.
+			if tc.wantErr != nil && err != tc.wantErr { //nolint:errorlint // identity is the point
+				t.Fatalf("Do() = %#v, want exactly %#v", err, tc.wantErr)
+			}
+			if got := u.Begun(); got != 1 {
+				t.Errorf("Begun() = %d, want 1", got)
+			}
+			if got := u.Commits(); got != tc.wantCommits {
+				t.Errorf("Commits() = %d, want %d", got, tc.wantCommits)
+			}
+			if got := u.Rollbacks(); got != tc.wantRollbacks {
+				t.Errorf("Rollbacks() = %d, want %d", got, tc.wantRollbacks)
+			}
+		})
+	}
+}
+
+func TestUnitOfWorkPanicRollsBackAndRepanics(t *testing.T) {
+	t.Parallel()
+	u := &fakes.UnitOfWork{}
+	func() {
+		defer func() {
+			if r := recover(); r != "kaboom" {
+				t.Errorf("recover() = %v, want kaboom", r)
+			}
+		}()
+		_ = u.Do(context.Background(), func(context.Context) error { panic("kaboom") })
+	}()
+	if u.Commits() != 0 || u.Rollbacks() != 1 {
+		t.Errorf("commits=%d rollbacks=%d, want 0 and 1", u.Commits(), u.Rollbacks())
+	}
+}
+
+func TestUnitOfWorkDoneContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	u := &fakes.UnitOfWork{}
+	ran := false
+	err := u.Do(ctx, func(context.Context) error { ran = true; return nil })
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Do() = %v, want context.Canceled", err)
+	}
+	if ran {
+		t.Error("fn ran on a cancelled context")
+	}
+	if u.Begun() != 0 || u.Commits() != 0 || u.Rollbacks() != 0 {
+		t.Errorf("begun=%d commits=%d rollbacks=%d, want all 0", u.Begun(), u.Commits(), u.Rollbacks())
+	}
+}
+
+func TestInTxOutsideUnitOfWork(t *testing.T) {
+	t.Parallel()
+	if fakes.InTx(context.Background()) {
+		t.Error("InTx(background) = true")
+	}
+}
+
+func TestUnitOfWorkConcurrent(t *testing.T) {
+	t.Parallel()
+	u := &fakes.UnitOfWork{}
+	var wg sync.WaitGroup
+	for i := range 50 {
+		wg.Go(func() {
+			_ = u.Do(context.Background(), func(context.Context) error {
+				if i%2 == 0 {
+					return errors.New("odd one out")
+				}
+				return nil
+			})
+			// Readers race with writers on purpose.
+			_, _, _ = u.Begun(), u.Commits(), u.Rollbacks()
+		})
+	}
+	wg.Wait()
+	if u.Begun() != 50 || u.Commits() != 25 || u.Rollbacks() != 25 {
+		t.Errorf("begun=%d commits=%d rollbacks=%d, want 50/25/25", u.Begun(), u.Commits(), u.Rollbacks())
+	}
+}
