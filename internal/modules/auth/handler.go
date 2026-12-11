@@ -83,7 +83,7 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.As(err, &validationErr):
 			h.FailedValidationResponse(w, r, validationErr.Errors)
-		case errors.Is(err, contracts.ErrInvalidCredentials) || errors.Is(err, contracts.ErrUserNotFound):
+		case errors.Is(err, contracts.ErrInvalidCredentials):
 			h.UnauthorizedResponse(w, r, contracts.ErrInvalidCredentials)
 		case errors.Is(err, context.Canceled):
 			return
