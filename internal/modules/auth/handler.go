@@ -7,6 +7,9 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
+// signupAccepted is the answer to every valid signup, new email or not.
+const signupAccepted = "Check your email to continue."
+
 // Handler serves the auth routes. Every response is in the httpx envelope;
 // errors are mapped to status codes by httpx.Responder.Error.
 type Handler struct {
@@ -19,20 +22,17 @@ func NewHandler(service contracts.AuthService, res *httpx.Responder) *Handler {
 }
 
 func (h *Handler) handleSignUp(w http.ResponseWriter, r *http.Request) {
-	var u contracts.SignupRequest
-	if err := httpx.DecodeJSON(w, r, &u); err != nil {
+	var req contracts.SignupRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
 
-	user, err := h.service.SignUp(r.Context(), u.Email, u.Password)
-	if err != nil {
+	if err := h.service.SignUp(r.Context(), contracts.SignUpInput(req)); err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
-
-	w.Header().Set("Location", "/v1/users/"+user.ID.String())
-	h.res.Data(w, r, http.StatusCreated, toUserResponse(user))
+	h.res.Data(w, r, http.StatusAccepted, contracts.SignupResponse{Message: signupAccepted})
 }
 
 func toUserResponse(user *contracts.User) *contracts.UserResponse {
