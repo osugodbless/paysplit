@@ -308,6 +308,11 @@ func TestAuditor(t *testing.T) {
 		t.Error("Events() returned the internal slice")
 	}
 
+	invalid := contracts.AuditEvent{ActorType: contracts.ActorUser, Action: "wallet.created"} // no actor id
+	if err := a.Record(t.Context(), invalid); !errors.Is(err, contracts.ErrInvalidInput) {
+		t.Errorf("Record(invalid) = %v, want ErrInvalidInput", err)
+	}
+
 	boom := errors.New("db down")
 	a.Err = boom
 	if err := a.Record(t.Context(), ev); !errors.Is(err, boom) {

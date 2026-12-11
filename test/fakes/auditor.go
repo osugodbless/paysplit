@@ -10,7 +10,8 @@ import (
 var _ contracts.Auditor = (*Auditor)(nil)
 
 // Auditor is a contracts.Auditor that keeps events in memory, so a module's
-// tests can assert what it audited. Set Err to make Record fail.
+// tests can assert what it audited. Like the real one, it rejects an event
+// that fails contracts.AuditEvent.Validate. Set Err to make Record fail.
 type Auditor struct {
 	mu     sync.Mutex
 	events []contracts.AuditEvent
@@ -18,8 +19,12 @@ type Auditor struct {
 	Err error
 }
 
-// Record keeps a copy of event, or returns Err.
+// Record keeps a copy of event. It returns the event's validation error, or
+// Err, without keeping it.
 func (a *Auditor) Record(_ context.Context, event contracts.AuditEvent) error {
+	if err := event.Validate(); err != nil {
+		return err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.Err != nil {
