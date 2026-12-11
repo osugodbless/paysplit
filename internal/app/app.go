@@ -35,7 +35,11 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 
 	responder := httpx.NewResponder(logger)
 	ready := map[string]func(context.Context) error{"database": pool.Ping}
-	handler := routes(cfg.Server, logger, responder, ready, wireModules(pool, responder)...)
+	handler, err := routes(cfg.Server, logger, responder, ready, wireModules(pool, responder)...)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 
 	server := &http.Server{
 		Addr:              fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),

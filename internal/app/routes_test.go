@@ -18,7 +18,7 @@ import (
 // stubModule registers a route that works and one that panics.
 type stubModule struct{ res *httpx.Responder }
 
-func (m stubModule) RegisterRoutes(mux *http.ServeMux) {
+func (m stubModule) RegisterRoutes(mux httpx.Routes) {
 	mux.HandleFunc("GET /v1/ok", func(w http.ResponseWriter, r *http.Request) {
 		m.res.Data(w, r, http.StatusOK, "fine")
 	})
@@ -39,7 +39,11 @@ func newTestHandler(t *testing.T, ready error) (http.Handler, *bytes.Buffer) {
 	res := httpx.NewResponder(log)
 	cfg := config.ServerConfig{Version: "9.9.9", CORSAllowedOrigins: []string{"https://app.paysplit.test"}}
 	checks := map[string]func(context.Context) error{"database": func(context.Context) error { return ready }}
-	return routes(cfg, log, res, checks, stubModule{res}), logs
+	h, err := routes(cfg, log, res, checks, stubModule{res})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h, logs
 }
 
 func TestRoutesChain(t *testing.T) {
@@ -50,16 +54,18 @@ func TestRoutesChain(t *testing.T) {
 		wantStatus         int
 		wantBody           string // substring
 	}{
-		{"liveness", "GET", "/healthz", nil, 200, `{"data":{"status":"ok","version":"9.9.9"}}`},
-		{"liveness ignores the database", "GET", "/healthz", errors.New("down"), 200, `"ok"`},
-		{"ready", "GET", "/readyz", nil, 200, `{"data":{"status":"ready"}}`},
-		{"not ready", "GET", "/readyz", errors.New("down"), 503, `"code":"not_ready"`},
+		{"liveness", "GET", "/v1/healthz", nil, 200, `{"data":{"status":"ok","version":"9.9.9"}}`},
+		{"liveness ignores the database", "GET", "/v1/healthz", errors.New("down"), 200, `"ok"`},
+		{"ready", "GET", "/v1/readyz", nil, 200, `{"data":{"status":"ready"}}`},
+		{"not ready", "GET", "/v1/readyz", errors.New("down"), 503, `"code":"not_ready"`},
 		{"module route", "GET", "/v1/ok", nil, 200, `{"data":"fine"}`},
 		{"handlers run with a deadline", "GET", "/v1/deadline", nil, 200, `"has deadline"`},
 		{"panic", "GET", "/v1/boom", nil, 500, `"code":"internal_error"`},
 		{"unknown route", "GET", "/v1/nope", nil, 404, `"code":"not_found"`},
-		{"wrong method", "POST", "/healthz", nil, 405, `"code":"method_not_allowed"`},
+		{"wrong method", "POST", "/v1/healthz", nil, 405, `"code":"method_not_allowed"`},
 		{"old health path is gone", "GET", "/v1/healthcheck", nil, 404, `"code":"not_found"`},
+		{"unversioned healthz is gone", "GET", "/healthz", nil, 404, `"code":"not_found"`},
+		{"unversioned readyz is gone", "GET", "/readyz", nil, 404, `"code":"not_found"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,5 +107,31 @@ func TestRoutesCORSPreflight(t *testing.T) {
 
 	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "https://app.paysplit.test" {
 		t.Errorf("preflight: %d %v", rec.Code, rec.Header())
+	}
+}
+
+// unversionedModule registers a route outside /v1/.
+type unversionedModule struct{}
+
+func (unversionedModule) RegisterRoutes(mux httpx.Routes) {
+	mux.HandleFunc("GET /status", func(http.ResponseWriter, *http.Request) {})
+}
+
+func TestRoutesRefuseUnversionedRoutes(t *testing.T) {
+	t.Parallel()
+	res := httpx.NewResponder(slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
+	_, err := routes(config.ServerConfig{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), res, nil, unversionedModule{})
+	if err == nil || !strings.Contains(err.Error(), "GET /status") {
+		t.Errorf("routes() error = %v, want it to name GET /status", err)
+	}
+}
+
+// The real modules, as wired in production, must all be under /v1/.
+func TestWiredModulesAreVersioned(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
+	res := httpx.NewResponder(log)
+	if _, err := routes(config.ServerConfig{}, log, res, nil, wireModules(nil, res)...); err != nil {
+		t.Error(err)
 	}
 }

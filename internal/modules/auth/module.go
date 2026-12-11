@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"net/http"
-
 	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
@@ -25,6 +23,6 @@ func New(d Deps) *Module {
 	return &Module{httpHandler: authHandler}
 }
 
-func (m *Module) RegisterRoutes(mux *http.ServeMux) {
+func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	m.httpHandler.RegisterAuthRoutes(mux)
 }
