@@ -31,9 +31,10 @@ var start = time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
 
 // memStore is an in-memory contracts.AuthStore keyed by email.
 type memStore struct {
-	mu    sync.Mutex
-	users map[string]*contracts.User
-	err   error // returned by every call when set
+	mu     sync.Mutex
+	users  map[string]*contracts.User
+	tokens []*contracts.Token
+	err    error // returned by every call when set
 	// lostOwner makes GetUserByEmail miss, as if a taken email's row vanished.
 	lostOwner bool
 }
@@ -79,6 +80,115 @@ func (s *memStore) GetUserByID(_ context.Context, id uuid.UUID) (*contracts.User
 		}
 	}
 	return nil, contracts.ErrUserNotFound
+}
+
+func (s *memStore) LockUser(_ context.Context, _ uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+func (s *memStore) MarkEmailVerified(_ context.Context, id uuid.UUID, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, u := range s.users {
+		if u.ID == id {
+			if u.EmailVerifiedAt == nil {
+				u.EmailVerifiedAt = &at
+			}
+			u.UpdatedAt = at
+			return nil
+		}
+	}
+	return contracts.ErrUserNotFound
+}
+
+func (s *memStore) InsertToken(_ context.Context, t *contracts.Token) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if s.live(t.UserID, t.Purpose) != nil {
+		return contracts.ErrLiveTokenExists
+	}
+	c := *t
+	s.tokens = append(s.tokens, &c)
+	return nil
+}
+
+func (s *memStore) ConsumeLiveTokens(_ context.Context, userID uuid.UUID, p contracts.TokenPurpose, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if t := s.live(userID, p); t != nil {
+		t.ConsumedAt = &at
+	}
+	return nil
+}
+
+func (s *memStore) LockLiveToken(_ context.Context, userID uuid.UUID, p contracts.TokenPurpose) (*contracts.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	t := s.live(userID, p)
+	if t == nil {
+		return nil, contracts.ErrTokenNotFound
+	}
+	c := *t
+	return &c, nil
+}
+
+func (s *memStore) UpdateToken(_ context.Context, t *contracts.Token) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, have := range s.tokens {
+		if have.ID == t.ID {
+			have.Attempts, have.ConsumedAt = t.Attempts, t.ConsumedAt
+			return nil
+		}
+	}
+	return contracts.ErrTokenNotFound
+}
+
+func (s *memStore) RecentTokens(_ context.Context, userID uuid.UUID, p contracts.TokenPurpose, since time.Time) (int, time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return 0, time.Time{}, s.err
+	}
+	var (
+		n      int
+		latest time.Time
+	)
+	for _, t := range s.tokens {
+		if t.UserID == userID && t.Purpose == p && !t.CreatedAt.Before(since) {
+			n++
+			if t.CreatedAt.After(latest) {
+				latest = t.CreatedAt
+			}
+		}
+	}
+	return n, latest, nil
+}
+
+func (s *memStore) live(userID uuid.UUID, p contracts.TokenPurpose) *contracts.Token {
+	for _, t := range s.tokens {
+		if t.UserID == userID && t.Purpose == p && t.ConsumedAt == nil {
+			return t
+		}
+	}
+	return nil
 }
 
 func (s *memStore) count() int {

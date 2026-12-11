@@ -20,6 +20,42 @@ type AuthStore interface {
 	CreateUser(ctx context.Context, user *User) error
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (*User, error)
+	// LockUser locks the user's row until the transaction ends, so changes
+	// to one user's tokens run one at a time.
+	LockUser(ctx context.Context, id uuid.UUID) error
+	// MarkEmailVerified keeps the first verification time if one is set.
+	MarkEmailVerified(ctx context.Context, userID uuid.UUID, at time.Time) error
+
+	// InsertToken returns ErrLiveTokenExists, without failing the
+	// transaction, when the user already has a live token for the purpose.
+	InsertToken(ctx context.Context, t *Token) error
+	// ConsumeLiveTokens consumes the user's live tokens for the purpose.
+	ConsumeLiveTokens(ctx context.Context, userID uuid.UUID, purpose TokenPurpose, at time.Time) error
+	// LockLiveToken returns the user's live token for the purpose, locked
+	// until the transaction ends, or ErrTokenNotFound.
+	LockLiveToken(ctx context.Context, userID uuid.UUID, purpose TokenPurpose) (*Token, error)
+	// UpdateToken saves the attempt count and consumed time.
+	UpdateToken(ctx context.Context, t *Token) error
+	// RecentTokens counts the user's tokens for the purpose created at or
+	// after since, live or not, and returns the newest one's creation time.
+	RecentTokens(ctx context.Context, userID uuid.UUID, purpose TokenPurpose, since time.Time) (int, time.Time, error)
+}
+
+type TokenPurpose string
+
+const TokenEmailVerification TokenPurpose = "email_verification" //nolint:gosec // a purpose name, not a credential
+
+// Token is a one-time code sent by email. Live means not consumed; a live
+// token can still be expired.
+type Token struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Purpose    TokenPurpose
+	CodeHash   []byte
+	Attempts   int
+	ExpiresAt  time.Time
+	CreatedAt  time.Time
+	ConsumedAt *time.Time
 }
 
 type SignUpInput struct {

@@ -28,6 +28,8 @@ var domainErrors = []struct {
 	{"ErrUserNotFound", contracts.ErrUserNotFound, contracts.ErrNotFound, "user_not_found", "user not found"},
 	{"ErrUserAlreadyExists", contracts.ErrUserAlreadyExists, contracts.ErrConflict, "email_already_in_use", "email already in use"},
 	{"ErrInvalidCredentials", contracts.ErrInvalidCredentials, contracts.ErrUnauthenticated, "invalid_credentials", "invalid email or password"},
+	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},
+	{"ErrLiveTokenExists", contracts.ErrLiveTokenExists, contracts.ErrConflict, "live_token_exists", "a live token already exists"},
 }
 
 // kindTable pins every kind in KindOf order, with the code and message that
