@@ -50,8 +50,8 @@ func TestNewGivesIsolatedDatabaseAndDropsIt(t *testing.T) {
 		t.Skipf("set %s to run", EnvURL)
 	}
 	migrations := fstest.MapFS{
-		"0001_t.up.sql":   {Data: []byte(`CREATE TABLE t (id int);`)},
-		"0001_t.down.sql": {Data: []byte(`DROP TABLE t;`)},
+		"000001_t.up.sql":   {Data: []byte(`CREATE TABLE t (id int);`)},
+		"000001_t.down.sql": {Data: []byte(`DROP TABLE t;`)},
 	}
 
 	var names [2]string

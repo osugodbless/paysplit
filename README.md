@@ -98,6 +98,33 @@ make test-db-down
 
 Each test calls `dbtest.New(t, migrations)`. That creates a database with a random `paysplit_test_` name, applies the migrations, and drops the database when the test ends, so tests can run in parallel. Without `TEST_DATABASE_URL`, database tests are skipped, which keeps plain `go test` and the pre-commit hook fast. CI sets `REQUIRE_DB_TESTS=1`, so a skip there fails the build. `dbtest` refuses any URL whose host is not on this machine.
 
+## Audit log
+
+Sensitive actions are recorded in `audit.audit_logs` through `contracts.Auditor` (the `audit` module). That covers PRODUCT.md FR-26 and 11.1 (sensitive operations auditable), and FR-29, FR-33 and 10.6 (admin access, settings and actions).
+
+```go
+err := auditor.Record(ctx, contracts.AuditEvent{
+    ActorType:  contracts.ActorUser,
+    ActorID:    userID,
+    Action:     "wallet.created", // "<module>.<event>", lowercase snake case
+    EntityType: "wallet",
+    EntityID:   walletID,
+    Metadata:   map[string]string{"name": "Rent"},
+})
+```
+
+- **Filled in by the auditor:** the id, the time (from the injected clock), and the request id, client IP and user agent from the request context. Outside a request, those three are empty.
+- **Transactions:** `Record` joins the unit of work in `ctx`, so an action and its audit row commit or roll back together.
+- **Actors:** `user` and `admin` always carry an actor id. `system` (jobs, webhooks) and `anonymous` (before sign-in: a failed sign-in, a sign-up) never do; name the area in the action, as in `admin.login_failed`.
+- **Append-only:** a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. Rows aren't foreign keys to users, so closing an account keeps its history (PRODUCT.md 8.7).
+- **Metadata:** at most 20 entries, with lowercase snake case keys. Values are cut to 512 bytes, and a NUL or invalid UTF-8 becomes U+FFFD, so user-entered text can't fail the action. Before storing, a safety net redacts what slips in:
+  - A key that names a secret in a common spelling is redacted: `customer_bvn`, `customerbvn`, `otp_code`, `transactionpin`, `cardno`, `access_key`, `new_pwd`, `sms_code`, `reset_code`. `bank_code` and `error_code` are kept.
+  - An account-number key (`recipient_account_number`, `destination_account`, `nuban`) is masked to its last four characters. `account_id` and `account_name` are kept.
+  - Every number of 10 or more digits (account, BVN, NIN, phone, card; spaces, dashes and a leading `+` allowed) is masked to its last four characters, alone or inside text (`sent to ******6789`). Digits inside a UUID are kept. So is a plain amount of up to 12 digits under a money key (`amount`, `kobo`, `balance`, `salary`, `fee`, `total`, `price`, `cost`, or a word ending in `amount` or `kobo`). Write times as RFC 3339, not Unix numbers.
+  - Matching errs toward redacting, so a harmless key that looks secret loses its value. It can't catch every spelling: never put secrets or personal data in metadata on purpose.
+- **Client IP and user agent:** the IP is the connection's peer address. Behind a proxy it is the proxy's address, because `X-Forwarded-For` can be forged by any client. The user agent has invalid UTF-8 replaced and is cut to 512 bytes.
+- **In tests:** use `fakes.Auditor` to assert which events a module records.
+
 ## Container
 
 ```sh

@@ -20,13 +20,13 @@ import (
 // fixtures is a small schema for unit of work tests. pairs has a deferred
 // unique constraint, so a violation surfaces at COMMIT, not at INSERT.
 var fixtures = fstest.MapFS{
-	"0001_init.up.sql": {Data: []byte(`
+	"000001_init.up.sql": {Data: []byte(`
 CREATE TABLE items (id int PRIMARY KEY, note text NOT NULL);
 CREATE TABLE pairs (
 	k int NOT NULL,
 	CONSTRAINT pairs_k_unique UNIQUE (k) DEFERRABLE INITIALLY DEFERRED
 );`)},
-	"0001_init.down.sql": {Data: []byte(`DROP TABLE pairs; DROP TABLE items;`)},
+	"000001_init.down.sql": {Data: []byte(`DROP TABLE pairs; DROP TABLE items;`)},
 }
 
 func insertItem(ctx context.Context, pool *pgxpool.Pool, id int) error {

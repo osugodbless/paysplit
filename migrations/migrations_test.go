@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9]+(?:_[a-z0-9]+)*\.(up|down)\.sql$`)
+var migrationName = regexp.MustCompile(`^(\d{6})_[a-z0-9]+(?:_[a-z0-9]+)*\.(up|down)\.sql$`)
 
 // dbGeneratedID matches database-side UUID generation, which the repo
 // forbids: IDs are generated in Go.
@@ -41,7 +41,7 @@ func TestMigrationFiles(t *testing.T) {
 			byDir = downs
 		}
 		if prev, dup := byDir[version]; dup {
-			t.Errorf("version %04d has two %s files: %s and %s", version, m[2], prev, name)
+			t.Errorf("version %06d has two %s files: %s and %s", version, m[2], prev, name)
 		}
 		byDir[version] = name
 
@@ -69,7 +69,7 @@ func TestMigrationFiles(t *testing.T) {
 	}
 	for v := 1; v <= len(ups); v++ {
 		if _, ok := ups[v]; !ok {
-			t.Errorf("versions must run 0001 to %04d with no gap; %04d is missing", len(ups), v)
+			t.Errorf("versions must run 000001 to %06d with no gap; %06d is missing", len(ups), v)
 		}
 	}
 }

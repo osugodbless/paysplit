@@ -15,10 +15,10 @@ import (
 var noMigrations = fstest.MapFS{"README.md": {Data: []byte("x")}}
 
 var bootMigrations = fstest.MapFS{
-	"0001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int PRIMARY KEY);`)},
-	"0001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
-	"0002_b.up.sql":   {Data: []byte(`CREATE TABLE b (id int PRIMARY KEY);`)},
-	"0002_b.down.sql": {Data: []byte(`DROP TABLE b;`)},
+	"000001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int PRIMARY KEY);`)},
+	"000001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
+	"000002_b.up.sql":   {Data: []byte(`CREATE TABLE b (id int PRIMARY KEY);`)},
+	"000002_b.down.sql": {Data: []byte(`DROP TABLE b;`)},
 }
 
 func TestRunMigrationsOnBoot(t *testing.T) {
@@ -52,8 +52,8 @@ func TestRunMigrationsRefusesDirtyDatabase(t *testing.T) {
 	t.Parallel()
 	_, dsn := dbtest.NewWithURL(t, noMigrations)
 	broken := fstest.MapFS{
-		"0001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int PRIMARY KEY); SELECT no_such_function();`)},
-		"0001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
+		"000001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int PRIMARY KEY); SELECT no_such_function();`)},
+		"000001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
 	}
 	if err := runMigrations(dsn, broken, slog.New(slog.DiscardHandler)); err == nil {
 		t.Fatal("a failing migration booted")

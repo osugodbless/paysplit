@@ -11,11 +11,11 @@ import (
 )
 
 var twoSteps = fstest.MapFS{
-	"0001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int PRIMARY KEY);`)},
-	"0001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
+	"000001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int PRIMARY KEY);`)},
+	"000001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
 	// No IF NOT EXISTS on purpose: running this twice would fail.
-	"0002_b.up.sql":   {Data: []byte(`CREATE TABLE b (id int PRIMARY KEY); INSERT INTO b VALUES (1);`)},
-	"0002_b.down.sql": {Data: []byte(`DROP TABLE b;`)},
+	"000002_b.up.sql":   {Data: []byte(`CREATE TABLE b (id int PRIMARY KEY); INSERT INTO b VALUES (1);`)},
+	"000002_b.down.sql": {Data: []byte(`DROP TABLE b;`)},
 }
 
 func newMigrator(t *testing.T, dsn string, fsys fstest.MapFS) *database.Migrator {
@@ -94,12 +94,12 @@ func TestMigratorFailedFileLeavesNothingAndIsDirty(t *testing.T) {
 	t.Parallel()
 	_, dsn := dbtest.NewWithURL(t, nil)
 	broken := fstest.MapFS{
-		"0001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int);`)},
-		"0001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
+		"000001_a.up.sql":   {Data: []byte(`CREATE TABLE a (id int);`)},
+		"000001_a.down.sql": {Data: []byte(`DROP TABLE a;`)},
 		// The first statement works, the second fails: the file is one
 		// implicit transaction, so table c must not survive.
-		"0002_bad.up.sql":   {Data: []byte(`CREATE TABLE c (id int); SELECT * FROM missing_table;`)},
-		"0002_bad.down.sql": {Data: []byte(`DROP TABLE c;`)},
+		"000002_bad.up.sql":   {Data: []byte(`CREATE TABLE c (id int); SELECT * FROM missing_table;`)},
+		"000002_bad.down.sql": {Data: []byte(`DROP TABLE c;`)},
 	}
 	m := newMigrator(t, dsn, broken)
 
