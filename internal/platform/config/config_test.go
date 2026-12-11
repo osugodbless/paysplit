@@ -12,7 +12,7 @@ import (
 
 const (
 	testKey = "sk_test_0123456789abcdef"
-	dbURL   = "postgres://paysplit:hunter2@localhost:5432/paysplitdb?sslmode=disable" //nolint:gosec // fake fixture credentials
+	dbURL   = "postgres://paysplit:hunter2@localhost:5432/paysplitdb?sslmode=disable"
 )
 
 // envOf returns a getenv over vars, starting from a valid minimal set.

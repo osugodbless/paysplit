@@ -31,5 +31,26 @@ services:
       timeout: 5s
       retries: 5
 
+  # Throwaway server for database tests (internal/platform/database/dbtest).
+  # Start with `make test-db-up`. Fixed, non-secret credentials; data lives
+  # in memory and is gone when the container stops. Never point it at real data.
+  db-test:
+    image: postgres:18
+    container_name: paysplit_db_test
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: paysplit_test
+      POSTGRES_PASSWORD: paysplit_test
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paysplit_test -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
 volumes:
   db-data:
