@@ -11,7 +11,7 @@ Everything in this file is specific to this repo (PaySplit backend API, Go). Whe
 ### Project context
 
 - PaySplit is a Go backend API that splits a user's salary into wallets and beneficiary transfers by rules. Payments run on Paystack in test mode only. No real money moves, ever.
-- The plan of record lives in `docs/` (build plan, architecture, schema, PRD and scope summaries). Read the relevant part before starting a task. If the code and the plan disagree, or the plan is silent on something that changes behavior, stop and use the global Confusion protocol.
+- The plan of record lives in `docs/` (build plan, github.com/osugodbless/paysplit/, schema, PRD and scope summaries). Read the relevant part before starting a task. If the code and the plan disagree, or the plan is silent on something that changes behavior, stop and use the global Confusion protocol.
 - Stack: Go, standard library `net/http` (Go 1.22+ `ServeMux` with method patterns), PostgreSQL through `pgx/v5` (`pgxpool`, `pgconn`) with `pgerrcode`, bcrypt from `golang.org/x/crypto/bcrypt`, and `github.com/google/uuid` for IDs. Money is `int64` kobo.
 - Scope precedence: the global "do the whole thing" rule means finish the unit you were given completely and correctly. It does not mean widen the unit. Anything you find outside the unit goes into a follow-up note in the PR, not into the same branch. "Never leave a dangling thread" applies to threads inside the unit. Out-of-scope findings are not dangling threads, they are separate work.
 - Before starting any task, read `WORK_PLAN.md` and find the task you're on.
@@ -65,9 +65,9 @@ Exact commands, or "nothing to restart".
 Things noticed but deliberately not changed here.
 ```
 
-### Architecture for this repo (overrides the global services-first layout)
+### github.com/osugodbless/paysplit/ for this repo (overrides the global services-first layout)
 
-The global "Architecture — services-first" section is adapted as follows. This repo is a modular monolith: one Go binary, one PostgreSQL database, one schema. Do not create `services/` directories, do not split into separately deployed services, and do not reorganize the layout.
+The global "github.com/osugodbless/paysplit/ — services-first" section is adapted as follows. This repo is a modular monolith: one Go binary, one PostgreSQL database, one schema. Do not create `services/` directories, do not split into separately deployed services, and do not reorganize the layout.
 
 - **Existing structure is fixed.** Do not deviate from it, and do not add top-level directories, rename packages or move files without asking first (global Confusion protocol). Layout:
   - `cmd/api`, `cmd/paysplit-admin` for entry points
@@ -79,7 +79,6 @@ The global "Architecture — services-first" section is adapted as follows. This
   - `migrations/`, `api/openapi.yaml`, `test/`, `docs/`, `scripts/`
 - **Module rules.** A module imports only the standard library, `internal/contracts`, `internal/platform/...` and itself. Never another module, never a provider package. Dependencies arrive through `New(Deps)` as interfaces. No globals, no `init()` registration, no service locator. Inject the clock.
 - **Table ownership.** A module reads and writes only its own tables, through its own store. No cross-module JOINs. Cross-module atomicity uses the unit of work carried in `context.Context`.
-- **Architecture test.** `test/architecture_test.go` enforces the import and table-ownership rules. Never edit it to make a change pass. If it fails, the change is wrong or the rule needs a decision from Godbless.
 - **Independent tests apply, independent deploy does not.** Every module has its own gate tests and can be tested against fakes of its contracts without the other modules.
 - **LLM rules do not apply here.** PaySplit calls no LLM. Do not create `services/llm/` or add any LLM call unless Godbless asks.
 - **"Evals" for this repo** means end-to-end scenario suites and property tests under `test/e2e`: duplicate webhooks, timeout then verify, concurrent Run Now, rounding properties, ledger zero-sum. They run before every pull request is marked ready.
@@ -153,10 +152,9 @@ paysplit/
 ├── api/openapi.yaml
 ├── postman/paysplit.postman_collection.json
 ├── test/
-│   ├── architecture_test.go       import rules + table-ownership checks
 │   ├── fakes/                     hand-written fakes of contracts
 │   └── e2e/                       full flows against a test DB + fake Paystack
-├── docs/   architecture.md tool-choices.md adr/
+├── docs/   tool-choices.md adr/
 └── scripts/ demo.sh curl-examples.sh
 
 
@@ -189,7 +187,7 @@ handler annotations → generated OpenAPI spec → Postman collection
 
 1. **Annotate the handler** (`internal/modules/<module>/handler.go`) using the
    `golang-swagger` skill. Read the skill before writing or changing annotations.
-2. **Generate the spec** into `api/` (not `docs/`, which holds architecture docs):
+2. **Generate the spec** into `api/` (not `docs/`, which holds github.com/osugodbless/paysplit/ docs):
    run `make docs`. Never hand-edit generated files in `api/`.
 3. **Sync Postman** with the Postman MCP: update the PaySplit collection from the
    generated spec, then export it to `postman/paysplit.postman_collection.json`.
@@ -285,7 +283,7 @@ handler annotations → generated OpenAPI spec → Postman collection
 - The plan is ambiguous or contradicted by the code.
 - An endpoint is needed that is not on the approved Paystack list.
 - A new dependency, directory, module or contract is needed.
-- A change would touch a money invariant, a merged migration or the architecture test.
+- A change would touch a money invariant, a merged migration test.
 - A task is larger than one branch. Propose how to split it first.
 
 ### Final report format for this repo
