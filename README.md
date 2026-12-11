@@ -60,14 +60,16 @@ Errors map to statuses by kind (`internal/contracts/errors.go`):
 | 422 | Well formed, but a product rule forbids it | `business_rule_violated` |
 | 429 | Too many requests | `rate_limited` |
 | 500 | Anything unexpected. The detail is logged, never sent | `internal_error` |
-| 503 | The request ran out of time (8s), or `/readyz` failed | `timeout`, `not_ready` |
+| 503 | The request ran out of time (8s), or `/v1/readyz` failed | `timeout`, `not_ready` |
 
 Request bodies must be `Content-Type: application/json`, a single JSON object with no unknown fields, and at most 1 MiB.
 
 ### Health checks
 
-- `GET /healthz`: liveness. `200` whenever the process can serve HTTP; it never checks the database, so a database outage doesn't get the process restarted.
-- `GET /readyz`: readiness. `200` when the database answers a ping within 2s, otherwise `503 not_ready`. The reason is logged, not returned.
+Every route, health checks included, is under `/v1/`. The API refuses to start if a module registers a route outside it.
+
+- `GET /v1/healthz`: liveness. `200` whenever the process can serve HTTP; it never checks the database, so a database outage doesn't get the process restarted.
+- `GET /v1/readyz`: readiness. `200` when the database answers a ping within 2s, otherwise `503 not_ready`. The reason is logged, not returned.
 
 ### Middleware
 
