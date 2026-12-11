@@ -98,6 +98,28 @@ make test-db-down
 
 Each test calls `dbtest.New(t, migrations)`. That creates a database with a random `paysplit_test_` name, applies the migrations, and drops the database when the test ends, so tests can run in parallel. Without `TEST_DATABASE_URL`, database tests are skipped, which keeps plain `go test` and the pre-commit hook fast. CI sets `REQUIRE_DB_TESTS=1`, so a skip there fails the build. `dbtest` refuses any URL whose host is not on this machine.
 
+## Audit log
+
+Sensitive actions are recorded in `audit.audit_logs` through `contracts.Auditor` (the `audit` module). That covers PRODUCT.md FR-26 and 11.1 (sensitive operations auditable), and FR-29, FR-33 and 10.6 (admin access, settings and actions).
+
+```go
+err := auditor.Record(ctx, contracts.AuditEvent{
+    ActorType:  contracts.ActorUser,
+    ActorID:    userID,
+    Action:     "wallet.created", // "<module>.<event>", lowercase snake case
+    EntityType: "wallet",
+    EntityID:   walletID,
+    Metadata:   map[string]string{"name": "Rent"},
+})
+```
+
+- **Filled in by the auditor:** the id, the time (from the injected clock), and the request id, client IP and user agent from the request context. Outside a request, those three are empty.
+- **Transactions:** `Record` joins the unit of work in `ctx`, so an action and its audit row commit or roll back together.
+- **Append-only:** a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. Rows aren't foreign keys to users, so closing an account keeps its history (PRODUCT.md 8.7).
+- **Metadata:** values under secret-looking keys (password, token, BVN, NIN, ...) are redacted and account numbers are masked, as in the logs. Still, keep personal data out of metadata.
+- **Client IP:** this is the connection's peer address. Behind a proxy it is the proxy's address, because `X-Forwarded-For` can be forged by any client.
+- **In tests:** use `fakes.Auditor` to assert which events a module records.
+
 ## Container
 
 ```sh
