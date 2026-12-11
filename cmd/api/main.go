@@ -1,3 +1,14 @@
+// Command api serves the PaySplit HTTP API.
+//
+//	@title							PaySplit API
+//	@version						1.0
+//	@description					Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.
+//	@description					Every body is a JSON envelope: {"data": ...} on success, {"error": {...}} on failure. Money is integer kobo.
+//	@servers.url					http://localhost:8080
+//	@servers.description			Local development
+//	@externalDocs.description		README: configuration, envelope and error codes
+//	@externalDocs.url				https://github.com/osugodbless/paysplit#readme
+//	@securityDefinitions.bearerauth	BearerAuth
 package main
 
 import (

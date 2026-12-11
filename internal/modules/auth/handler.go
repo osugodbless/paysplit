@@ -18,6 +18,21 @@ func NewHandler(service contracts.AuthService, res *httpx.Responder) *Handler {
 	return &Handler{service: service, res: res}
 }
 
+// handleSignUp godoc
+//
+//	@Summary		Register an account
+//	@Description	Creates a user with a lowercased email and a bcrypt-hashed password.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.SignupRequest	true	"New account"
+//	@Success		201		{object}	httpx.Envelope[contracts.UserResponse]
+//	@Header			201		{string}	Location			"/v1/users/{id}"
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		409		{object}	httpx.ErrorEnvelope	"email_already_in_use"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Router			/v1/users [post]
 func (h *Handler) handleSignUp(w http.ResponseWriter, r *http.Request) {
 	var u contracts.SignupRequest
 	if err := httpx.DecodeJSON(w, r, &u); err != nil {
@@ -43,6 +58,21 @@ func toUserResponse(user *contracts.User) *contracts.UserResponse {
 	}
 }
 
+// handleLogin godoc
+//
+//	@Summary		Log in
+//	@Description	Checks an email and password. An unknown email and a wrong password get the same 401.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.LoginRequest	true	"Credentials"
+//	@Success		200		{object}	httpx.Envelope[contracts.UserResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"invalid_credentials"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/login [post]
 func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var u contracts.LoginRequest
 	if err := httpx.DecodeJSON(w, r, &u); err != nil {
