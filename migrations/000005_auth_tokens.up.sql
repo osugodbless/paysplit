@@ -15,3 +15,5 @@ CREATE TABLE auth.tokens (
 
 -- At most one live code per user and purpose.
 CREATE UNIQUE INDEX tokens_one_live_idx ON auth.tokens (user_id, purpose) WHERE consumed_at IS NULL;
+-- Resend limits count a user's recent codes.
+CREATE INDEX tokens_recent_idx ON auth.tokens (user_id, purpose, created_at);
