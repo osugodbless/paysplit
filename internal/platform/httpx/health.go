@@ -24,6 +24,7 @@ type Ready struct {
 // process restarted.
 //
 //	@Summary		Liveness
+//	@ID				liveness
 //	@Description	200 whenever the process can serve HTTP. Never checks the database.
 //	@Tags			health
 //	@Produce		json
@@ -40,6 +41,7 @@ func Healthz(res *Responder, version string) http.Handler {
 // and why is logged, never sent: the endpoint is public.
 //
 //	@Summary		Readiness
+//	@ID				readiness
 //	@Description	200 when the database answers a ping within 2s. The failing check is logged, not returned.
 //	@Tags			health
 //	@Produce		json

@@ -129,6 +129,7 @@ paths:
         Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.
         A new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
         Passwords: 8 characters to 72 bytes, not a common password, not the email or the part before @.
+      operationId: signUp
       requestBody:
         content:
           application/json:
@@ -175,6 +176,7 @@ paths:
   /v1/healthz:
     get:
       description: 200 whenever the process can serve HTTP. Never checks the database.
+      operationId: liveness
       responses:
         "200":
           content:
@@ -189,6 +191,7 @@ paths:
     post:
       description: Checks an email and password. An unknown email and a wrong password
         get the same 401.
+      operationId: logIn
       requestBody:
         content:
           application/json:
@@ -242,6 +245,7 @@ paths:
     get:
       description: 200 when the database answers a ping within 2s. The failing check
         is logged, not returned.
+      operationId: readiness
       responses:
         "200":
           content:
