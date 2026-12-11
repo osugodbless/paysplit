@@ -39,11 +39,7 @@ type Module interface {
 func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, ready map[string]func(context.Context) error, modules ...Module) (http.Handler, error) {
 	mux := http.NewServeMux()
 	api := httpx.NewPrefixedMux(mux, httpx.APIPrefix)
-	api.Handle("GET /v1/healthz", httpx.Healthz(res, cfg.Version))
-	api.Handle("GET /v1/readyz", httpx.Readyz(res, readyTimeout, ready))
-	for _, m := range modules {
-		m.RegisterRoutes(api)
-	}
+	register(api, cfg, res, ready, modules)
 	if err := api.Err(); err != nil {
 		return nil, err
 	}
@@ -57,4 +53,13 @@ func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, rea
 		httpx.CORS(cfg.CORSAllowedOrigins),
 		httpx.Timeout(requestTimeout),
 	), nil
+}
+
+// register adds every route the API serves to api.
+func register(api httpx.Routes, cfg config.ServerConfig, res *httpx.Responder, ready map[string]func(context.Context) error, modules []Module) {
+	api.Handle("GET /v1/healthz", httpx.Healthz(res, cfg.Version))
+	api.Handle("GET /v1/readyz", httpx.Readyz(res, readyTimeout, ready))
+	for _, m := range modules {
+		m.RegisterRoutes(api)
+	}
 }
