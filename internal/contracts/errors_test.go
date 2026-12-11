@@ -1,0 +1,284 @@
+package contracts_test
+
+import (
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+)
+
+// domainErrors is the registry of every *contracts.Error sentinel. The guard
+// test below fails if a sentinel is declared in the package but missing here,
+// so each new error gets its kind and code checked.
+var domainErrors = []struct {
+	name    string
+	err     *contracts.Error
+	kind    error
+	code    string
+	message string
+}{
+	{"ErrUserNotFound", contracts.ErrUserNotFound, contracts.ErrNotFound, "user_not_found", "user not found"},
+	{"ErrUserAlreadyExists", contracts.ErrUserAlreadyExists, contracts.ErrConflict, "email_already_in_use", "email already in use"},
+	{"ErrInvalidCredentials", contracts.ErrInvalidCredentials, contracts.ErrUnauthenticated, "invalid_credentials", "invalid email or password"},
+}
+
+// kindTable pins every kind in KindOf order, with the code and message that
+// reach API clients. Reordering, renaming or rewording a kind is a contract
+// change and must fail here.
+var kindTable = []struct {
+	name    string
+	kind    error
+	code    string
+	message string
+}{
+	{"ErrUnauthenticated", contracts.ErrUnauthenticated, "unauthenticated", "unauthenticated"},
+	{"ErrForbidden", contracts.ErrForbidden, "forbidden", "forbidden"},
+	{"ErrRateLimited", contracts.ErrRateLimited, "rate_limited", "rate limited"},
+	{"ErrInvalidInput", contracts.ErrInvalidInput, "invalid_input", "invalid input"},
+	{"ErrNotFound", contracts.ErrNotFound, "not_found", "not found"},
+	{"ErrConflict", contracts.ErrConflict, "conflict", "conflict"},
+	{"ErrBusinessRule", contracts.ErrBusinessRule, "business_rule_violated", "business rule violated"},
+}
+
+func TestKinds(t *testing.T) {
+	t.Parallel()
+	for _, tc := range kindTable {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ce, ok := errors.AsType[*contracts.Error](tc.kind)
+			if !ok {
+				t.Fatalf("%s is %T, want *contracts.Error", tc.name, tc.kind)
+			}
+			if got := ce.Code(); got != tc.code {
+				t.Errorf("Code() = %q, want %q", got, tc.code)
+			}
+			if got := ce.Error(); got != tc.message {
+				t.Errorf("Error() = %q, want %q", got, tc.message)
+			}
+			if got := ce.Kind(); got != tc.kind {
+				t.Errorf("Kind() = %v, want itself", got)
+			}
+			if got := errors.Unwrap(tc.kind); got != nil {
+				t.Errorf("Unwrap() = %v, want nil", got)
+			}
+		})
+	}
+}
+
+func TestDomainErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range domainErrors {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.err.Kind(); got != tc.kind {
+				t.Errorf("Kind() = %v, want %v", got, tc.kind)
+			}
+			if got := tc.err.Code(); got != tc.code {
+				t.Errorf("Code() = %q, want %q", got, tc.code)
+			}
+			// The message reaches API clients; changing it is a contract change.
+			if got := tc.err.Error(); got != tc.message {
+				t.Errorf("Error() = %q, want %q", got, tc.message)
+			}
+			if !errors.Is(tc.err, tc.kind) {
+				t.Errorf("errors.Is(%s, its kind) = false", tc.name)
+			}
+			for _, other := range contracts.Kinds() {
+				if other != tc.kind && errors.Is(tc.err, other) {
+					t.Errorf("%s also matches kind %v", tc.name, other)
+				}
+			}
+		})
+	}
+}
+
+func TestDomainErrorsWrappedKeepIdentityAndKind(t *testing.T) {
+	t.Parallel()
+	for _, tc := range domainErrors {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			wrapped := fmt.Errorf("store: op: %w", fmt.Errorf("service: %w", tc.err))
+			if !errors.Is(wrapped, tc.err) {
+				t.Error("wrapped error lost the sentinel identity")
+			}
+			if !errors.Is(wrapped, tc.kind) {
+				t.Error("wrapped error lost the kind")
+			}
+			got, ok := errors.AsType[*contracts.Error](wrapped)
+			if !ok || got != tc.err {
+				t.Errorf("errors.AsType = %v, %v; want the sentinel", got, ok)
+			}
+		})
+	}
+}
+
+func TestDomainErrorsAreDistinct(t *testing.T) {
+	t.Parallel()
+	for i, a := range domainErrors {
+		for j, b := range domainErrors {
+			if i != j && errors.Is(a.err, b.err) {
+				t.Errorf("errors.Is(%s, %s) = true, want false", a.name, b.name)
+			}
+		}
+	}
+}
+
+var codeRX = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+
+func TestDomainErrorCodesAreUniqueSnakeCase(t *testing.T) {
+	t.Parallel()
+	seen := map[string]string{}
+	for _, k := range kindTable {
+		seen[k.code] = k.name
+	}
+	for _, tc := range domainErrors {
+		code := tc.err.Code()
+		if !codeRX.MatchString(code) {
+			t.Errorf("%s: code %q is not snake_case", tc.name, code)
+		}
+		if prev, dup := seen[code]; dup {
+			t.Errorf("%s and %s share code %q", prev, tc.name, code)
+		}
+		seen[code] = tc.name
+	}
+}
+
+func TestDomainErrorsHaveKnownKind(t *testing.T) {
+	t.Parallel()
+	kinds := contracts.Kinds()
+	for _, tc := range domainErrors {
+		if !slices.Contains(kinds, tc.err.Kind()) {
+			t.Errorf("%s: kind %v is not one of contracts.Kinds()", tc.name, tc.err.Kind())
+		}
+	}
+}
+
+func TestKindsAreDistinctAndStable(t *testing.T) {
+	t.Parallel()
+	want := make([]error, len(kindTable))
+	for i, k := range kindTable {
+		want[i] = k.kind
+	}
+	kinds := contracts.Kinds()
+	if !slices.Equal(kinds, want) {
+		t.Fatalf("Kinds() = %v, want %v (order is KindOf precedence)", kinds, want)
+	}
+	for i, a := range kinds {
+		for j, b := range kinds {
+			if i != j && errors.Is(a, b) {
+				t.Errorf("kind %v matches kind %v", a, b)
+			}
+		}
+	}
+
+	// Changing the returned slice must not change the package's list.
+	kinds[0] = errors.New("tampered")
+	if !slices.Equal(contracts.Kinds(), want) {
+		t.Error("Kinds() exposed the internal list")
+	}
+}
+
+func TestKindOf(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"nil", nil, nil},
+		{"plain error is internal", errors.New("boom"), nil},
+		{"wrapped plain error is internal", fmt.Errorf("op: %w", errors.New("boom")), nil},
+		{"kind itself", contracts.ErrForbidden, contracts.ErrForbidden},
+		{"wrapped kind", fmt.Errorf("op: %w", contracts.ErrRateLimited), contracts.ErrRateLimited},
+		{"domain error", contracts.ErrUserNotFound, contracts.ErrNotFound},
+		{"wrapped domain error", fmt.Errorf("a: %w", fmt.Errorf("b: %w", contracts.ErrUserAlreadyExists)), contracts.ErrConflict},
+		{"ad hoc domain error", contracts.NewError(contracts.ErrBusinessRule, "split_over_100", "split over 100%"), contracts.ErrBusinessRule},
+		{"joined with internal error", errors.Join(errors.New("boom"), contracts.ErrInvalidCredentials), contracts.ErrUnauthenticated},
+		{"joined kinds: first in Kinds order wins", errors.Join(contracts.ErrConflict, contracts.ErrInvalidInput), contracts.ErrInvalidInput},
+		{"joined kinds: access control beats input", errors.Join(contracts.ErrInvalidInput, contracts.ErrForbidden), contracts.ErrForbidden},
+		{"joined kinds: authentication beats everything", errors.Join(contracts.ErrBusinessRule, contracts.ErrRateLimited, contracts.ErrUnauthenticated), contracts.ErrUnauthenticated},
+		{"%v drops the chain", fmt.Errorf("op: %v", contracts.ErrUserNotFound), nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := contracts.KindOf(tc.err); got != tc.want {
+				t.Errorf("KindOf() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestKindOfCoversEveryKind(t *testing.T) {
+	t.Parallel()
+	for _, k := range contracts.Kinds() {
+		if got := contracts.KindOf(fmt.Errorf("op: %w", k)); got != k {
+			t.Errorf("KindOf(wrapped %v) = %v", k, got)
+		}
+	}
+}
+
+// TestEverySentinelIsRegistered parses the package source and fails when an
+// exported Err* variable is neither a kind nor listed in domainErrors. Without
+// it a new sentinel could ship with no kind and silently become a 500.
+func TestEverySentinelIsRegistered(t *testing.T) {
+	t.Parallel()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read package dir: %v", err)
+	}
+
+	known := map[string]bool{}
+	for _, k := range kindTable {
+		known[k.name] = true
+	}
+	for _, tc := range domainErrors {
+		known[tc.name] = true
+	}
+
+	fset := token.NewFileSet()
+	var declared []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, decl := range f.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok || gd.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				for _, id := range spec.(*ast.ValueSpec).Names {
+					if id.IsExported() && strings.HasPrefix(id.Name, "Err") {
+						declared = append(declared, id.Name)
+					}
+				}
+			}
+		}
+	}
+
+	if len(declared) == 0 {
+		t.Fatal("found no Err* sentinels; the parser is not reading the package")
+	}
+	for _, name := range declared {
+		if !known[name] {
+			t.Errorf("%s is declared but not registered in domainErrors (or kindTable) in errors_test.go", name)
+		}
+	}
+	if len(declared) != len(known) {
+		t.Errorf("declared %d sentinels, registry has %d: %v", len(declared), len(known), declared)
+	}
+}
