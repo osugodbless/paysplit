@@ -24,6 +24,7 @@ func NewHandler(service contracts.AuthService, res *httpx.Responder) *Handler {
 // handleSignUp godoc
 //
 //	@Summary		Register an account
+//	@ID				signUp
 //	@Description	Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.
 //	@Description	A new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
 //	@Description	Passwords: 8 characters to 72 bytes, not a common password, not the email or the part before @.
@@ -62,6 +63,7 @@ func toUserResponse(user *contracts.User) *contracts.UserResponse {
 // handleLogin godoc
 //
 //	@Summary		Log in
+//	@ID				logIn
 //	@Description	Checks an email and password. An unknown email and a wrong password get the same 401.
 //	@Tags			auth
 //	@Accept			json

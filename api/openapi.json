@@ -175,6 +175,7 @@
         "/v1/auth/signup": {
             "post": {
                 "description": "Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.\nA new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.\nPasswords: 8 characters to 72 bytes, not a common password, not the email or the part before @.",
+                "operationId": "signUp",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -249,6 +250,7 @@
         "/v1/healthz": {
             "get": {
                 "description": "200 whenever the process can serve HTTP. Never checks the database.",
+                "operationId": "liveness",
                 "responses": {
                     "200": {
                         "content": {
@@ -270,6 +272,7 @@
         "/v1/login": {
             "post": {
                 "description": "Checks an email and password. An unknown email and a wrong password get the same 401.",
+                "operationId": "logIn",
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -354,6 +357,7 @@
         "/v1/readyz": {
             "get": {
                 "description": "200 when the database answers a ping within 2s. The failing check is logged, not returned.",
+                "operationId": "readiness",
                 "responses": {
                     "200": {
                         "content": {

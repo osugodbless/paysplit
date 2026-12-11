@@ -23,6 +23,7 @@ func (p *patterns) HandleFunc(pattern string, _ func(http.ResponseWriter, *http.
 }
 
 type operation struct {
+	ID        string          `json:"operationId"`
 	Summary   string          `json:"summary"`
 	Tags      []string        `json:"tags"`
 	Responses map[string]any  `json:"responses"`
@@ -63,13 +64,18 @@ func TestSpecMatchesRoutes(t *testing.T) {
 		t.Errorf("openapi = %q, want 3.1.0", s.OpenAPI)
 	}
 	var documented []string
+	ids := map[string]bool{}
 	for path, ops := range s.Paths {
 		for method, op := range ops {
 			route := strings.ToUpper(method) + " " + path
 			documented = append(documented, route)
-			if op.Summary == "" || len(op.Tags) == 0 || len(op.Responses) == 0 {
-				t.Errorf("%s needs a summary, a tag and its responses", route)
+			if op.ID == "" || op.Summary == "" || len(op.Tags) == 0 || len(op.Responses) == 0 {
+				t.Errorf("%s needs an @ID, a summary, a tag and its responses", route)
 			}
+			if ids[op.ID] {
+				t.Errorf("operation id %q is used twice", op.ID)
+			}
+			ids[op.ID] = true
 		}
 	}
 	slices.Sort(served)
