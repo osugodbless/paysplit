@@ -48,6 +48,25 @@ func TestClientInfo(t *testing.T) {
 	}
 }
 
+// net/http accepts bytes from 0x80 up in header values; PostgreSQL text
+// rejects invalid UTF-8, so a hostile user agent could make every audit
+// insert fail.
+func TestClientInfoRepairsInvalidUTF8(t *testing.T) {
+	t.Parallel()
+	for _, ua := range []string{"Mozilla\xff", "\xc3", "ok\xe2\x82", strings.Repeat("\xff", 600)} {
+		var got Client
+		h := ClientInfo(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got, _ = ClientFrom(r.Context())
+		}))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		req.Header.Set("User-Agent", ua)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		if !utf8.ValidString(got.UserAgent) || len(got.UserAgent) > MaxUserAgentLen || got.UserAgent == "" {
+			t.Errorf("User-Agent %q became %q", ua, got.UserAgent)
+		}
+	}
+}
+
 func TestClientFromOutsideRequest(t *testing.T) {
 	t.Parallel()
 	if _, ok := ClientFrom(t.Context()); ok {
