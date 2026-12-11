@@ -1,0 +1,105 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/osugodbless/paysplit/internal/platform/config"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
+)
+
+// stubModule registers a route that works and one that panics.
+type stubModule struct{ res *httpx.Responder }
+
+func (m stubModule) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/ok", func(w http.ResponseWriter, r *http.Request) {
+		m.res.Data(w, r, http.StatusOK, "fine")
+	})
+	mux.HandleFunc("GET /v1/boom", func(http.ResponseWriter, *http.Request) { panic("boom") })
+	mux.HandleFunc("GET /v1/deadline", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Context().Deadline(); !ok {
+			m.res.Error(w, r, errors.New("no deadline on the request context"))
+			return
+		}
+		m.res.Data(w, r, http.StatusOK, "has deadline")
+	})
+}
+
+func newTestHandler(t *testing.T, ready error) (http.Handler, *bytes.Buffer) {
+	t.Helper()
+	logs := &bytes.Buffer{}
+	log := slog.New(slog.NewJSONHandler(logs, nil))
+	res := httpx.NewResponder(log)
+	cfg := config.ServerConfig{Version: "9.9.9", CORSAllowedOrigins: []string{"https://app.paysplit.test"}}
+	checks := map[string]func(context.Context) error{"database": func(context.Context) error { return ready }}
+	return routes(cfg, log, res, checks, stubModule{res}), logs
+}
+
+func TestRoutesChain(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, method, path string
+		ready              error
+		wantStatus         int
+		wantBody           string // substring
+	}{
+		{"liveness", "GET", "/healthz", nil, 200, `{"data":{"status":"ok","version":"9.9.9"}}`},
+		{"liveness ignores the database", "GET", "/healthz", errors.New("down"), 200, `"ok"`},
+		{"ready", "GET", "/readyz", nil, 200, `{"data":{"status":"ready"}}`},
+		{"not ready", "GET", "/readyz", errors.New("down"), 503, `"code":"not_ready"`},
+		{"module route", "GET", "/v1/ok", nil, 200, `{"data":"fine"}`},
+		{"handlers run with a deadline", "GET", "/v1/deadline", nil, 200, `"has deadline"`},
+		{"panic", "GET", "/v1/boom", nil, 500, `"code":"internal_error"`},
+		{"unknown route", "GET", "/v1/nope", nil, 404, `"code":"not_found"`},
+		{"wrong method", "POST", "/healthz", nil, 405, `"code":"method_not_allowed"`},
+		{"old health path is gone", "GET", "/v1/healthcheck", nil, 404, `"code":"not_found"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h, logs := newTestHandler(t, tt.ready)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tt.method, tt.path, nil))
+
+			if rec.Code != tt.wantStatus || !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Fatalf("got %d %s, want %d containing %s", rec.Code, rec.Body, tt.wantStatus, tt.wantBody)
+			}
+			id := rec.Header().Get(httpx.RequestIDHeader)
+			if id == "" {
+				t.Error("no X-Request-ID on the response")
+			}
+			if tt.wantStatus >= 400 && !strings.Contains(rec.Body.String(), `"request_id":"`+id+`"`) {
+				t.Errorf("error body does not carry the request id %s: %s", id, rec.Body)
+			}
+			if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+				t.Error("security headers missing")
+			}
+			// The access log runs outside Recover, so it logs the final status.
+			if !strings.Contains(logs.String(), `"msg":"http request"`) ||
+				!strings.Contains(logs.String(), `"status":`+strconv.Itoa(tt.wantStatus)) {
+				t.Errorf("access log missing or wrong status: %s", logs)
+			}
+		})
+	}
+}
+
+func TestRoutesCORSPreflight(t *testing.T) {
+	t.Parallel()
+	h, _ := newTestHandler(t, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodOptions, "/v1/ok", nil)
+	req.Header.Set("Origin", "https://app.paysplit.test")
+	req.Header.Set("Access-Control-Request-Method", "GET")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "https://app.paysplit.test" {
+		t.Errorf("preflight: %d %v", rec.Code, rec.Header())
+	}
+}

@@ -1,43 +1,52 @@
 package app
 
 import (
-	"encoding/json"
+	"context"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
+const (
+	// requestTimeout is the deadline on every request's context. It is
+	// shorter than the server's WriteTimeout, so a request that runs out of
+	// time can still send its 503.
+	requestTimeout = 8 * time.Second
+	// readyTimeout bounds the readiness checks behind /readyz.
+	readyTimeout = 2 * time.Second
+)
+
+// Module is what every module exposes to the composition root.
 type Module interface {
 	RegisterRoutes(mux *http.ServeMux)
 }
 
-func routes(mux *http.ServeMux, responder *httpx.Responder, modules ...Module) http.Handler {
-	for _, module := range modules {
-		module.RegisterRoutes(mux)
+// routes registers the health checks and every module's routes, and wraps
+// them in the middleware chain. Order matters, outermost first:
+//
+//   - RequestID: every later log line and error body carries the id
+//   - AccessLog: sees the final status, including a recovered panic's 500
+//   - Recover: turns a panic anywhere below into a 500 envelope
+//   - SecurityHeaders, CORS: on every response, including errors
+//   - Timeout: the deadline the handlers run under
+//   - Router: envelope 404 and 405 for requests that match no route
+func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, ready map[string]func(context.Context) error, modules ...Module) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /healthz", httpx.Healthz(res, cfg.Version))
+	mux.Handle("GET /readyz", httpx.Readyz(res, readyTimeout, ready))
+	for _, m := range modules {
+		m.RegisterRoutes(mux)
 	}
 
-	return httpx.RecoverPanic(responder)(httpx.LogRequest(responder)(httpx.SetSecurityHeaders(mux)))
-}
-
-func handleHealthCheck(mux *http.ServeMux, config config.ServerConfig) {
-	mux.HandleFunc("GET /v1/healthcheck", func(w http.ResponseWriter, r *http.Request) {
-		serverHealth := struct {
-			Name       string            `json:"name"`
-			Status     string            `json:"status"`
-			SystemInfo map[string]string `json:"system_info"`
-		}{
-			Name:   "Paysplit API Server",
-			Status: "available",
-			SystemInfo: map[string]string{
-				"environment": config.Env,
-				"version":     config.Version,
-			},
-		}
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(serverHealth); err != nil {
-			http.Error(w, "The server encountered a problem and could not process your request", http.StatusInternalServerError)
-		}
-
-	})
+	return httpx.Chain(httpx.Router(mux, res),
+		httpx.RequestID,
+		httpx.AccessLog(log),
+		httpx.Recover(res),
+		httpx.SecurityHeaders,
+		httpx.CORS(cfg.CORSAllowedOrigins),
+		httpx.Timeout(requestTimeout),
+	)
 }
