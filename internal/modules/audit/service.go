@@ -4,15 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"regexp"
-	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
-	"github.com/osugodbless/paysplit/internal/platform/logx"
 )
 
 // Limits on an event's metadata; the database bounds the other fields.
@@ -124,21 +121,6 @@ func validate(e contracts.AuditEvent) error {
 		}
 	}
 	return nil
-}
-
-// redact applies the log redaction rules to metadata: values under secret
-// keys become [REDACTED] and account numbers keep their last four digits.
-// It also replaces invalid UTF-8 and NUL with U+FFFD, which PostgreSQL
-// rejects in jsonb: values are often user-entered text, and one bad byte
-// must not stop the audited action. It never returns nil, so the column
-// always holds a JSON object.
-func redact(md map[string]string) map[string]string {
-	out := make(map[string]string, len(md))
-	for k, v := range md {
-		v = strings.ReplaceAll(strings.ToValidUTF8(v, "\uFFFD"), "\x00", "\uFFFD")
-		out[k] = logx.ReplaceAttr(nil, slog.String(k, v)).Value.String()
-	}
-	return out
 }
 
 func optionalID(id uuid.UUID) *uuid.UUID {
