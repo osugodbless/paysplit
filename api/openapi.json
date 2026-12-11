@@ -1,0 +1,372 @@
+{
+    "components": {
+        "schemas": {
+            "contracts.LoginRequest": {
+                "properties": {
+                    "email": {
+                        "example": "ada@example.com",
+                        "type": "string"
+                    },
+                    "password": {
+                        "example": "correct-horse-battery",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "contracts.SignupRequest": {
+                "properties": {
+                    "email": {
+                        "example": "ada@example.com",
+                        "type": "string"
+                    },
+                    "password": {
+                        "example": "correct-horse-battery",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "contracts.UserResponse": {
+                "properties": {
+                    "created_at": {
+                        "example": "2026-12-11T09:00:00Z",
+                        "type": "string"
+                    },
+                    "email": {
+                        "example": "ada@example.com",
+                        "type": "string"
+                    },
+                    "id": {
+                        "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "httpx.Envelope-contracts_UserResponse": {
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/contracts.UserResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "httpx.Envelope-httpx_Health": {
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/httpx.Health"
+                    }
+                },
+                "type": "object"
+            },
+            "httpx.Envelope-httpx_Ready": {
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/httpx.Ready"
+                    }
+                },
+                "type": "object"
+            },
+            "httpx.ErrorBody": {
+                "properties": {
+                    "code": {
+                        "description": "Code is stable and machine-readable; clients switch on it.",
+                        "example": "invalid_input",
+                        "type": "string"
+                    },
+                    "fields": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "Fields holds per-field validation messages (400 invalid_input only).",
+                        "type": "object"
+                    },
+                    "message": {
+                        "description": "Message is safe to show to the client. It may change; never match on it.",
+                        "example": "one or more fields are invalid",
+                        "type": "string"
+                    },
+                    "request_id": {
+                        "description": "RequestID matches the X-Request-ID response header and the server logs.",
+                        "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "httpx.ErrorEnvelope": {
+                "properties": {
+                    "error": {
+                        "$ref": "#/components/schemas/httpx.ErrorBody"
+                    }
+                },
+                "type": "object"
+            },
+            "httpx.Health": {
+                "properties": {
+                    "status": {
+                        "example": "ok",
+                        "type": "string"
+                    },
+                    "version": {
+                        "example": "1.0.0",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "httpx.Ready": {
+                "properties": {
+                    "status": {
+                        "example": "ready",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            }
+        },
+        "securitySchemes": {
+            "BearerAuth": {
+                "scheme": "bearer",
+                "type": "http"
+            }
+        }
+    },
+    "info": {
+        "description": "Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.\nEvery body is a JSON envelope: {\"data\": ...} on success, {\"error\": {...}} on failure. Money is integer kobo.",
+        "title": "PaySplit API",
+        "version": "1.0"
+    },
+    "externalDocs": {
+        "description": "README: configuration, envelope and error codes",
+        "url": "https://github.com/osugodbless/paysplit#readme"
+    },
+    "paths": {
+        "/v1/healthz": {
+            "get": {
+                "description": "200 whenever the process can serve HTTP. Never checks the database.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.Envelope-httpx_Health"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "summary": "Liveness",
+                "tags": [
+                    "health"
+                ]
+            }
+        },
+        "/v1/login": {
+            "post": {
+                "description": "Checks an email and password. An unknown email and a wrong password get the same 401.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/contracts.LoginRequest",
+                                "summary": "body",
+                                "description": "Credentials"
+                            }
+                        }
+                    },
+                    "description": "Credentials",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.Envelope-contracts_UserResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "invalid_input (see fields) or malformed_body"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "invalid_credentials"
+                    },
+                    "415": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "unsupported_media_type"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "timeout"
+                    }
+                },
+                "summary": "Log in",
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/v1/readyz": {
+            "get": {
+                "description": "200 when the database answers a ping within 2s. The failing check is logged, not returned.",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.Envelope-httpx_Ready"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "code not_ready"
+                    }
+                },
+                "summary": "Readiness",
+                "tags": [
+                    "health"
+                ]
+            }
+        },
+        "/v1/users": {
+            "post": {
+                "description": "Creates a user with a lowercased email and a bcrypt-hashed password.",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/contracts.SignupRequest",
+                                "summary": "body",
+                                "description": "New account"
+                            }
+                        }
+                    },
+                    "description": "New account",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.Envelope-contracts_UserResponse"
+                                }
+                            }
+                        },
+                        "description": "Created",
+                        "headers": {
+                            "Location": {
+                                "description": "/v1/users/{id}",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "invalid_input (see fields) or malformed_body"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "email_already_in_use"
+                    },
+                    "415": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "unsupported_media_type"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httpx.ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": "internal_error"
+                    }
+                },
+                "summary": "Register an account",
+                "tags": [
+                    "auth"
+                ]
+            }
+        }
+    },
+    "openapi": "3.1.0",
+    "servers": [
+        {
+            "description": "Local development",
+            "url": "http://localhost:8080"
+        }
+    ]
+}

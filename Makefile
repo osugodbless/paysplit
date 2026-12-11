@@ -28,7 +28,7 @@ GOVULNCHECK_VERSION=v1.11.0
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all build clean test lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
+.PHONY: all build clean docs docs-check test lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
 
 all: fmt test build
 
@@ -88,7 +88,7 @@ test-db-down:
 	docker compose --profile test rm -sf db-test
 
 ## ci: Run the same checks as GitHub Actions, locally
-ci: fmt-check vet lint test vuln test-hooks
+ci: fmt-check docs-check vet lint test vuln test-hooks
 
 ## run: Build and run the application
 run: build
@@ -138,3 +138,18 @@ help:
 ## docker-build: build the API image (paysplit-api:dev)
 docker-build:
 	docker build -t paysplit-api:dev .
+
+# Every package directory, the entry point first. swag resolves generic types
+# across packages only when each directory is listed.
+SWAG_DIRS = $(shell $(GO) list -f '{{.Dir}}' ./cmd/api ./internal/... | sed 's|^$(CURDIR)/|./|' | paste -sd, -)
+
+## docs: Generate the OpenAPI 3.1 spec in api/ from handler annotations
+docs:
+	$(GO) tool swag fmt -d $(SWAG_DIRS)
+	$(GO) tool swag init --v3.1 --parseInternal -g main.go -d $(SWAG_DIRS) -o api --ot json,yaml
+	mv api/swagger.json api/openapi.json
+	mv api/swagger.yaml api/openapi.yaml
+
+## docs-check: Fail if make docs would change any file (stale spec or unformatted annotations)
+docs-check: docs
+	@out="$$(git status --porcelain -- api cmd internal)"; if [ -n "$$out" ]; then echo "run make docs and commit:"; echo "$$out"; git diff --stat; exit 1; fi

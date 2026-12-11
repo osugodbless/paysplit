@@ -24,19 +24,19 @@ type AuthStore interface {
 
 // DTOs (Data Transfer Object)
 type SignupRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email    string `json:"email" example:"ada@example.com"`
+	Password string `json:"password" example:"correct-horse-battery"`
 }
 
 type LoginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email    string `json:"email" example:"ada@example.com"`
+	Password string `json:"password" example:"correct-horse-battery"`
 }
 
 type UserResponse struct {
-	ID        string    `json:"id"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string    `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"`
+	Email     string    `json:"email" example:"ada@example.com"`
+	CreatedAt time.Time `json:"created_at" example:"2026-12-11T09:00:00Z"`
 }
 
 type User struct {
