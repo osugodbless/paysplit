@@ -14,6 +14,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/migrations"
 )
 
 // App holds the long-lived resources of the running API.
@@ -23,9 +24,13 @@ type App struct {
 	server *http.Server
 }
 
-// Build connects to the database, wires every module and prepares the HTTP
-// server. The caller must call Close when done.
+// Build applies pending migrations, connects to the database, wires every
+// module and prepares the HTTP server. The caller must call Close when done.
 func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
+	if err := runMigrations(cfg.DB.URL.Reveal(), migrations.FS, logger); err != nil {
+		return nil, err
+	}
+
 	pool, err := database.OpenDB(cfg.DB.URL.Reveal())
 	if err != nil {
 		return nil, err
