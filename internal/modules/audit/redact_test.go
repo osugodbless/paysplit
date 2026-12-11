@@ -44,6 +44,10 @@ func TestRedact(t *testing.T) {
 		"card", "card_no", "cardno", "card_number", "card_pan", "pan", "cvv", "cvv2", "cvc", "security_code",
 		"credentials", "access_key", "accesskey", "authkey", "api_key", "keys", "idempotency_key",
 		"refresh_token", "jwt", "bearer", "session_id", "sessionid", "paystack_secret_key", "webhook_signature",
+		"pwd", "new_pwd", "user_pw", "pw", "old_pw2",
+		"auth_code", "one_time_code", "onetimecode", "verify_code", "sms_code", "confirmation_code",
+		"tfa_code", "twofa_code", "2fa_code", "reset_code", "recovery_code", "backup_code", "login_code",
+		"email_code", "activation_code", "access_code",
 	} {
 		for _, v := range []string{"1234", "4084084084084081", "222-333-44455", "hunter2"} {
 			tests = append(tests, c{key, v, r})
@@ -70,12 +74,37 @@ func TestRedact(t *testing.T) {
 		c{"note", "0123456789", "******6789"},
 		c{"phone", "08012345678", "*******5678"},
 		c{"phone", "+2348012345678", "**********5678"},
-		c{"value", " 22222222222 ", "*******2222"},
+		c{"value", " 22222222222 ", " *******2222 "},
 		c{"value", "222-333-44455", "*********4455"},
 		c{"ref", "4084 0840 8408 4081", "***************4081"},
 		c{"amount", "4084-0840-8408-4081", "***************4081"}, // not plain digits, so not money
 
-		// Money keys keep plain-digit amounts of any size.
+		// Numbers inside text are masked; digits inside a UUID are not.
+		c{"narration", "sent to 0123456789", "sent to ******6789"},
+		c{"label", "Ada Obi (0123456789)", "Ada Obi (******6789)"},
+		c{"label", "Rent 0123456789 GTB", "Rent ******6789 GTB"},
+		c{"bank", "058/0123456789", "058/******6789"},
+		c{"note", "0123456789.", "******6789."},
+		c{"bank", "0123456789,9876543210", "******6789,******3210"},
+		c{"note", "acct0123456789", "acct******6789"},
+		c{"note", "call +2348012345678 now", "call **********5678 now"},
+		c{"note", "rule 0193f0a2-7c1e-7b55-9d2a-000000000001 ran", "rule 0193f0a2-7c1e-7b55-9d2a-000000000001 ran"},
+		c{"note", "on 2026-12-11 at 09:30, ₦5,000,000.00", "on 2026-12-11 at 09:30, ₦5,000,000.00"},
+
+		// Codes that are not credentials are kept.
+		c{"bank_code", "058", "058"},
+		c{"error_code", "E123", "E123"},
+
+		// Money words must be whole words, and amounts have at most 12 digits.
+		c{"feedback", "0123456789", "******6789"},
+		c{"feedback_phone", "08012345678", "*******5678"},
+		c{"subtotal_ref", "22222222222", "*******2222"},
+		c{"coffee", "0123456789", "******6789"},
+		c{"amount", "4084084084084081", "************4081"},
+		c{"amount", "1000000000000", "*********0000"},
+		c{"total_amount", "999999999999", "999999999999"},
+
+		// Money keys keep plain-digit amounts.
 		c{"amount", "50000000000", "50000000000"},
 		c{"amount_kobo", "5000000000", "5000000000"},
 		c{"balance", "1500000000", "1500000000"},
@@ -90,7 +119,8 @@ func TestRedact(t *testing.T) {
 		c{"company", "Acme", "Acme"},
 		c{"count", "123456789", "123456789"},
 		c{"rule_id", "0193f0a2-7c1e-7b55-9d2a-000000000001", "0193f0a2-7c1e-7b55-9d2a-000000000001"},
-		c{"reference", "PS_0123456789", "PS_0123456789"},
+		c{"reference", "PS_0123456789", "PS_******6789"},
+		c{"reference", "PS_REF_42", "PS_REF_42"},
 		c{"status", "pending", "pending"},
 
 		// Cleaning happens before the rules.

@@ -2,6 +2,8 @@ package audit
 
 import (
 	"log/slog"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -22,13 +24,22 @@ var secretStems = []string{
 	"bvn", "otp", "cvv", "cvc", "jwt", "bearer", "session", "signature",
 	"cookie", "authorization", "dsn", "mfa",
 	"cardno", "cardnumber", "securitycode", "verificationcode",
+	"pwd", "onetime", "tfa", "twofa", "2fa",
 }
 
 // edgeStems are short, so they redact a value only when a word of the key
 // (between underscores, trailing digits ignored) starts or ends with them:
 // "transactionpin", "pincode", "pin2" and "keys", but not "shipping",
 // "remaining" or "company".
-var edgeStems = []string{"pin", "nin", "pan", "key", "card", "pass"}
+var edgeStems = []string{"pin", "nin", "pan", "key", "card", "pass", "pw"}
+
+// codeContexts redact a key that ends in "code" when it also names one of
+// them: "auth_code", "sms_code", "reset_code", "confirmation_code". Other
+// codes ("bank_code", "error_code") are kept.
+var codeContexts = []string{
+	"auth", "verif", "confirm", "reset", "recover", "sms", "login", "signin",
+	"security", "access", "activat", "backup", "email", "phone", "otp", "mfa",
+}
 
 // accountStems mask a value to its last four characters when they appear
 // anywhere in the key; accountEnds do when the key ends with them. Other
@@ -42,9 +53,28 @@ var (
 	accountEnds = []string{"account", "acct"}
 )
 
-// moneyStems mark keys whose plain-digit values are money, which the digit
-// backstop leaves alone: a 10-digit kobo amount is not an account number.
-var moneyStems = []string{"amount", "kobo", "balance", "salary", "price", "total", "fee", "cost"}
+// moneyWords mark keys whose plain-digit values are money, which the
+// number backstop leaves alone: a 10-digit kobo amount is not an account
+// number. A key word must be one of them or end in "amount" or "kobo"
+// ("total_amount", "amountkobo"), so "feedback" and "subtotal_ref" are not
+// money keys. maxAmountDigits caps the exemption: no kobo amount PaySplit
+// handles has more than 12 digits (₦10,000,000,000.00), and a card number
+// has 16.
+var (
+	moneyWords      = []string{"amount", "amounts", "kobo", "balance", "salary", "price", "total", "fee", "fees", "cost"}
+	moneyWordEnds   = []string{"amount", "kobo"}
+	maxAmountDigits = 12
+)
+
+// longNumberRX finds numbers of 10 or more digits, with single spaces or
+// dashes between digits and an optional leading plus: a NUBAN, BVN, NIN,
+// phone or card number ("0123456789", "222-333-44455", "+2348012345678",
+// "4084 0840 8408 4081"), alone or inside text.
+var longNumberRX = regexp.MustCompile(`\+?\d(?:[ -]?\d){9,}`)
+
+// uuidRX finds UUIDs, whose last group can be twelve digits that are not an
+// identity number.
+var uuidRX = regexp.MustCompile(`(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
 // redact returns a cleaned copy of metadata. In order, for each value:
 //
@@ -56,8 +86,10 @@ var moneyStems = []string{"amount", "kobo", "balance", "salary", "price", "total
 //     edgeStems), as does a key the log rules call secret.
 //  3. A number-shaped account key keeps the last four characters (see
 //     accountStems), as does a key the log rules mask.
-//  4. Backstop: a number of 10 or more digits (account, BVN, NIN, phone,
-//     card) is masked under any key, except plain digits under a money key.
+//  4. Backstop: every number of 10 or more digits (account, BVN, NIN,
+//     phone, card), alone or inside text, keeps only its last four
+//     characters, unless the whole value is a plain amount of at most 12
+//     digits under a money key. Digits inside a UUID are kept.
 //
 // It never returns nil, so the column always holds a JSON object.
 func redact(md map[string]string) map[string]string {
@@ -71,7 +103,8 @@ func redact(md map[string]string) map[string]string {
 
 func redactValue(key, value string) string {
 	joined := strings.ReplaceAll(key, "_", "")
-	if containsAny(joined, secretStems) || wordEdgeMatch(key, edgeStems) {
+	if containsAny(joined, secretStems) || wordEdgeMatch(key, edgeStems) ||
+		(strings.HasSuffix(joined, "code") && containsAny(joined, codeContexts)) {
 		return logx.Redacted
 	}
 	if containsAny(joined, accountStems) || endsWithAny(joined, accountEnds) {
@@ -80,11 +113,57 @@ func redactValue(key, value string) string {
 	if logged := logx.ReplaceAttr(nil, slog.String(key, value)).Value.String(); logged != value {
 		return logged
 	}
-	isAmount := plainDigits(value) && containsAny(joined, moneyStems)
-	if longNumber(value) && !isAmount {
-		return mask(strings.TrimSpace(value))
+	if isAmount(key, value) {
+		return value
 	}
-	return value
+	return maskLongNumbers(value)
+}
+
+// isAmount reports whether value is a plain-digit amount of at most
+// maxAmountDigits under a money key.
+func isAmount(key, value string) bool {
+	if !plainDigits(value) || len(value) > maxAmountDigits {
+		return false
+	}
+	for word := range strings.SplitSeq(key, "_") {
+		word = strings.TrimRight(word, "0123456789")
+		if slices.Contains(moneyWords, word) || endsWithAny(word, moneyWordEnds) {
+			return true
+		}
+	}
+	return false
+}
+
+// maskLongNumbers masks every long number in v (see longNumberRX) to its
+// last four characters, except digits that are part of a UUID.
+func maskLongNumbers(v string) string {
+	matches := longNumberRX.FindAllStringIndex(v, -1)
+	if matches == nil {
+		return v
+	}
+	uuids := uuidRX.FindAllStringIndex(v, -1)
+	var b strings.Builder
+	last := 0
+	for _, m := range matches {
+		if within(m, uuids) {
+			continue
+		}
+		b.WriteString(v[last:m[0]])
+		b.WriteString(mask(v[m[0]:m[1]]))
+		last = m[1]
+	}
+	b.WriteString(v[last:])
+	return b.String()
+}
+
+// within reports whether span m lies inside one of spans.
+func within(m []int, spans [][]int) bool {
+	for _, s := range spans {
+		if m[0] >= s[0] && m[1] <= s[1] {
+			return true
+		}
+	}
+	return false
 }
 
 func containsAny(s string, stems []string) bool {
@@ -118,25 +197,6 @@ func wordEdgeMatch(key string, stems []string) bool {
 		}
 	}
 	return false
-}
-
-// longNumber reports whether v is a number of 10 or more digits, possibly
-// written with spaces, dashes or a leading plus: a NUBAN, BVN, NIN, phone
-// or card number ("0123456789", "222-333-44455", "+2348012345678",
-// "4084 0840 8408 4081").
-func longNumber(v string) bool {
-	v = strings.TrimPrefix(strings.TrimSpace(v), "+")
-	digits := 0
-	for _, r := range v {
-		switch {
-		case r >= '0' && r <= '9':
-			digits++
-		case r == ' ' || r == '-':
-		default:
-			return false
-		}
-	}
-	return digits >= 10
 }
 
 // plainDigits reports whether v is only digits, as an amount in kobo is.
