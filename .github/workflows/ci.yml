@@ -52,6 +52,9 @@ jobs:
           go mod tidy
           git diff --exit-code go.mod go.sum
 
+      - name: OpenAPI spec is current
+        run: make docs-check
+
       - name: Build
         run: go build ./...
 

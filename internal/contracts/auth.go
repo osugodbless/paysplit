@@ -32,26 +32,26 @@ type SignUpInput struct {
 
 // DTOs (Data Transfer Object)
 type SignupRequest struct {
-	FirstName       string `json:"first_name"`
-	LastName        string `json:"last_name"`
-	Email           string `json:"email"`
-	Password        string `json:"password"`
-	ConfirmPassword string `json:"confirm_password"`
+	FirstName       string `json:"first_name" example:"Ada"`
+	LastName        string `json:"last_name" example:"Lovelace"`
+	Email           string `json:"email" example:"ada@example.com"`
+	Password        string `json:"password" example:"correct-horse-battery"`
+	ConfirmPassword string `json:"confirm_password" example:"correct-horse-battery"`
 }
 
 type SignupResponse struct {
-	Message string `json:"message"`
+	Message string `json:"message" example:"Check your email to continue."`
 }
 
 type LoginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email    string `json:"email" example:"ada@example.com"`
+	Password string `json:"password" example:"correct-horse-battery"`
 }
 
 type UserResponse struct {
-	ID        string    `json:"id"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string    `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"`
+	Email     string    `json:"email" example:"ada@example.com"`
+	CreatedAt time.Time `json:"created_at" example:"2026-12-11T09:00:00Z"`
 }
 
 type User struct {
