@@ -74,6 +74,22 @@ Every route, health checks included, is under `/v1/`. The API refuses to start i
 - `GET /v1/healthz`: liveness. `200` whenever the process can serve HTTP; it never checks the database, so a database outage doesn't get the process restarted.
 - `GET /v1/readyz`: readiness. `200` when the database answers a ping within 2s, otherwise `503 not_ready`. The reason is logged, not returned.
 
+### Accounts
+
+`POST /v1/auth/signup` registers a user:
+
+```sh
+curl -X POST localhost:8080/v1/auth/signup -H 'Content-Type: application/json' -d '{
+  "first_name": "Ada", "last_name": "Lovelace", "email": "ada@example.com",
+  "password": "correct-horse-battery", "confirm_password": "correct-horse-battery"}'
+# 202 {"data":{"message":"Check your email to continue."}}
+```
+
+- **Same answer for every valid request:** a new email and a registered one (in any letter case) both get that `202` and take about as long, so the endpoint doesn't reveal which emails have accounts. A new email creates the account and queues a welcome notice. A registered one creates nothing; its owner gets a security alert, at most once a day.
+- **Passwords:** 8 characters to 72 bytes (bcrypt reads no more), not one of about 2,000 common passwords (`internal/modules/auth/common_passwords.txt`), and not the email or the part before `@`. Hashed with bcrypt at cost 12.
+- **Errors:** invalid fields return `400 invalid_input`, with a message per field in `fields`. Every problem is reported at once.
+- **Login:** `POST /v1/login` (email, password) returns the user; an unknown email and a wrong password get the same `401 invalid_credentials`. Sessions come later.
+
 ### Middleware
 
 Every request passes through, outermost first: request ID, access log (method, path without the query string, status, bytes, duration, client IP, request ID), panic recovery (500 envelope, stack logged), security headers (`no-store`, `nosniff`, HSTS, deny framing), CORS (only for `CORS_ALLOWED_ORIGINS`, never with credentials) and an 8s deadline on the request context.
