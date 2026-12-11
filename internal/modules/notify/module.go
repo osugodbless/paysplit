@@ -1,5 +1,5 @@
 // Package notify records in-app notifications and delivers their emails
-// through an outbox (PRODUCT.md FR-24).
+// through an outbox.
 package notify
 
 import (

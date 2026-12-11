@@ -13,7 +13,7 @@ import (
 type message struct{ title, body string }
 
 // Templates read only from Data; amounts arrive as kobo and print as naira.
-// Keep identity and account numbers out of them (PRODUCT.md FR-24).
+// Keep identity and account numbers out of them.
 var templateText = map[contracts.NotificationType]message{
 	contracts.NotifyWelcome: {
 		"Welcome to PaySplit",

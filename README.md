@@ -100,7 +100,7 @@ Each test calls `dbtest.New(t, migrations)`. That creates a database with a rand
 
 ## Audit log
 
-Sensitive actions are recorded in `audit.audit_logs` through `contracts.Auditor` (the `audit` module). That covers PRODUCT.md FR-26 and 11.1 (sensitive operations auditable), and FR-29, FR-33 and 10.6 (admin access, settings and actions).
+Sensitive actions are recorded in `audit.audit_logs` through `contracts.Auditor` (the `audit` module): sensitive user operations, and admin access, settings changes and actions.
 
 ```go
 err := auditor.Record(ctx, contracts.AuditEvent{
@@ -116,7 +116,7 @@ err := auditor.Record(ctx, contracts.AuditEvent{
 - **Filled in by the auditor:** the id, the time (from the injected clock), and the request id, client IP and user agent from the request context. Outside a request, those three are empty.
 - **Transactions:** `Record` joins the unit of work in `ctx`, so an action and its audit row commit or roll back together.
 - **Actors:** `user` and `admin` always carry an actor id. `system` (jobs, webhooks) and `anonymous` (before sign-in: a failed sign-in, a sign-up) never do; name the area in the action, as in `admin.login_failed`.
-- **Append-only:** a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. Rows aren't foreign keys to users, so closing an account keeps its history (PRODUCT.md 8.7).
+- **Append-only:** a database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. Rows aren't foreign keys to users, so closing an account keeps its history.
 - **Metadata:** at most 20 entries, with lowercase snake case keys. Values are cut to 512 bytes, and a NUL or invalid UTF-8 becomes U+FFFD, so user-entered text can't fail the action. Before storing, a safety net redacts what slips in:
   - A key that names a secret in a common spelling is redacted: `customer_bvn`, `customerbvn`, `otp_code`, `transactionpin`, `cardno`, `access_key`, `new_pwd`, `sms_code`, `reset_code`. `bank_code` and `error_code` are kept.
   - An account-number key (`recipient_account_number`, `destination_account`, `nuban`) is masked to its last four characters. `account_id` and `account_name` are kept.
@@ -127,7 +127,7 @@ err := auditor.Record(ctx, contracts.AuditEvent{
 
 ## Notifications
 
-Modules tell users about events through `contracts.Notifier` (the `notify` module, PRODUCT.md FR-24):
+Modules tell users about events through `contracts.Notifier` (the `notify` module):
 
 ```go
 err := notifier.Notify(ctx, contracts.Notification{
