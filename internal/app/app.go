@@ -3,6 +3,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -32,18 +34,18 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 	logger.Info("Database connected successfully")
 
 	responder := httpx.NewResponder(logger)
-
-	mux := http.NewServeMux()
-	handleHealthCheck(mux, cfg.Server)
-	handler := routes(mux, responder, wireModules(pool, responder)...)
+	ready := map[string]func(context.Context) error{"database": pool.Ping}
+	handler := routes(cfg.Server, logger, responder, ready, wireModules(pool, responder)...)
 
 	server := &http.Server{
-		Addr:         fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
-		Handler:      handler,
-		IdleTimeout:  120 * time.Second,
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 10 * time.Second,
-		ErrorLog:     slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		Addr:              fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
+		Handler:           handler,
+		IdleTimeout:       120 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       5 * time.Second,
+		WriteTimeout:      10 * time.Second, // longer than requestTimeout
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
 	return &App{logger: logger, pool: pool, server: server}, nil
@@ -54,7 +56,7 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 func (a *App) Start() error {
 	a.logger.Info("Starting server", slog.String("addr", a.server.Addr))
 
-	if err := a.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 

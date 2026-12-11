@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -36,6 +37,9 @@ type ServerConfig struct {
 	Port    int
 	Env     string
 	Version string
+	// CORSAllowedOrigins are the browser origins allowed to call the API
+	// (scheme://host[:port], exact match). Empty allows none.
+	CORSAllowedOrigins []string
 }
 
 // DBConfig configures the database connection.
@@ -86,6 +90,8 @@ func FromEnv(getenv func(string) string) (*AppConfig, error) {
 			Port:    e.port("APP_PORT", 8080),
 			Env:     e.str("APP_ENVIRONMENT", "development"),
 			Version: e.str("APP_VERSION", "1.0.0"),
+
+			CORSAllowedOrigins: e.origins("CORS_ALLOWED_ORIGINS"),
 		},
 		DB: DBConfig{
 			URL: Secret(e.required("DB_URL")),
@@ -178,4 +184,28 @@ func (e *env) paystackTestKey(key string) Secret {
 		return Secret(v)
 	}
 	return ""
+}
+
+// origins reads a comma-separated list of browser origins. Each must be
+// exactly scheme://host[:port] with an http or https scheme: no path, query,
+// credentials or wildcard, since browsers send the Origin header in that form
+// and CORS compares it exactly.
+func (e *env) origins(key string) []string {
+	var out []string
+	for _, raw := range strings.Split(e.get(key), ",") {
+		o := strings.TrimSpace(raw)
+		if o == "" {
+			continue
+		}
+		// Rebuilding the origin from its scheme and host and requiring an
+		// exact match rejects any path, query, fragment or credentials.
+		u, err := url.Parse(o)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			strings.Contains(u.Host, "*") || o != u.Scheme+"://"+u.Host {
+			e.fail(key, ErrInvalid, fmt.Sprintf("want origins like https://app.example.com, got %q", o))
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
 }

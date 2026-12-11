@@ -1,8 +1,15 @@
+// Package validator collects field validation errors. A *Validator with
+// errors is itself an error of kind contracts.ErrInvalidInput, so the HTTP
+// layer answers it with 400 and the per-field messages.
 package validator
 
 import (
 	"fmt"
 	"regexp"
+	"slices"
+	"unicode/utf8"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
 )
 
 // EmailRX is a regular expression for sanity checking the format of email addresses. The regular expression pattern is
@@ -20,6 +27,9 @@ type Validator struct {
 func (v *Validator) Error() string {
 	return fmt.Sprintf("validation failed: %v", v.Errors)
 }
+
+// Unwrap makes every validation failure match contracts.ErrInvalidInput.
+func (v *Validator) Unwrap() error { return contracts.ErrInvalidInput }
 
 func NewValidatorError(errors map[string]string) *Validator {
 	return &Validator{Errors: errors}
@@ -50,10 +60,16 @@ func (v *Validator) Check(ok bool, key, message string) {
 	}
 }
 
-// PermittedValue checks if a specific value is in a list of permitted values and returns the corresponding boolean value.
-// func PermittedValue[T comparable](value T, permittedValues ...T) bool {
-// 	return slices.Contains(permittedValues, value)
-// }
+// PermittedValue reports whether value is one of permitted.
+func PermittedValue[T comparable](value T, permitted ...T) bool {
+	return slices.Contains(permitted, value)
+}
+
+// MaxChars reports whether s has at most n characters (runes, not bytes),
+// so a limit means the same for "Ada" and "Adaọ̀bí".
+func MaxChars(s string, n int) bool {
+	return utf8.RuneCountInString(s) <= n
+}
 
 // Matches checks if a string value matches a specific regexp pattern, then returns the corresponding boolean value.
 func Matches(value string, rx *regexp.Regexp) bool {
