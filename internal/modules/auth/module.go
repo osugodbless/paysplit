@@ -13,7 +13,7 @@ type Module struct {
 
 type Deps struct {
 	Responder *httpx.Responder
-	DB        database.DBTX
+	DB        database.Querier
 }
 
 func New(d Deps) *Module {

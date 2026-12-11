@@ -9,7 +9,7 @@ import (
 // wireModules builds every module with its dependencies and returns them in
 // the order their routes are registered.
 func wireModules(pool *pgxpool.Pool, responder *httpx.Responder) []Module {
-	// txManager := database.NewTxManager(pool)
+	// uow := database.NewUnitOfWork(pool)
 
 	auth := auth.New(auth.Deps{
 		Responder: responder,

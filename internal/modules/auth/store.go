@@ -16,15 +16,15 @@ import (
 )
 
 type UserModel struct {
-	pool database.DBTX
+	pool database.Querier
 }
 
-func NewUserModel(pool database.DBTX) *UserModel {
+func NewUserModel(pool database.Querier) *UserModel {
 	return &UserModel{pool: pool}
 }
 
-// func (m *UserModel) db(ctx context.Context) database.DBTX {
-// 	return database.Executor(ctx, m.pool)
+// func (m *UserModel) db(ctx context.Context) database.Querier {
+// 	return database.FromContext(ctx, m.pool)
 // }
 
 // CreateUser inserts a new user into the database and returns nil if user is created.
