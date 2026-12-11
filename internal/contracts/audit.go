@@ -9,11 +9,16 @@ import (
 // ActorType says who performed an audited action.
 type ActorType string
 
-// Actor types. A system action (a job, a webhook) has no actor id.
+// Actor types. A user or admin always has an actor id; a system action
+// (a job, a webhook) and an anonymous one never do.
 const (
 	ActorUser   ActorType = "user"
 	ActorAdmin  ActorType = "admin"
 	ActorSystem ActorType = "system"
+	// ActorAnonymous is someone not signed in: a failed sign-in, a sign-up,
+	// a password-reset request. Name the area in the action
+	// ("admin.login_failed" against "auth.login_failed").
+	ActorAnonymous ActorType = "anonymous"
 )
 
 // AuditEvent is one sensitive action to record: who did what to which
@@ -21,8 +26,8 @@ const (
 // agent itself.
 type AuditEvent struct {
 	ActorType ActorType
-	// ActorID is the user or admin id; uuid.Nil exactly when ActorType is
-	// ActorSystem, or when nobody is signed in yet (a failed sign-in).
+	// ActorID is the user or admin id. It is required for ActorUser and
+	// ActorAdmin, and must be uuid.Nil for ActorSystem and ActorAnonymous.
 	ActorID uuid.UUID
 	// Action names what happened, as "<module>.<verb_or_event>" in lowercase
 	// snake case: "auth.login_failed", "wallet.created".

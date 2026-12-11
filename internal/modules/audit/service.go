@@ -78,22 +78,26 @@ func (s *Service) Record(ctx context.Context, event contracts.AuditEvent) error 
 
 // One error per validation rule, so tests can tell which rule fired.
 var (
-	errActorType     = errors.New("unknown actor type")
-	errSystemActorID = errors.New("a system actor has no actor id")
-	errAction        = errors.New(`action must look like "module.event" in lowercase snake case, at most 100 characters`)
-	errEntityPair    = errors.New("entity type and entity id go together: set both or neither")
-	errEntityType    = errors.New("entity type must be lowercase snake case, at most 50 characters")
-	errMetadataCount = fmt.Errorf("at most %d metadata keys", maxMetadataKeys)
-	errMetadataKey   = fmt.Errorf("metadata keys must be 1 to %d bytes", maxMetadataKeyLen)
-	errMetadataValue = fmt.Errorf("metadata values must be at most %d bytes", maxMetadataValueLen)
+	errActorType      = errors.New("unknown actor type")
+	errActorIDMissing = errors.New("a user or admin actor needs an actor id")
+	errActorIDSet     = errors.New("a system or anonymous actor has no actor id")
+	errAction         = errors.New(`action must look like "module.event" in lowercase snake case, at most 100 characters`)
+	errEntityPair     = errors.New("entity type and entity id go together: set both or neither")
+	errEntityType     = errors.New("entity type must be lowercase snake case, at most 50 characters")
+	errMetadataCount  = fmt.Errorf("at most %d metadata keys", maxMetadataKeys)
+	errMetadataKey    = fmt.Errorf("metadata keys must be 1 to %d bytes", maxMetadataKeyLen)
+	errMetadataValue  = fmt.Errorf("metadata values must be at most %d bytes", maxMetadataValueLen)
 )
 
 func validate(e contracts.AuditEvent) error {
 	switch e.ActorType {
 	case contracts.ActorUser, contracts.ActorAdmin:
-	case contracts.ActorSystem:
+		if e.ActorID == uuid.Nil {
+			return errActorIDMissing
+		}
+	case contracts.ActorSystem, contracts.ActorAnonymous:
 		if e.ActorID != uuid.Nil {
-			return errSystemActorID
+			return errActorIDSet
 		}
 	default:
 		return fmt.Errorf("%w %q", errActorType, e.ActorType)

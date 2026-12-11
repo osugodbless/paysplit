@@ -144,13 +144,13 @@ func TestRecordSystemEventOutsideRequest(t *testing.T) {
 }
 
 // A failed sign-in has no known actor yet.
-func TestRecordAnonymousUserAttempt(t *testing.T) {
+func TestRecordAnonymousAttempt(t *testing.T) {
 	t.Parallel()
 	svc, pool := newService(t)
-	if err := svc.Record(requestContext(t), contracts.AuditEvent{ActorType: contracts.ActorUser, Action: "auth.login_failed"}); err != nil {
+	if err := svc.Record(requestContext(t), contracts.AuditEvent{ActorType: contracts.ActorAnonymous, Action: "admin.login_failed"}); err != nil {
 		t.Fatalf("Record() = %v", err)
 	}
-	if r := readAll(t, pool)[0]; r.ActorID != nil || *r.RequestID != "req-audit-1" {
+	if r := readAll(t, pool)[0]; r.ActorType != "anonymous" || r.ActorID != nil || *r.RequestID != "req-audit-1" {
 		t.Errorf("row = %+v", r)
 	}
 }
@@ -171,7 +171,10 @@ func TestRecordRejectsInvalidEvents(t *testing.T) {
 	}{
 		{"unknown actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "robot" }), errActorType},
 		{"empty actor type", with(func(e *contracts.AuditEvent) { e.ActorType = "" }), errActorType},
-		{"system with an actor id", with(func(e *contracts.AuditEvent) { e.ActorType = contracts.ActorSystem }), errSystemActorID},
+		{"system with an actor id", with(func(e *contracts.AuditEvent) { e.ActorType = contracts.ActorSystem }), errActorIDSet},
+		{"anonymous with an actor id", with(func(e *contracts.AuditEvent) { e.ActorType = contracts.ActorAnonymous }), errActorIDSet},
+		{"user without an actor id", with(func(e *contracts.AuditEvent) { e.ActorID = uuid.Nil }), errActorIDMissing},
+		{"admin without an actor id", with(func(e *contracts.AuditEvent) { e.ActorType, e.ActorID = contracts.ActorAdmin, uuid.Nil }), errActorIDMissing},
 		{"action without module", with(func(e *contracts.AuditEvent) { e.Action = "created" }), errAction},
 		{"action upper case", with(func(e *contracts.AuditEvent) { e.Action = "Wallet.Created" }), errAction},
 		{"action with spaces", with(func(e *contracts.AuditEvent) { e.Action = "wallet.created now" }), errAction},
@@ -304,8 +307,11 @@ func TestAuditLogTableConstraints(t *testing.T) {
 	tests := []struct {
 		name, sql, code, constraint string
 	}{
-		{"system with actor id", cols + ", actor_id) VALUES (" + id + ", now(), 'system', 'jobs.ran', " + actor + ")", pgerrcode.CheckViolation, "audit_logs_system_has_no_actor"},
-		{"unknown actor type", cols + ") VALUES (" + id + ", now(), 'robot', 'jobs.ran')", pgerrcode.CheckViolation, "audit_logs_actor_type_check"},
+		{"system with actor id", cols + ", actor_id) VALUES (" + id + ", now(), 'system', 'jobs.ran', " + actor + ")", pgerrcode.CheckViolation, "audit_logs_actor_id_matches_type"},
+		{"anonymous with actor id", cols + ", actor_id) VALUES (" + id + ", now(), 'anonymous', 'auth.login_failed', " + actor + ")", pgerrcode.CheckViolation, "audit_logs_actor_id_matches_type"},
+		{"user without actor id", cols + ") VALUES (" + id + ", now(), 'user', 'wallet.created')", pgerrcode.CheckViolation, "audit_logs_actor_id_matches_type"},
+		{"admin without actor id", cols + ") VALUES (" + id + ", now(), 'admin', 'admin.settings_changed')", pgerrcode.CheckViolation, "audit_logs_actor_id_matches_type"},
+		{"unknown actor type", cols + ", actor_id) VALUES (" + id + ", now(), 'robot', 'jobs.ran', " + actor + ")", pgerrcode.CheckViolation, "audit_logs_actor_type_check"},
 		{"bad action", cols + ") VALUES (" + id + ", now(), 'system', 'ran')", pgerrcode.CheckViolation, "audit_logs_action_check"},
 		{"half an entity", cols + ", entity_type) VALUES (" + id + ", now(), 'system', 'jobs.ran', 'wallet')", pgerrcode.CheckViolation, "audit_logs_entity_pair"},
 		{"metadata not an object", cols + ", metadata) VALUES (" + id + ", now(), 'system', 'jobs.ran', '[]')", pgerrcode.CheckViolation, "audit_logs_metadata_check"},

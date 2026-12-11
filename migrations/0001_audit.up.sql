@@ -2,8 +2,9 @@
 -- record of sensitive user, admin and system actions.
 --
 -- Rows are immutable: a trigger rejects UPDATE, DELETE and TRUNCATE.
--- Actors are not foreign keys: an actor may be a user, an admin or the
--- system, and closing an account must keep its records (PRODUCT.md 8.7).
+-- Actors are not foreign keys: an actor may be a user, an admin, the system
+-- or someone not signed in, and closing an account must keep its records
+-- (PRODUCT.md 8.7).
 -- IDs and times come from the application.
 
 CREATE SCHEMA audit;
@@ -11,7 +12,7 @@ CREATE SCHEMA audit;
 CREATE TABLE audit.audit_logs (
     id          uuid PRIMARY KEY,
     occurred_at timestamptz NOT NULL,
-    actor_type  text NOT NULL CHECK (actor_type IN ('user', 'admin', 'system')),
+    actor_type  text NOT NULL CHECK (actor_type IN ('user', 'admin', 'system', 'anonymous')),
     actor_id    uuid,
     action      text NOT NULL CHECK (action ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$' AND length(action) <= 100),
     entity_type text CHECK (entity_type ~ '^[a-z][a-z0-9_]*$' AND length(entity_type) <= 50),
@@ -21,7 +22,8 @@ CREATE TABLE audit.audit_logs (
     user_agent  text CHECK (length(user_agent) <= 512),
     metadata    jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(metadata) = 'object'),
 
-    CONSTRAINT audit_logs_system_has_no_actor CHECK (actor_type <> 'system' OR actor_id IS NULL),
+    -- A user or admin always has an id; the system and anonymous never do.
+    CONSTRAINT audit_logs_actor_id_matches_type CHECK ((actor_type IN ('system', 'anonymous')) = (actor_id IS NULL)),
     CONSTRAINT audit_logs_entity_pair CHECK ((entity_type IS NULL) = (entity_id IS NULL))
 );
 
