@@ -338,3 +338,41 @@ func TestAuditorConcurrent(t *testing.T) {
 		t.Errorf("events = %d, want 50", n)
 	}
 }
+
+func TestMailer(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("smtp down")
+	m := &fakes.Mailer{Fail: func(e contracts.Email) error {
+		if e.To == "bad@example.com" {
+			return boom
+		}
+		return nil
+	}}
+	if err := m.Send(t.Context(), contracts.Email{To: "ok@example.com", Subject: "s"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Send(t.Context(), contracts.Email{To: "bad@example.com"}); !errors.Is(err, boom) {
+		t.Errorf("Send() = %v, want %v", err, boom)
+	}
+	sent := m.Sent()
+	if len(sent) != 1 || sent[0].To != "ok@example.com" {
+		t.Errorf("Sent() = %+v", sent)
+	}
+	sent[0].To = "tampered"
+	if m.Sent()[0].To != "ok@example.com" {
+		t.Error("Sent() shares storage")
+	}
+}
+
+func TestUsers(t *testing.T) {
+	t.Parallel()
+	u := &fakes.Users{}
+	id := uuid.New()
+	if _, err := u.ContactEmail(t.Context(), id); !errors.Is(err, contracts.ErrNotFound) {
+		t.Errorf("unknown user: err = %v, want ErrNotFound", err)
+	}
+	u.Add(id, "ada@example.com")
+	if got, err := u.ContactEmail(t.Context(), id); err != nil || got != "ada@example.com" {
+		t.Errorf("ContactEmail() = %q, %v", got, err)
+	}
+}
