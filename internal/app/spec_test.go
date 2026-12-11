@@ -56,7 +56,7 @@ func TestSpecMatchesRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	res := httpx.NewResponder(log)
 	var served patterns
-	register(&served, config.ServerConfig{}, res, nil, wireModules(nil, res))
+	register(&served, config.ServerConfig{}, res, nil, wire(config.MailConfig{}, nil, res, log, nil).modules)
 
 	s, _ := loadSpec(t)
 	if s.OpenAPI != "3.1.0" {

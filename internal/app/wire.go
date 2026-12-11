@@ -1,20 +1,57 @@
 package app
 
 import (
+	"context"
+	"log/slog"
+
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/modules/audit"
 	"github.com/osugodbless/paysplit/internal/modules/auth"
+	"github.com/osugodbless/paysplit/internal/modules/notify"
+	"github.com/osugodbless/paysplit/internal/platform/clock"
+	"github.com/osugodbless/paysplit/internal/platform/config"
+	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/internal/providers/mailer"
 )
 
-// wireModules builds every module with its dependencies and returns them in
-// the order their routes are registered.
-func wireModules(pool *pgxpool.Pool, responder *httpx.Responder) []Module {
-	// uow := database.NewUnitOfWork(pool)
+// wired is the dependency graph: modules in route order, and background
+// workers that run until their context is done.
+type wired struct {
+	modules []Module
+	workers []func(context.Context) error
+}
 
-	auth := auth.New(auth.Deps{
-		Responder: responder,
-		DB:        pool,
+func wire(mail config.MailConfig, pool *pgxpool.Pool, responder *httpx.Responder,
+	logger *slog.Logger, hasher auth.PasswordHasher) wired {
+	uow := database.NewUnitOfWork(pool)
+	clk := clock.System{}
+	ids := contracts.IDGenerator(uuid.NewV7)
+
+	auditor := audit.New(audit.Deps{DB: pool, Clock: clk, IDs: ids}).Auditor()
+	// notify reads emails through auth's directory, and auth sends through
+	// notify, so the directory is built on its own first.
+	notifications := notify.New(notify.Deps{
+		DB: pool, UoW: uow, Clock: clk, IDs: ids,
+		Users: auth.NewDirectory(pool), Mailer: newMailer(mail, logger), Log: logger,
+	})
+	accounts := auth.New(auth.Deps{
+		Responder: responder, DB: pool, UoW: uow, Hasher: hasher,
+		Notifier: notifications.Notifier(), Auditor: auditor, Clock: clk, IDs: ids,
 	})
 
-	return []Module{auth}
+	return wired{
+		modules: []Module{accounts},
+		workers: []func(context.Context) error{notifications.Worker().Run},
+	}
+}
+
+func newMailer(cfg config.MailConfig, logger *slog.Logger) contracts.Mailer {
+	if cfg.Driver == config.MailDriverResend {
+		return mailer.NewResend(cfg.ResendAPIKey.Reveal(), cfg.From)
+	}
+	return mailer.NewLog(logger)
 }

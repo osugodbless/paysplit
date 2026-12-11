@@ -1,12 +1,9 @@
 package auth
 
 import (
-	"context"
+	"bytes"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -14,120 +11,115 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
-// signupStore is a fake contracts.AuthStore for signup: it records created
-// users and can refuse with createErr.
-type signupStore struct {
-	contracts.AuthStore
-	created   []*contracts.User
-	createErr error
+const signupBody = `{"first_name":"Ada","last_name":"Lovelace","email":"ada@example.com",` +
+	`"password":"correct-horse-battery","confirm_password":"correct-horse-battery"}`
+
+type envelope struct {
+	Data  json.RawMessage  `json:"data"`
+	Error *httpx.ErrorBody `json:"error"`
 }
 
-func (s *signupStore) CreateUser(_ context.Context, u *contracts.User) error {
-	if s.createErr != nil {
-		return s.createErr
-	}
-	s.created = append(s.created, u)
-	return nil
-}
-
-type testEnvelope struct {
-	Data  *contracts.UserResponse `json:"data"`
-	Error *httpx.ErrorBody        `json:"error"`
-}
-
-func serve(t *testing.T, store contracts.AuthStore, path, body string) (*httptest.ResponseRecorder, testEnvelope) {
+func decode(t *testing.T, b []byte) envelope {
 	t.Helper()
-	mux := http.NewServeMux()
-	res := httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	NewHandler(NewAuthService(store), res).RegisterAuthRoutes(mux)
-
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-
-	var env testEnvelope
-	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
-		t.Fatalf("body is not JSON: %q", rec.Body.String())
+	var env envelope
+	if err := json.Unmarshal(b, &env); err != nil {
+		t.Fatalf("body is not JSON: %q", b)
 	}
 	if (env.Data == nil) == (env.Error == nil) {
-		t.Fatalf("want exactly one of data or error, got %q", rec.Body.String())
+		t.Fatalf("want exactly one of data or error: %s", b)
 	}
-	return rec, env
+	return env
 }
 
-func TestHandleSignUpCreated(t *testing.T) {
+func TestHandleSignUpSameAnswerForNewAndTakenEmail(t *testing.T) {
 	t.Parallel()
-	store := &signupStore{}
-	rec, env := serve(t, store, "/v1/users", `{"email":" Ada@Example.com ","password":"correct-horse-battery"}`)
+	e := newEnv(t)
+	first := e.post(t, "/v1/auth/signup", signupBody)
+	again := e.post(t, "/v1/auth/signup", strings.Replace(signupBody, "ada@example.com", "ADA@example.com", 1))
 
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201: %s", rec.Code, rec.Body)
+	if first.Code != http.StatusAccepted || again.Code != http.StatusAccepted {
+		t.Fatalf("status: new %d, taken %d; want both 202 (%s)", first.Code, again.Code, again.Body)
 	}
-	if len(store.created) != 1 {
-		t.Fatalf("created %d users, want 1", len(store.created))
+	if !bytes.Equal(first.Body.Bytes(), again.Body.Bytes()) || len(first.Header()) != len(again.Header()) {
+		t.Errorf("responses differ:\nnew:   %v %s\ntaken: %v %s", first.Header(), first.Body, again.Header(), again.Body)
 	}
-	id := store.created[0].ID.String()
-	if got := rec.Header().Get("Location"); got != "/v1/users/"+id {
-		t.Errorf("Location = %q, want /v1/users/%s", got, id)
+	var data contracts.SignupResponse
+	if err := json.Unmarshal(decode(t, first.Body.Bytes()).Data, &data); err != nil || data.Message != signupAccepted {
+		t.Errorf("data = %+v, %v", data, err)
 	}
-	if env.Data.ID != id || env.Data.Email != "ada@example.com" {
-		t.Errorf("data = %+v", env.Data)
+	if first.Header().Get("Location") != "" || strings.Contains(first.Body.String(), "id") {
+		t.Errorf("response reveals the account id: %v %s", first.Header(), first.Body)
 	}
-	if strings.Contains(rec.Body.String(), "password") || strings.Contains(rec.Body.String(), "$2a$") {
-		t.Errorf("response leaks the password or its hash: %s", rec.Body)
+	if e.store.count() != 1 {
+		t.Errorf("users = %d, want 1", e.store.count())
 	}
 }
 
 func TestHandleSignUpErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name       string
-		store      *signupStore
-		body       string
+		name, body string
 		wantStatus int
 		wantCode   string
 		wantField  string
 	}{
-		{"duplicate email", &signupStore{createErr: contracts.ErrUserAlreadyExists}, `{"email":"ada@example.com","password":"correct-horse-battery"}`, 409, contracts.ErrUserAlreadyExists.Code(), ""},
-		{"invalid email", &signupStore{}, `{"email":"not-an-email","password":"correct-horse-battery"}`, 400, "invalid_input", "email"},
-		{"short password", &signupStore{}, `{"email":"ada@example.com","password":"short"}`, 400, "invalid_input", "password"},
-		{"unknown field", &signupStore{}, `{"email":"ada@example.com","password":"correct-horse-battery","admin":true}`, 400, "malformed_body", ""},
-		{"empty body", &signupStore{}, ``, 400, "malformed_body", ""},
+		{"mismatch", strings.Replace(signupBody, `"confirm_password":"correct-horse-battery"`, `"confirm_password":"other"`, 1), 400, "invalid_input", "confirm_password"},
+		{"weak password", strings.ReplaceAll(signupBody, "correct-horse-battery", "password1"), 400, "invalid_input", "password"},
+		{"invalid email", strings.Replace(signupBody, "ada@example.com", "not-an-email", 1), 400, "invalid_input", "email"},
+		{"missing names", `{"email":"ada@example.com","password":"correct-horse-battery","confirm_password":"correct-horse-battery"}`, 400, "invalid_input", "first_name"},
+		{"unknown field", strings.Replace(signupBody, "{", `{"admin":true,`, 1), 400, "malformed_body", ""},
+		{"empty body", ``, 400, "malformed_body", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			rec, env := serve(t, tt.store, "/v1/users", tt.body)
+			e := newEnv(t)
+			rec := e.post(t, "/v1/auth/signup", tt.body)
+			env := decode(t, rec.Body.Bytes())
 			if rec.Code != tt.wantStatus || env.Error == nil || env.Error.Code != tt.wantCode {
 				t.Fatalf("got %d %s, want %d %s", rec.Code, rec.Body, tt.wantStatus, tt.wantCode)
 			}
 			if tt.wantField != "" && env.Error.Fields[tt.wantField] == "" {
 				t.Errorf("fields = %v, want a message for %s", env.Error.Fields, tt.wantField)
 			}
-			if len(tt.store.created) != 0 {
+			if strings.Contains(rec.Body.String(), "correct-horse-battery") {
+				t.Error("the response echoes the password")
+			}
+			if e.store.count() != 0 {
 				t.Error("a user was created on a failed signup")
 			}
 		})
 	}
 }
 
-func TestHandleLoginEnvelope(t *testing.T) {
+func TestOldSignupRouteIsGone(t *testing.T) {
 	t.Parallel()
-	store := newStore(t)
+	if rec := newEnv(t).post(t, "/v1/users", signupBody); rec.Code != http.StatusNotFound {
+		t.Errorf("POST /v1/users = %d, want 404", rec.Code)
+	}
+}
 
-	rec, env := serve(t, store, "/v1/login", `{"email":"`+knownEmail+`","password":"`+rightPassword+`"}`)
-	if rec.Code != http.StatusOK || env.Data == nil || env.Data.Email != knownEmail {
-		t.Errorf("right password: %d %s", rec.Code, rec.Body)
+func TestHandleLogin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	owner := e.withUser(t)
+	login := func(email, password string) (int, []byte) {
+		rec := e.post(t, "/v1/login", `{"email":"`+email+`","password":"`+password+`"}`)
+		return rec.Code, rec.Body.Bytes()
 	}
 
-	rec, env = serve(t, store, "/v1/login", `{"email":"`+unknownEmail+`","password":"`+wrongPassword+`"}`)
-	if rec.Code != http.StatusUnauthorized || env.Error.Code != "invalid_credentials" {
-		t.Errorf("unknown email: %d %s", rec.Code, rec.Body)
+	status, body := login(knownEmail, rightPassword)
+	var user contracts.UserResponse
+	if err := json.Unmarshal(decode(t, body).Data, &user); status != http.StatusOK || err != nil || user.ID != owner.ID.String() {
+		t.Errorf("right password: %d %s", status, body)
 	}
 
-	rec, env = serve(t, &userStore{err: context.DeadlineExceeded}, "/v1/login", `{"email":"`+knownEmail+`","password":"`+rightPassword+`"}`)
-	if rec.Code != http.StatusServiceUnavailable || env.Error.Code != "timeout" {
-		t.Errorf("store timeout: %d %s", rec.Code, rec.Body)
+	unknownStatus, unknownBody := login(unknownEmail, wrongPassword)
+	wrongStatus, wrongBody := login(knownEmail, wrongPassword)
+	if unknownStatus != http.StatusUnauthorized || wrongStatus != http.StatusUnauthorized || !bytes.Equal(unknownBody, wrongBody) {
+		t.Errorf("unknown email %d %s; wrong password %d %s; want identical 401s", unknownStatus, unknownBody, wrongStatus, wrongBody)
+	}
+	if env := decode(t, wrongBody); env.Error.Code != "invalid_credentials" {
+		t.Errorf("code = %q", env.Error.Code)
 	}
 }

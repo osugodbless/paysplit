@@ -9,6 +9,9 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/osugodbless/paysplit/internal/platform/config"
+	"github.com/osugodbless/paysplit/internal/providers/mailer"
 )
 
 func testApp(t *testing.T, h http.Handler) (*App, net.Listener) {
@@ -92,5 +95,50 @@ func TestRunListenError(t *testing.T) {
 	a := &App{logger: slog.New(slog.DiscardHandler), server: &http.Server{Addr: ln.Addr().String(), ReadHeaderTimeout: time.Second}}
 	if err := a.Run(t.Context()); err == nil {
 		t.Error("Run() on a taken port = nil, want a listen error")
+	}
+}
+
+// Workers stop when the server stops, on a signal or on a server error,
+// and serve returns only after they have.
+func TestServeStopsWorkers(t *testing.T) {
+	t.Parallel()
+	for _, signal := range []bool{true, false} {
+		a, ln := testApp(t, http.NotFoundHandler())
+		running, exited := make(chan struct{}), make(chan struct{})
+		a.workers = []func(context.Context) error{func(ctx context.Context) error {
+			close(running)
+			<-ctx.Done()
+			time.Sleep(20 * time.Millisecond)
+			close(exited)
+			return nil
+		}}
+		ctx, cancel := context.WithCancel(t.Context())
+		if !signal {
+			_ = ln.Close() // Serve fails on its own
+		}
+		done := make(chan error, 1)
+		go func() { done <- a.serve(ctx, ln) }()
+		<-running
+		cancel()
+		if err := <-done; (err == nil) != signal {
+			t.Errorf("signal=%v: serve() = %v", signal, err)
+		}
+		select {
+		case <-exited:
+		default:
+			t.Errorf("signal=%v: serve returned before its worker exited", signal)
+		}
+	}
+}
+
+func TestNewMailer(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.DiscardHandler)
+	if _, ok := newMailer(config.MailConfig{Driver: config.MailDriverLog}, log).(*mailer.Log); !ok {
+		t.Error("log driver did not build the log mailer")
+	}
+	resend := config.MailConfig{Driver: config.MailDriverResend, ResendAPIKey: "re_x", From: "a@example.com"}
+	if _, ok := newMailer(resend, log).(*mailer.Resend); !ok {
+		t.Error("resend driver did not build the Resend mailer")
 	}
 }

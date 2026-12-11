@@ -11,11 +11,26 @@ components:
       type: object
     contracts.SignupRequest:
       properties:
+        confirm_password:
+          example: correct-horse-battery
+          type: string
         email:
           example: ada@example.com
           type: string
+        first_name:
+          example: Ada
+          type: string
+        last_name:
+          example: Lovelace
+          type: string
         password:
           example: correct-horse-battery
+          type: string
+      type: object
+    contracts.SignupResponse:
+      properties:
+        message:
+          example: Check your email to continue.
           type: string
       type: object
     contracts.UserResponse:
@@ -29,6 +44,11 @@ components:
         id:
           example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
           type: string
+      type: object
+    httpx.Envelope-contracts_SignupResponse:
+      properties:
+        data:
+          $ref: '#/components/schemas/contracts.SignupResponse'
       type: object
     httpx.Envelope-contracts_UserResponse:
       properties:
@@ -103,6 +123,55 @@ info:
   version: "1.0"
 openapi: 3.1.0
 paths:
+  /v1/auth/signup:
+    post:
+      description: |-
+        Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.
+        A new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
+        Passwords: 8 characters to 72 bytes, not a common password, not the email or the part before @.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/contracts.SignupRequest'
+              description: New account
+              summary: body
+        description: New account
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpx.Envelope-contracts_SignupResponse'
+          description: Accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpx.ErrorEnvelope'
+          description: invalid_input with a message per field in fields, or malformed_body
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpx.ErrorEnvelope'
+          description: unsupported_media_type
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpx.ErrorEnvelope'
+          description: internal_error
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/httpx.ErrorEnvelope'
+          description: timeout
+      summary: Register an account
+      tags:
+      - auth
   /v1/healthz:
     get:
       description: 200 whenever the process can serve HTTP. Never checks the database.
@@ -189,57 +258,6 @@ paths:
       summary: Readiness
       tags:
       - health
-  /v1/users:
-    post:
-      description: Creates a user with a lowercased email and a bcrypt-hashed password.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/contracts.SignupRequest'
-              description: New account
-              summary: body
-        description: New account
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.Envelope-contracts_UserResponse'
-          description: Created
-          headers:
-            Location:
-              description: /v1/users/{id}
-              schema:
-                type: string
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
-          description: invalid_input (see fields) or malformed_body
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
-          description: email_already_in_use
-        "415":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
-          description: unsupported_media_type
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/httpx.ErrorEnvelope'
-          description: internal_error
-      summary: Register an account
-      tags:
-      - auth
 servers:
 - description: Local development
   url: http://localhost:8080
