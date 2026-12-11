@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 	"github.com/osugodbless/paysplit/migrations"
 )
+
+// shutdownTimeout is how long in-flight requests get to finish after a stop
+// signal. Hosts usually wait about 30s before killing the process.
+const shutdownTimeout = 15 * time.Second
 
 // App holds the long-lived resources of the running API.
 type App struct {
@@ -60,15 +65,42 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 	return &App{logger: logger, pool: pool, server: server}, nil
 }
 
-// Start serves HTTP until the server stops. It returns nil when the server
-// was closed on purpose.
-func (a *App) Start() error {
-	a.logger.Info("Starting server", slog.String("addr", a.server.Addr))
+// Run serves HTTP until ctx is cancelled (a stop signal), then shuts down
+// gracefully: it stops accepting connections and gives in-flight requests
+// up to shutdownTimeout to finish. It returns nil after a clean shutdown.
+func (a *App) Run(ctx context.Context) error {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", a.server.Addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+	return a.serve(ctx, ln)
+}
 
-	if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+// serve runs the server on ln. The goroutine it starts ends when Serve
+// returns, which Shutdown causes; serve waits for it before returning.
+func (a *App) serve(ctx context.Context, ln net.Listener) error {
+	a.logger.Info("server listening", "addr", ln.Addr().String())
+	served := make(chan error, 1)
+	go func() { served <- a.server.Serve(ln) }()
+
+	select {
+	case err := <-served:
+		return err // Serve failed on its own; it never returns nil
+	case <-ctx.Done():
 	}
 
+	a.logger.Info("shutting down", "timeout", shutdownTimeout.String())
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	shutdownErr := a.server.Shutdown(shutdownCtx)
+	if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+		return errors.Join(err, shutdownErr)
+	}
+	if shutdownErr != nil {
+		return fmt.Errorf("shutdown: %w", shutdownErr)
+	}
+	a.logger.Info("server stopped")
 	return nil
 }
 
