@@ -11,7 +11,9 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/audit"
 	"github.com/osugodbless/paysplit/internal/modules/auth"
 	"github.com/osugodbless/paysplit/internal/modules/idempotency"
+	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
+	"github.com/osugodbless/paysplit/internal/modules/wallet"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/database"
@@ -49,8 +51,14 @@ func wire(mail config.MailConfig, pool *pgxpool.Pool, responder *httpx.Responder
 		DB: pool, UoW: uow, Clock: clk, IDs: ids, Responder: responder, Log: logger,
 	})
 
+	books := ledger.New(ledger.Deps{DB: pool, UoW: uow, Clock: clk, IDs: ids}).Ledger()
+	wallets := wallet.New(wallet.Deps{
+		DB: pool, UoW: uow, Ledger: books, Auditor: auditor, Clock: clk, IDs: ids,
+		Verifier: accounts.SessionVerifier(), Responder: responder,
+	})
+
 	return wired{
-		modules: []Module{accounts, notifications.Inbox(accounts.SessionVerifier(), responder)},
+		modules: []Module{accounts, wallets, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run},
 	}
 }

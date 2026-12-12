@@ -996,6 +996,377 @@
                     }
                 }
             }
+        },
+        "/v1/wallets": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's wallets, oldest first, with balances in kobo from the ledger.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallets"
+                ],
+                "summary": "List wallets",
+                "operationId": "listWallets",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Creates a wallet with a zero balance, backed by its own ledger account. Name (unique per user, any letter case) and category are required; the target (kobo) and description are optional. A user has at most 20 wallets.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallets"
+                ],
+                "summary": "Create a wallet",
+                "operationId": "createWallet",
+                "parameters": [
+                    {
+                        "description": "The new wallet",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.CreateWalletRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "wallet_name_taken",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "wallet_limit_reached",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/wallets/categories": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The categories a wallet can have, in display order.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallets"
+                ],
+                "summary": "List wallet categories",
+                "operationId": "listWalletCategories",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletCategoriesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/wallets/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One of the caller's wallets. Another user's wallet, a deleted one or a malformed id is 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallets"
+                ],
+                "summary": "Get a wallet",
+                "operationId": "getWallet",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Wallet id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "wallet_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes an empty wallet. A wallet with a balance is 422 wallet_not_empty; one with an active split rule or a pending transfer is 422 wallet_in_use. Its ledger history is kept.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallets"
+                ],
+                "summary": "Delete a wallet",
+                "operationId": "deleteWallet",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Wallet id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "wallet_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "wallet_not_empty or wallet_in_use",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes only the fields sent; at least one is required. \"target_amount\": null removes the target; an empty description removes it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallets"
+                ],
+                "summary": "Update a wallet",
+                "operationId": "updateWallet",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Wallet id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.UpdateWalletRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "wallet_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "wallet_name_taken",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -1013,6 +1384,41 @@
                 "new_password": {
                     "type": "string",
                     "example": "new-horse-battery-staple"
+                }
+            }
+        },
+        "contracts.CreateWalletRequest": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string",
+                    "enum": [
+                        "savings",
+                        "emergency",
+                        "rent",
+                        "bills",
+                        "education",
+                        "travel",
+                        "investment",
+                        "other"
+                    ],
+                    "example": "rent"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 280,
+                    "example": "Saving for January rent"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "example": "Rent"
+                },
+                "target_amount": {
+                    "description": "Kobo, optional: 50000000 is ₦500,000.00.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 50000000
                 }
             }
         },
@@ -1374,6 +1780,42 @@
                 }
             }
         },
+        "contracts.UpdateWalletRequest": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string",
+                    "enum": [
+                        "savings",
+                        "emergency",
+                        "rent",
+                        "bills",
+                        "education",
+                        "travel",
+                        "investment",
+                        "other"
+                    ],
+                    "example": "rent"
+                },
+                "description": {
+                    "description": "An empty string removes the description.",
+                    "type": "string",
+                    "maxLength": 280,
+                    "example": "Rent for the new flat"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "example": "House rent"
+                },
+                "target_amount": {
+                    "description": "Kobo; null removes the target.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 60000000
+                }
+            }
+        },
         "contracts.UserResponse": {
             "type": "object",
             "properties": {
@@ -1418,6 +1860,77 @@
                 "email": {
                     "type": "string",
                     "example": "ada@example.com"
+                }
+            }
+        },
+        "contracts.WalletCategoriesResponse": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "savings",
+                        "emergency",
+                        "rent",
+                        "bills",
+                        "education",
+                        "travel",
+                        "investment",
+                        "other"
+                    ]
+                }
+            }
+        },
+        "contracts.WalletListResponse": {
+            "type": "object",
+            "properties": {
+                "wallets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.WalletResponse"
+                    }
+                }
+            }
+        },
+        "contracts.WalletResponse": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "description": "Kobo, from the ledger: 12500000 is ₦125,000.00.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "category": {
+                    "type": "string",
+                    "example": "rent"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Saving for January rent"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Rent"
+                },
+                "target_amount": {
+                    "description": "Kobo, or null with no target.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
                 }
             }
         },
@@ -1466,6 +1979,30 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.TokenResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_WalletCategoriesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.WalletCategoriesResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_WalletListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.WalletListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_WalletResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.WalletResponse"
                 }
             }
         },
