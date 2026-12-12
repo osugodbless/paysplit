@@ -152,6 +152,7 @@ func (s *Service) reserve(ctx context.Context, userID uuid.UUID, method, last4 s
 // fails the identity check, keeps the hash of a verified identity and
 // finishes the attempt, in one transaction.
 func (s *Service) record(ctx context.Context, a attempt, hash []byte, ev event, reason string) error {
+	approved := false
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
 		if err := s.store.lockUser(ctx, a.UserID); err != nil {
 			return err
@@ -181,6 +182,7 @@ func (s *Service) record(ctx context.Context, a attempt, hash []byte, ev event, 
 		if err := s.tell(ctx, p.Status, next); err != nil {
 			return err
 		}
+		approved = becameApproved(p.Status, next.Status)
 		return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: contracts.ActorUser, ActorID: a.UserID,
 			Action: "kyc.identity_submitted", EntityType: "kyc_profile", EntityID: a.UserID,
 			Metadata: map[string]string{"method": a.Method, "outcome": a.Outcome,
@@ -194,6 +196,9 @@ func (s *Service) record(ctx context.Context, a attempt, hash []byte, ev event, 
 			}
 		}
 		return fmt.Errorf("kyc: %w", err)
+	}
+	if approved {
+		s.announce(ctx, a.UserID)
 	}
 	return nil
 }

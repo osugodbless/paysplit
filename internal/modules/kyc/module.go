@@ -62,6 +62,12 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/kyc/identity", authed(http.HandlerFunc(m.handler.handleIdentity)))
 }
 
+// AddApprovalListener lets a module act on each approval, such as opening
+// the salary account. Call it while wiring, before the server starts.
+func (m *Module) AddApprovalListener(l contracts.KYCApprovalListener) {
+	m.service.listeners = append(m.service.listeners, l)
+}
+
 // OnboardingCheck reports the kyc onboarding step, done once approved.
 func (m *Module) OnboardingCheck() contracts.OnboardingCheck { return onboarding{m.service} }
 

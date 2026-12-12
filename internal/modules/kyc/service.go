@@ -25,6 +25,9 @@ type Service struct {
 	profiles        contracts.ProfileSource
 	hashKey         []byte
 	ids             contracts.IDGenerator
+	// listeners hear each approval after it commits. Set while wiring,
+	// before the server starts.
+	listeners []contracts.KYCApprovalListener
 }
 
 var _ contracts.KYC = (*Service)(nil)
@@ -101,6 +104,7 @@ func (s *Service) ApplyProviderResult(ctx context.Context, userID uuid.UUID, r c
 
 func (s *Service) change(ctx context.Context, userID uuid.UUID, actor contracts.ActorType,
 	fn func(profile, time.Time) (profile, bool, error), meta map[string]string) error {
+	approved := false
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
 		if err := s.store.lockUser(ctx, userID); err != nil {
 			return err
@@ -123,6 +127,7 @@ func (s *Service) change(ctx context.Context, userID uuid.UUID, actor contracts.
 		if err := s.tell(ctx, p.Status, next); err != nil {
 			return err
 		}
+		approved = becameApproved(p.Status, next.Status)
 		meta["from"], meta["to"] = string(p.Status), string(next.Status)
 		return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: actor, ActorID: actorID(actor, userID),
 			Action: "kyc.status_changed", EntityType: "kyc_profile", EntityID: userID, Metadata: meta})
@@ -130,7 +135,23 @@ func (s *Service) change(ctx context.Context, userID uuid.UUID, actor contracts.
 	if err != nil {
 		return fmt.Errorf("kyc: %w", err)
 	}
+	if approved {
+		s.announce(ctx, userID)
+	}
 	return nil
+}
+
+func becameApproved(from, to contracts.KYCStatus) bool {
+	return to == contracts.KYCApproved && from != contracts.KYCApproved
+}
+
+// announce tells the listeners about an approval that has committed. They
+// run on a context that outlives the request, as the approval does.
+func (s *Service) announce(ctx context.Context, userID uuid.UUID) {
+	ctx = context.WithoutCancel(ctx)
+	for _, l := range s.listeners {
+		l.OnKYCApproved(ctx, userID)
+	}
 }
 
 // tell sends the verification result notice for a status change, in the

@@ -1,8 +1,10 @@
 package kyc
 
 import (
+	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -137,5 +139,50 @@ func TestIdentitySubmissionsAreTold(t *testing.T) {
 				t.Errorf("notice holds the number: %q", v)
 			}
 		}
+	}
+}
+
+type approvals struct {
+	mu    sync.Mutex
+	users []uuid.UUID
+	live  []bool
+}
+
+func (a *approvals) OnKYCApproved(ctx context.Context, userID uuid.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.users = append(a.users, userID)
+	a.live = append(a.live, ctx.Err() == nil)
+}
+
+func TestApprovalIsAnnouncedOnceAfterItCommits(t *testing.T) {
+	t.Parallel()
+	e := newIdentityEnv(t, false, testKey)
+	heard := &approvals{}
+	e.svc.listeners = append(e.svc.listeners, heard)
+	u, v := e.user("Grace", "Lovelace", "NG"), e.user("Ada", "Lovelace", "NG")
+	e.bvn(u, bvnAda) // a mismatch is not announced
+	ctx, cancel := context.WithCancel(t.Context())
+	e.svc.identity = NewRouter(map[string]contracts.VerificationProvider{"NG": cancelOnAnswer{e.provider, cancel}})
+	if _, err := e.svc.SubmitIdentity(ctx, contracts.Principal{UserID: v}, contracts.KYCIdentityRequest{Method: "nin", Number: ninAda}); err != nil {
+		t.Fatal(err)
+	}
+	// Provider callbacks after approval change nothing and announce nothing.
+	if err := e.svc.ApplyProviderResult(t.Context(), v, contracts.ProviderResult{Provider: "dojah", Check: "decision", Outcome: "approved"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard.users) != 1 || heard.users[0] != v || !heard.live[0] {
+		t.Errorf("heard %v, live %v", heard.users, heard.live)
+	}
+
+	w := uuid.Must(uuid.NewV7())
+	if err := e.svc.Begin(t.Context(), w, "bvn", "22222222229"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.result(w, "lookup", "found"); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard.users) != 2 || heard.users[1] != w {
+		t.Errorf("provider approval heard %v", heard.users)
 	}
 }
