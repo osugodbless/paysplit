@@ -193,3 +193,37 @@ func TestHandleLoginUnverified(t *testing.T) {
 		t.Errorf("login unverified: %d %s, want 403 email_not_verified", rec.Code, rec.Body)
 	}
 }
+
+func loginTokens(t *testing.T, e *env) contracts.LoginResponse {
+	t.Helper()
+	rec := e.post(t, "/v1/auth/login", `{"email":"ada@example.com","password":"correct-horse-battery"}`)
+	var got contracts.LoginResponse
+	if err := json.Unmarshal(decode(t, rec.Body.Bytes()).Data, &got); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("login: %d %s", rec.Code, rec.Body)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Error("login response may be cached")
+	}
+	return got
+}
+
+func TestHandleRefresh(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	first := loginTokens(t, e)
+
+	rec := e.post(t, "/v1/auth/refresh", `{"refresh_token":"`+first.RefreshToken+`"}`)
+	var next contracts.TokenResponse
+	if err := json.Unmarshal(decode(t, rec.Body.Bytes()).Data, &next); rec.Code != http.StatusOK || err != nil ||
+		next.TokenType != "Bearer" || next.RefreshToken == first.RefreshToken || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("refresh: %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	if again := e.post(t, "/v1/auth/refresh", `{"refresh_token":"`+first.RefreshToken+`"}`); again.Code != http.StatusUnauthorized ||
+		decode(t, again.Body.Bytes()).Error.Code != "invalid_session" {
+		t.Errorf("reused refresh: %d %s", again.Code, again.Body)
+	}
+	if blank := e.post(t, "/v1/auth/refresh", `{}`); blank.Code != http.StatusBadRequest {
+		t.Errorf("blank refresh: %d", blank.Code)
+	}
+}

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -410,5 +411,94 @@ func TestStoreSessions(t *testing.T) {
 	bad.AccessExpiresAt = bad.RefreshExpiresAt.Add(time.Second)
 	if err := s.CreateSession(t.Context(), bad); err == nil {
 		t.Error("stored an access token that outlives its login")
+	}
+}
+
+func TestStoreRefreshRotation(t *testing.T) {
+	t.Parallel()
+	s, _, _, newSession := sessionFixture(t)
+	a := newSession("a1", "r1")
+	if err := s.CreateSession(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LockSessionByRefresh(t.Context(), hashToken("r1"))
+	if err != nil || got.ID != a.ID || !got.RefreshExpiresAt.Equal(a.RefreshExpiresAt) || got.RotatedAt != nil {
+		t.Errorf("lock = %+v, %v", got, err)
+	}
+	if err := s.MarkSessionRotated(t.Context(), a.ID, start); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkSessionRotated(t.Context(), a.ID, start); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("rotate twice = %v", err)
+	}
+	if _, err := s.PrincipalByAccess(t.Context(), hashToken("a1"), start); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("rotated access = %v", err)
+	}
+
+	b := newSession("a2", "r2")
+	if err := s.CreateSession(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RevokeFamily(t.Context(), a.FamilyID, start); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PrincipalByAccess(t.Context(), hashToken("a2"), start); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("revoked access = %v", err)
+	}
+	if _, err := s.LockSessionByRefresh(t.Context(), hashToken("nope")); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("unknown refresh = %v", err)
+	}
+}
+
+func TestConcurrentRefreshesOfOneTokenRotateOnce(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{2, 6} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.New(t, migrations.FS)
+			svc, notifier := dbService(t, pool)
+			if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: sentCode(t, notifier)}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := svc.Login(t.Context(), knownEmail, rightPassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.clock = pausingClock{svc.clock}
+
+			errs := make([]error, n)
+			var wg sync.WaitGroup
+			for i := range n {
+				wg.Go(func() { _, errs[i] = svc.Refresh(t.Context(), got.Tokens.RefreshToken) })
+			}
+			wg.Wait()
+			ok := 0
+			for i, err := range errs {
+				switch err {
+				case nil:
+					ok++
+				case contracts.ErrInvalidSession:
+				default:
+					t.Errorf("refresh %d = %v", i, err)
+				}
+			}
+			// One rotation wins. The next call waits for it, sees a reuse and
+			// revokes the family; any later call finds it revoked.
+			var rows, live, reuses int
+			if err := pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL) FROM auth.sessions`).Scan(&rows, &live); err != nil {
+				t.Fatal(err)
+			}
+			for _, ev := range svc.auditor.(*fakes.Auditor).Events() {
+				if ev.Action == "auth.refresh_token_reused" {
+					reuses++
+				}
+			}
+			if ok != 1 || rows != 2 || live != 0 || reuses != 1 {
+				t.Errorf("successes %d, sessions %d, live %d, reuses %d; want 1, 2, 0 and 1", ok, rows, live, reuses)
+			}
+		})
 	}
 }

@@ -7,11 +7,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/validator"
 )
 
 const (
@@ -20,6 +22,9 @@ const (
 	// maxTokenLen bounds tokens before hashing; real ones are 43 characters.
 	maxTokenLen = 128
 )
+
+const refreshReusedMessage = "A sign-in token for your PaySplit account was used twice, so we signed that " +
+	"session out. If you didn't just lose your connection, change your password."
 
 var _ contracts.SessionVerifier = (*AuthService)(nil)
 
@@ -87,6 +92,76 @@ func (s *AuthService) startSession(ctx context.Context, user *contracts.User) (c
 		})
 	})
 	return pair, err
+}
+
+// Refresh rotates a live refresh token. Presenting one that was already
+// rotated revokes the family, alerts the owner and still fails the call.
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contracts.TokenPair, error) {
+	refreshToken = strings.TrimSpace(refreshToken)
+	if refreshToken == "" {
+		v := validator.NewValidator()
+		v.AddError("refresh_token", "Refresh token is required")
+		return contracts.TokenPair{}, validator.NewValidatorError(v.Errors)
+	}
+	if len(refreshToken) > maxTokenLen {
+		return contracts.TokenPair{}, contracts.ErrInvalidSession
+	}
+
+	var (
+		pair   contracts.TokenPair
+		result error
+	)
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		result = nil
+		sess, err := s.store.LockSessionByRefresh(ctx, hashToken(refreshToken))
+		if errors.Is(err, contracts.ErrSessionNotFound) {
+			result = contracts.ErrInvalidSession
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		switch {
+		case sess.RevokedAt != nil, !now.Before(sess.RefreshExpiresAt):
+			result = contracts.ErrInvalidSession
+			return nil
+		case sess.RotatedAt != nil:
+			result = contracts.ErrInvalidSession
+			return s.refreshReused(ctx, sess, now)
+		}
+		err = s.store.MarkSessionRotated(ctx, sess.ID, now)
+		if errors.Is(err, contracts.ErrSessionNotFound) {
+			// Another refresh rotated it first; a not-found must not reach the client.
+			result = contracts.ErrInvalidSession
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, now, sess.RefreshExpiresAt)
+		return err
+	})
+	if err != nil {
+		return contracts.TokenPair{}, fmt.Errorf("refresh: %w", err)
+	}
+	return pair, result
+}
+
+func (s *AuthService) refreshReused(ctx context.Context, sess *contracts.Session, now time.Time) error {
+	if err := s.store.RevokeFamily(ctx, sess.FamilyID, now); err != nil {
+		return err
+	}
+	if err := s.auditor.Record(ctx, contracts.AuditEvent{
+		ActorType: contracts.ActorAnonymous, Action: "auth.refresh_token_reused",
+		EntityType: "session", EntityID: sess.FamilyID,
+	}); err != nil {
+		return err
+	}
+	return s.notifier.Notify(ctx, contracts.Notification{
+		UserID: sess.UserID, Type: contracts.NotifySecurityAlert, EventKey: "refresh_reuse:" + sess.FamilyID.String(),
+		Data: map[string]string{"message": refreshReusedMessage},
+	})
 }
 
 func (s *AuthService) VerifyAccessToken(ctx context.Context, token string) (contracts.Principal, error) {

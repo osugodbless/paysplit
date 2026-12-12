@@ -163,3 +163,35 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 		TokenResponse: toTokenResponse(got.Tokens), User: toUserResponse(got.User),
 	})
 }
+
+// handleRefresh godoc
+//
+//	@Summary		Refresh a session
+//	@ID				refreshSession
+//	@Description	Swaps a refresh token for a new access and refresh token. Each refresh token works once.
+//	@Description	Using a refresh token a second time signs out its whole login and emails the owner a security alert, so a client must store the new pair before using it.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.RefreshRequest	true	"Refresh token"
+//	@Success		200		{object}	httpx.Envelope[contracts.TokenResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"invalid_session: unknown, used, expired or revoked"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/refresh [post]
+func (h *Handler) handleRefresh(w http.ResponseWriter, r *http.Request) {
+	var req contracts.RefreshRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	pair, err := h.service.Refresh(r.Context(), req.RefreshToken)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	h.res.Data(w, r, http.StatusOK, toTokenResponse(pair))
+}

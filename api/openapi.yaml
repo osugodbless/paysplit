@@ -38,6 +38,12 @@ definitions:
         example: Email verified.
         type: string
     type: object
+  contracts.RefreshRequest:
+    properties:
+      refresh_token:
+        example: q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r
+        type: string
+    type: object
   contracts.ResendVerificationRequest:
     properties:
       email:
@@ -66,6 +72,27 @@ definitions:
     properties:
       message:
         example: Check your email to continue.
+        type: string
+    type: object
+  contracts.TokenResponse:
+    properties:
+      access_expires_at:
+        description: AccessExpiresAt is 15 minutes after the token was issued.
+        example: "2026-12-12T09:15:00Z"
+        type: string
+      access_token:
+        example: Zt8bQ1wE3rT5yU7iO9pA2sD4fG6hJ8kL0zX2cV4bN6m
+        type: string
+      refresh_expires_at:
+        description: RefreshExpiresAt is 30 days after login; refreshing never moves
+          it.
+        example: "2027-01-11T09:00:00Z"
+        type: string
+      refresh_token:
+        example: q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r
+        type: string
+      token_type:
+        example: Bearer
         type: string
     type: object
   contracts.UserResponse:
@@ -116,6 +143,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.SignupResponse'
+    type: object
+  httpx.Envelope-contracts_TokenResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.TokenResponse'
     type: object
   httpx.Envelope-httpx_Health:
     properties:
@@ -229,6 +261,51 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
       summary: Log in
+      tags:
+      - auth
+  /v1/auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Swaps a refresh token for a new access and refresh token. Each refresh token works once.
+        Using a refresh token a second time signs out its whole login and emails the owner a security alert, so a client must store the new pair before using it.
+      operationId: refreshSession
+      parameters:
+      - description: Refresh token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_TokenResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: 'invalid_session: unknown, used, expired or revoked'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Refresh a session
       tags:
       - auth
   /v1/auth/resend-verification:

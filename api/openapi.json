@@ -84,6 +84,71 @@
                 }
             }
         },
+        "/v1/auth/refresh": {
+            "post": {
+                "description": "Swaps a refresh token for a new access and refresh token. Each refresh token works once.\nUsing a refresh token a second time signs out its whole login and emails the owner a security alert, so a client must store the new pair before using it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Refresh a session",
+                "operationId": "refreshSession",
+                "parameters": [
+                    {
+                        "description": "Refresh token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.RefreshRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_TokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "invalid_session: unknown, used, expired or revoked",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/auth/resend-verification": {
             "post": {
                 "description": "Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.\nAn unverified account gets a new code, which replaces the old one, at most once a minute and 10 times a day.",
@@ -363,6 +428,15 @@
                 }
             }
         },
+        "contracts.RefreshRequest": {
+            "type": "object",
+            "properties": {
+                "refresh_token": {
+                    "type": "string",
+                    "example": "q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r"
+                }
+            }
+        },
         "contracts.ResendVerificationRequest": {
             "type": "object",
             "properties": {
@@ -403,6 +477,33 @@
                 "message": {
                     "type": "string",
                     "example": "Check your email to continue."
+                }
+            }
+        },
+        "contracts.TokenResponse": {
+            "type": "object",
+            "properties": {
+                "access_expires_at": {
+                    "description": "AccessExpiresAt is 15 minutes after the token was issued.",
+                    "type": "string",
+                    "example": "2026-12-12T09:15:00Z"
+                },
+                "access_token": {
+                    "type": "string",
+                    "example": "Zt8bQ1wE3rT5yU7iO9pA2sD4fG6hJ8kL0zX2cV4bN6m"
+                },
+                "refresh_expires_at": {
+                    "description": "RefreshExpiresAt is 30 days after login; refreshing never moves it.",
+                    "type": "string",
+                    "example": "2027-01-11T09:00:00Z"
+                },
+                "refresh_token": {
+                    "type": "string",
+                    "example": "q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r"
+                },
+                "token_type": {
+                    "type": "string",
+                    "example": "Bearer"
                 }
             }
         },
@@ -474,6 +575,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.SignupResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_TokenResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.TokenResponse"
                 }
             }
         },

@@ -20,6 +20,9 @@ type AuthService interface {
 	// Login starts a session. It returns ErrEmailNotVerified only after the
 	// password checks out.
 	Login(ctx context.Context, email, password string) (*LoginResult, error)
+	// Refresh swaps a refresh token for a new pair. A refresh token used a
+	// second time revokes its whole family.
+	Refresh(ctx context.Context, refreshToken string) (TokenPair, error)
 }
 
 type AuthStore interface {
@@ -43,6 +46,12 @@ type AuthStore interface {
 	// until the transaction ends, or ErrTokenNotFound.
 	LockLiveToken(ctx context.Context, userID uuid.UUID, purpose TokenPurpose) (*Token, error)
 	CreateSession(ctx context.Context, s *Session) error
+	// LockSessionByRefresh returns the session the refresh token hash
+	// belongs to, live or not, locked until the transaction ends, or
+	// ErrSessionNotFound.
+	LockSessionByRefresh(ctx context.Context, refreshHash []byte) (*Session, error)
+	MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Time) error
+	RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error
 	// PrincipalByAccess returns the caller for a live, unexpired access
 	// token hash, with the user's current role, or ErrSessionNotFound.
 	PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (Principal, error)

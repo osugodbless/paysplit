@@ -1,12 +1,14 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/validator"
 	"github.com/osugodbless/paysplit/test/fakes"
 )
 
@@ -106,6 +108,120 @@ func TestPrincipalCarriesCurrentRole(t *testing.T) {
 	}
 }
 
+func TestRefreshRotates(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	first := e.login(t)
+	e.clock.Advance(10 * time.Minute)
+	second, err := e.svc.Refresh(t.Context(), " "+first.RefreshToken+" ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.RefreshToken == first.RefreshToken || second.AccessToken == first.AccessToken ||
+		!second.AccessExpiresAt.Equal(start.Add(25*time.Minute)) || !second.RefreshExpiresAt.Equal(first.RefreshExpiresAt) {
+		t.Errorf("second pair = %+v, first = %+v", second, first)
+	}
+	ss := e.store.allSessions()
+	if len(ss) != 2 || ss[0].RotatedAt == nil || ss[1].RotatedAt != nil || ss[0].FamilyID != ss[1].FamilyID {
+		t.Fatalf("sessions = %+v", ss)
+	}
+	if _, err := e.principal(t, first.AccessToken); err != contracts.ErrInvalidSession {
+		t.Errorf("rotated access token = %v, want ErrInvalidSession", err)
+	}
+	if _, err := e.principal(t, second.AccessToken); err != nil {
+		t.Errorf("new access token = %v", err)
+	}
+}
+
+func TestRefreshNeverOutlivesLogin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	pair := e.login(t)
+	e.clock.Advance(30*day - 5*time.Minute)
+	next, err := e.svc.Refresh(t.Context(), pair.RefreshToken)
+	if err != nil || !next.AccessExpiresAt.Equal(start.Add(30*day)) {
+		t.Fatalf("near the end: %+v, %v; want access capped at the login's end", next, err)
+	}
+	e.clock.Set(start.Add(30 * day))
+	if _, err := e.svc.Refresh(t.Context(), next.RefreshToken); err != contracts.ErrInvalidSession {
+		t.Errorf("at the login's end: %v, want ErrInvalidSession", err)
+	}
+}
+
+func TestRefreshReuseRevokesFamily(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u := e.withVerifiedUser(t)
+	first := e.login(t)
+	other := e.login(t) // a second device
+	second, err := e.svc.Refresh(t.Context(), first.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*e.auditor = fakes.Auditor{}
+
+	if _, err := e.svc.Refresh(t.Context(), first.RefreshToken); err != contracts.ErrInvalidSession {
+		t.Fatalf("reused refresh = %v, want ErrInvalidSession", err)
+	}
+	if _, err := e.principal(t, second.AccessToken); err != contracts.ErrInvalidSession {
+		t.Errorf("newest access token after reuse = %v, want revoked", err)
+	}
+	if _, err := e.svc.Refresh(t.Context(), second.RefreshToken); err != contracts.ErrInvalidSession {
+		t.Errorf("newest refresh token after reuse = %v, want revoked", err)
+	}
+	if _, err := e.principal(t, other.AccessToken); err != nil {
+		t.Errorf("the other login was signed out too: %v", err)
+	}
+	events := e.auditor.Events()
+	if len(events) != 1 || events[0].Action != "auth.refresh_token_reused" || events[0].ActorType != contracts.ActorAnonymous {
+		t.Errorf("audit = %+v", events)
+	}
+	notes := e.notifier.Sent()
+	if len(notes) != 1 || notes[0].Type != contracts.NotifySecurityAlert || notes[0].UserID != u.ID ||
+		notes[0].Data["message"] != refreshReusedMessage {
+		t.Errorf("notices = %+v, want one security alert", notes)
+	}
+}
+
+func TestRefreshRejects(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	pair := e.login(t)
+	if err := e.store.RevokeFamily(t.Context(), e.store.allSessions()[0].FamilyID, start); err != nil {
+		t.Fatal(err)
+	}
+	*e.notifier = fakes.Notifier{}
+	for name, token := range map[string]string{
+		"revoked": pair.RefreshToken, "unknown": "tok-999", "too long": strings.Repeat("a", maxTokenLen+1),
+	} {
+		if _, err := e.svc.Refresh(t.Context(), token); err != contracts.ErrInvalidSession {
+			t.Errorf("%s: %v, want ErrInvalidSession", name, err)
+		}
+	}
+	if len(e.notifier.Sent()) != 0 {
+		t.Error("a revoked token raised a reuse alert")
+	}
+	var ve *validator.Validator
+	if _, err := e.svc.Refresh(t.Context(), "  "); !errors.As(err, &ve) || ve.Errors["refresh_token"] == "" {
+		t.Errorf("blank: %v, want a refresh_token field error", err)
+	}
+}
+
+func TestRefreshStoreFailure(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	pair := e.login(t)
+	boom := errors.New("db down")
+	e.store.err = boom
+	if _, err := e.svc.Refresh(t.Context(), pair.RefreshToken); !errors.Is(err, boom) || errors.Is(err, contracts.ErrUnauthenticated) {
+		t.Errorf("Refresh() = %v, want a server error wrapping %v", err, boom)
+	}
+}
+
 func TestVerifyAccessTokenStoreFailure(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -130,5 +246,31 @@ func TestRandomToken(t *testing.T) {
 	}
 	if len(seen) != 100 {
 		t.Error("randomToken repeated a token")
+	}
+}
+
+// lostRaceStore rotates the session between reading and rotating it, as a
+// competing refresh would without the row lock.
+type lostRaceStore struct{ *memStore }
+
+func (s lostRaceStore) LockSessionByRefresh(ctx context.Context, h []byte) (*contracts.Session, error) {
+	ss, err := s.memStore.LockSessionByRefresh(ctx, h)
+	if err == nil {
+		_ = s.MarkSessionRotated(ctx, ss.ID, start)
+	}
+	return ss, err
+}
+
+func TestRefreshLosingTheRotationIsInvalidSession(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	pair := e.login(t)
+	e.svc.store = lostRaceStore{e.store}
+	if _, err := e.svc.Refresh(t.Context(), pair.RefreshToken); err != contracts.ErrInvalidSession {
+		t.Errorf("Refresh() = %v, want exactly ErrInvalidSession", err)
+	}
+	if n := len(e.store.allSessions()); n != 1 {
+		t.Errorf("sessions = %d, want no new session", n)
 	}
 }

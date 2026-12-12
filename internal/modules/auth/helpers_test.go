@@ -196,6 +196,54 @@ func (s *memStore) CreateSession(_ context.Context, ss *contracts.Session) error
 	return nil
 }
 
+func (s *memStore) LockSessionByRefresh(_ context.Context, h []byte) (*contracts.Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	for _, ss := range s.sessions {
+		if string(ss.RefreshHash) == string(h) {
+			c := *ss
+			return &c, nil
+		}
+	}
+	return nil, contracts.ErrSessionNotFound
+}
+
+func (s *memStore) MarkSessionRotated(_ context.Context, id uuid.UUID, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, ss := range s.sessions {
+		if ss.ID == id && ss.RotatedAt == nil {
+			ss.RotatedAt = &at
+			return nil
+		}
+	}
+	return contracts.ErrSessionNotFound
+}
+
+func (s *memStore) revokeWhere(at time.Time, match func(*contracts.Session) bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, ss := range s.sessions {
+		if match(ss) && ss.RevokedAt == nil {
+			ss.RevokedAt = &at
+		}
+	}
+	return nil
+}
+
+func (s *memStore) RevokeFamily(_ context.Context, familyID uuid.UUID, at time.Time) error {
+	return s.revokeWhere(at, func(ss *contracts.Session) bool { return ss.FamilyID == familyID })
+}
+
 func (s *memStore) PrincipalByAccess(_ context.Context, h []byte, now time.Time) (contracts.Principal, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

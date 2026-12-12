@@ -180,6 +180,43 @@ func (s *store) CreateSession(ctx context.Context, ss *contracts.Session) error 
 	return nil
 }
 
+func (s *store) LockSessionByRefresh(ctx context.Context, refreshHash []byte) (*contracts.Session, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT `+sessionColumns+` FROM auth.sessions WHERE refresh_hash = $1 FOR UPDATE`, refreshHash)
+	if err != nil {
+		return nil, fmt.Errorf("lock session: %w", err)
+	}
+	ss, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[contracts.Session])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, contracts.ErrSessionNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock session: %w", err)
+	}
+	return &ss, nil
+}
+
+func (s *store) MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.sessions SET rotated_at = $2 WHERE id = $1 AND rotated_at IS NULL`, id, at)
+	if err != nil {
+		return fmt.Errorf("rotate session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrSessionNotFound
+	}
+	return nil
+}
+
+func (s *store) RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.sessions SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL`, familyID, at)
+	if err != nil {
+		return fmt.Errorf("revoke session family: %w", err)
+	}
+	return nil
+}
+
 func (s *store) PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (contracts.Principal, error) {
 	var p contracts.Principal
 	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
