@@ -32,6 +32,8 @@ type Service struct {
 	clock   contracts.Clock
 	newID   contracts.IDGenerator
 	guards  []contracts.WalletGuard
+	pending []contracts.WalletPendingSource
+	rules   contracts.WalletRuleSource
 }
 
 var _ contracts.Wallets = (*Service)(nil)

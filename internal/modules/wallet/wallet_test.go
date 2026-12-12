@@ -32,6 +32,7 @@ type fakeLedger struct {
 	contracts.Ledger
 	mu       sync.Mutex
 	accounts map[uuid.UUID]contracts.LedgerAccount
+	entries  []contracts.LedgerEntry
 }
 
 func (l *fakeLedger) OpenAccount(_ context.Context, in contracts.OpenAccountInput) (contracts.LedgerAccount, error) {
@@ -53,12 +54,70 @@ func (l *fakeLedger) Account(_ context.Context, id uuid.UUID) (contracts.LedgerA
 	return a, nil
 }
 
-func (l *fakeLedger) setBalance(id uuid.UUID, b int64) {
+// post adds one entry to an account, as the other side of a journal
+// would; kind "reversal" marks a reversal journal.
+func (l *fakeLedger) post(id uuid.UUID, amount int64, kind, description string) contracts.LedgerEntry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	a := l.accounts[id]
-	a.Balance = b
+	a.Balance += amount
 	l.accounts[id] = a
+	e := contracts.LedgerEntry{ID: uuid.Must(uuid.NewV7()), AccountID: id, Amount: amount, Balance: a.Balance,
+		CreatedAt: start.Add(time.Duration(len(l.entries)) * time.Minute), JournalKind: kind, JournalDescription: description}
+	l.entries = append(l.entries, e)
+	return e
+}
+
+func (l *fakeLedger) setBalance(id uuid.UUID, b int64) {
+	l.mu.Lock()
+	diff := b - l.accounts[id].Balance
+	l.mu.Unlock()
+	l.post(id, diff, "split_allocation", "")
+}
+
+func (l *fakeLedger) Totals(_ context.Context, id uuid.UUID) (contracts.AccountTotals, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.accounts[id]; !ok {
+		return contracts.AccountTotals{}, contracts.ErrLedgerAccountNotFound
+	}
+	var t contracts.AccountTotals
+	for _, e := range l.entries {
+		if e.AccountID != id {
+			continue
+		}
+		t.Balance += e.Amount
+		switch rev := e.JournalKind == "reversal"; {
+		case e.Amount > 0 && !rev:
+			t.In += e.Amount
+		case e.Amount < 0 && !rev:
+			t.Out -= e.Amount
+		case e.Amount > 0:
+			t.ReversalIn += e.Amount
+		default:
+			t.ReversalOut -= e.Amount
+		}
+	}
+	return t, nil
+}
+
+func (l *fakeLedger) Entries(_ context.Context, id uuid.UUID, before *uuid.UUID, limit int) ([]contracts.LedgerEntry, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []contracts.LedgerEntry
+	skipping := before != nil
+	for i := len(l.entries) - 1; i >= 0 && len(out) < limit; i-- {
+		e := l.entries[i]
+		if e.AccountID != id {
+			continue
+		}
+		if skipping {
+			skipping = e.ID != *before
+			continue
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 type guardFunc func(ctx context.Context, userID, walletID uuid.UUID) error

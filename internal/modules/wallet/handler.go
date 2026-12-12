@@ -2,11 +2,13 @@ package wallet
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/internal/platform/validator"
 )
 
 type Handler struct {
@@ -97,12 +99,12 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 //
 //	@Summary		Get a wallet
 //	@ID				getWallet
-//	@Description	One of the caller's wallets. Another user's wallet, a deleted one or a malformed id is 404.
+//	@Description	One of the caller's wallets with its balance, target progress (null without a target), totals allocated and returned, pending amount, linked split rule and the 10 newest ledger entries. All amounts are kobo and come from the ledger. Another user's wallet, a deleted one or a malformed id is 404.
 //	@Tags			wallets
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			id	path		string	true	"Wallet id"	format(uuid)
-//	@Success		200	{object}	httpx.Envelope[contracts.WalletResponse]
+//	@Success		200	{object}	httpx.Envelope[contracts.WalletDetailResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"wallet_not_found"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
@@ -114,12 +116,62 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := httpx.PrincipalFrom(r.Context())
-	wallet, err := h.service.Get(r.Context(), p.UserID, id)
+	detail, err := h.service.Detail(r.Context(), p, id)
 	if err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
-	h.res.Data(w, r, http.StatusOK, walletResponse(wallet))
+	h.res.Data(w, r, http.StatusOK, detail)
+}
+
+// handleActivity godoc
+//
+//	@Summary		List wallet activity
+//	@ID				listWalletActivity
+//	@Description	The wallet's ledger entries, newest first. Amounts are signed kobo: positive came into the wallet. Pass next_before as before for the next page.
+//	@Tags			wallets
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string	true	"Wallet id"					format(uuid)
+//	@Param			before	query		string	false	"Entry id from next_before"	format(uuid)
+//	@Param			limit	query		int		false	"Page size, 1 to 100"		minimum(1)	maximum(100)	default(20)
+//	@Success		200		{object}	httpx.Envelope[contracts.WalletActivityResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (before or limit)"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404		{object}	httpx.ErrorEnvelope	"wallet_not_found"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/wallets/{id}/activity [get]
+func (h *Handler) handleActivity(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.walletID(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	v := validator.NewValidator()
+	var before *uuid.UUID
+	if raw := q.Get("before"); raw != "" {
+		b, err := uuid.Parse(raw)
+		v.Check(err == nil, "before", "before must be an entry id from next_before")
+		before = &b
+	}
+	limit := defaultActivityPage
+	if raw := q.Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		v.Check(err == nil && n >= 1 && n <= maxActivityPage, "limit", "limit must be a whole number from 1 to 100")
+		limit = n
+	}
+	if !v.Valid() {
+		h.res.Error(w, r, validator.NewValidatorError(v.Errors))
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	page, err := h.service.Activity(r.Context(), p, id, before, limit)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, page)
 }
 
 // handleUpdate godoc

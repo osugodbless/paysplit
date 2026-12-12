@@ -1166,7 +1166,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "One of the caller's wallets. Another user's wallet, a deleted one or a malformed id is 404.",
+                "description": "One of the caller's wallets with its balance, target progress (null without a target), totals allocated and returned, pending amount, linked split rule and the 10 newest ledger entries. All amounts are kobo and come from the ledger. Another user's wallet, a deleted one or a malformed id is 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -1189,7 +1189,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletResponse"
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletDetailResponse"
                         }
                     },
                     "401": {
@@ -1349,6 +1349,88 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/wallets/{id}/activity": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The wallet's ledger entries, newest first. Amounts are signed kobo: positive came into the wallet. Pass next_before as before for the next page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "wallets"
+                ],
+                "summary": "List wallet activity",
+                "operationId": "listWalletActivity",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Wallet id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Entry id from next_before",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WalletActivityResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (before or limit)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "wallet_not_found",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -1718,6 +1800,25 @@
                 }
             }
         },
+        "contracts.TargetProgress": {
+            "type": "object",
+            "properties": {
+                "progress_bps": {
+                    "description": "Balance over target in basis points, rounded down and capped at 10000.",
+                    "type": "integer",
+                    "example": 2500
+                },
+                "reached": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "remaining": {
+                    "description": "Kobo still needed; 0 once reached.",
+                    "type": "integer",
+                    "example": 37500000
+                }
+            }
+        },
         "contracts.TokenResponse": {
             "type": "object",
             "properties": {
@@ -1863,6 +1964,53 @@
                 }
             }
         },
+        "contracts.WalletActivity": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Signed kobo: positive came into the wallet.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "balance_after": {
+                    "description": "Kobo in the wallet after this entry.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "December salary split"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "split_allocation"
+                }
+            }
+        },
+        "contracts.WalletActivityResponse": {
+            "type": "object",
+            "properties": {
+                "activity": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.WalletActivity"
+                    }
+                },
+                "next_before": {
+                    "description": "Pass as before to get the next page; null on the last page.",
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"
+                }
+            }
+        },
         "contracts.WalletCategoriesResponse": {
             "type": "object",
             "properties": {
@@ -1881,6 +2029,83 @@
                         "investment",
                         "other"
                     ]
+                }
+            }
+        },
+        "contracts.WalletDetailResponse": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "description": "Kobo, from the ledger: 12500000 is ₦125,000.00.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "category": {
+                    "type": "string",
+                    "example": "rent"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Saving for January rent"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Rent"
+                },
+                "pending_amount": {
+                    "description": "Kobo on its way out and not yet settled.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "recent_activity": {
+                    "description": "The newest entries; the full history is GET /v1/wallets/{id}/activity.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.WalletActivity"
+                    }
+                },
+                "split_rule": {
+                    "description": "Null when no split rule funds the wallet.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.WalletRuleRef"
+                        }
+                    ]
+                },
+                "target_amount": {
+                    "description": "Kobo, or null with no target.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "target_progress": {
+                    "description": "Null when the wallet has no target.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TargetProgress"
+                        }
+                    ]
+                },
+                "total_allocated": {
+                    "description": "Kobo moved into the wallet, net of reversals.",
+                    "type": "integer",
+                    "example": 15000000
+                },
+                "total_returned": {
+                    "description": "Kobo moved back to the salary account, net of reversals.",
+                    "type": "integer",
+                    "example": 2500000
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
                 }
             }
         },
@@ -1934,6 +2159,19 @@
                 }
             }
         },
+        "contracts.WalletRuleRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Monthly salary split"
+                }
+            }
+        },
         "httpx.Envelope-contracts_LoginResponse": {
             "type": "object",
             "properties": {
@@ -1982,11 +2220,27 @@
                 }
             }
         },
+        "httpx.Envelope-contracts_WalletActivityResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.WalletActivityResponse"
+                }
+            }
+        },
         "httpx.Envelope-contracts_WalletCategoriesResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.WalletCategoriesResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_WalletDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.WalletDetailResponse"
                 }
             }
         },

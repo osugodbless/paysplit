@@ -37,12 +37,19 @@ func (m *Module) Wallets() contracts.Wallets { return m.service }
 // AddDeleteGuard lets a module block deleting a wallet it depends on.
 func (m *Module) AddDeleteGuard(g contracts.WalletGuard) { m.service.AddDeleteGuard(g) }
 
+// AddPendingSource lets a module report money on its way out of a wallet.
+func (m *Module) AddPendingSource(src contracts.WalletPendingSource) { m.service.AddPendingSource(src) }
+
+// SetRuleSource lets the rules module show which rule funds a wallet.
+func (m *Module) SetRuleSource(src contracts.WalletRuleSource) { m.service.SetRuleSource(src) }
+
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/wallets/categories", authed(http.HandlerFunc(m.handler.handleCategories)))
 	mux.Handle("POST /v1/wallets", authed(http.HandlerFunc(m.handler.handleCreate)))
 	mux.Handle("GET /v1/wallets", authed(http.HandlerFunc(m.handler.handleList)))
 	mux.Handle("GET /v1/wallets/{id}", authed(http.HandlerFunc(m.handler.handleGet)))
+	mux.Handle("GET /v1/wallets/{id}/activity", authed(http.HandlerFunc(m.handler.handleActivity)))
 	mux.Handle("PATCH /v1/wallets/{id}", authed(http.HandlerFunc(m.handler.handleUpdate)))
 	mux.Handle("DELETE /v1/wallets/{id}", authed(http.HandlerFunc(m.handler.handleDelete)))
 }
