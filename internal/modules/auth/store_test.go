@@ -90,7 +90,7 @@ func dbService(t *testing.T, pool *pgxpool.Pool) (*AuthService, *fakes.Notifier)
 	n := &fakes.Notifier{}
 	return &AuthService{
 		store: &store{db: pool}, uow: database.NewUnitOfWork(pool), hasher: ph, notifier: n,
-		auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), newID: uuid.NewV7, newCode: randomCode,
+		auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), newID: uuid.NewV7, newCode: randomCode, newToken: randomToken,
 	}, n
 }
 
@@ -356,5 +356,59 @@ func TestConcurrentResendsIssueOneCode(t *testing.T) {
 	}
 	if live != 1 || total != 2 || codes != 2 {
 		t.Errorf("tokens %d (live %d), codes sent %d; want 2, 1 and 2 (signup plus one resend)", total, live, codes)
+	}
+}
+
+// sessionFixture stores a user and returns a maker of sessions in one family.
+func sessionFixture(t *testing.T) (*store, *pgxpool.Pool, *contracts.User, func(access, refresh string) *contracts.Session) {
+	t.Helper()
+	pool := dbtest.New(t, migrations.FS)
+	s := &store{db: pool}
+	u := dbUser(knownEmail)
+	if err := s.CreateUser(t.Context(), u); err != nil {
+		t.Fatal(err)
+	}
+	family := uuid.Must(uuid.NewV7())
+	return s, pool, u, func(access, refresh string) *contracts.Session {
+		return &contracts.Session{
+			ID: uuid.Must(uuid.NewV7()), FamilyID: family, UserID: u.ID,
+			AccessHash: hashToken(access), RefreshHash: hashToken(refresh),
+			AccessExpiresAt: start.Add(accessTTL), RefreshExpiresAt: start.Add(refreshTTL), CreatedAt: start,
+		}
+	}
+}
+
+func TestStoreSessions(t *testing.T) {
+	t.Parallel()
+	s, pool, u, newSession := sessionFixture(t)
+	a := newSession("a1", "r1")
+	if err := s.CreateSession(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := s.PrincipalByAccess(t.Context(), hashToken("a1"), start)
+	if err != nil || p.UserID != u.ID || p.SessionID != a.ID || p.FamilyID != a.FamilyID || p.Role != contracts.RoleUser {
+		t.Errorf("principal = %+v, %v", p, err)
+	}
+	// The role is read from the user at check time.
+	if _, err := pool.Exec(t.Context(), `UPDATE auth.users SET role = 'admin' WHERE id = $1`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.PrincipalByAccess(t.Context(), hashToken("a1"), start); p.Role != contracts.RoleAdmin {
+		t.Errorf("role = %q, want admin", p.Role)
+	}
+	if _, err := s.PrincipalByAccess(t.Context(), hashToken("a1"), start.Add(accessTTL)); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("expired access = %v", err)
+	}
+
+	// Hashes are unique and the expiry order is enforced.
+	dup := newSession("a1", "r3")
+	if err := s.CreateSession(t.Context(), dup); err == nil {
+		t.Error("stored a duplicate access hash")
+	}
+	bad := newSession("a4", "r4")
+	bad.AccessExpiresAt = bad.RefreshExpiresAt.Add(time.Second)
+	if err := s.CreateSession(t.Context(), bad); err == nil {
+		t.Error("stored an access token that outlives its login")
 	}
 }

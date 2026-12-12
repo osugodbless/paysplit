@@ -164,3 +164,34 @@ func (s *store) LockUser(ctx context.Context, id uuid.UUID) error {
 	}
 	return nil
 }
+
+const sessionColumns = `id, family_id, user_id, access_hash, refresh_hash, access_expires_at,
+	refresh_expires_at, created_at, rotated_at, revoked_at`
+
+func (s *store) CreateSession(ctx context.Context, ss *contracts.Session) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO auth.sessions (`+sessionColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		ss.ID, ss.FamilyID, ss.UserID, ss.AccessHash, ss.RefreshHash, ss.AccessExpiresAt,
+		ss.RefreshExpiresAt, ss.CreatedAt, ss.RotatedAt, ss.RevokedAt)
+	if err != nil {
+		return fmt.Errorf("create session: %w", err)
+	}
+	return nil
+}
+
+func (s *store) PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (contracts.Principal, error) {
+	var p contracts.Principal
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT s.user_id, s.id, s.family_id, u.role
+		FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id
+		WHERE s.access_hash = $1 AND s.rotated_at IS NULL AND s.revoked_at IS NULL
+		  AND s.access_expires_at > $2`, accessHash, now).Scan(&p.UserID, &p.SessionID, &p.FamilyID, &p.Role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return contracts.Principal{}, contracts.ErrSessionNotFound
+	}
+	if err != nil {
+		return contracts.Principal{}, fmt.Errorf("find session: %w", err)
+	}
+	return p, nil
+}

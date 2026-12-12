@@ -115,11 +115,17 @@ func (h *Handler) handleResendVerification(w http.ResponseWriter, r *http.Reques
 	h.res.Data(w, r, http.StatusAccepted, contracts.MessageResponse{Message: resendAccepted})
 }
 
-func toUserResponse(user *contracts.User) *contracts.UserResponse {
-	return &contracts.UserResponse{
-		ID:        user.ID.String(),
-		Email:     user.Email,
-		CreatedAt: user.CreatedAt,
+func toUserResponse(user *contracts.User) contracts.UserResponse {
+	return contracts.UserResponse{
+		ID: user.ID.String(), FirstName: user.FirstName, LastName: user.LastName,
+		Email: user.Email, Role: user.Role, CreatedAt: user.CreatedAt,
+	}
+}
+
+func toTokenResponse(p contracts.TokenPair) contracts.TokenResponse {
+	return contracts.TokenResponse{
+		AccessToken: p.AccessToken, RefreshToken: p.RefreshToken, TokenType: "Bearer",
+		AccessExpiresAt: p.AccessExpiresAt, RefreshExpiresAt: p.RefreshExpiresAt,
 	}
 }
 
@@ -127,31 +133,33 @@ func toUserResponse(user *contracts.User) *contracts.UserResponse {
 //
 //	@Summary		Log in
 //	@ID				logIn
-//	@Description	Checks an email and password. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
+//	@Description	Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
+//	@Description	Send the access token as "Authorization: Bearer <token>". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
 //	@Param			body	body		contracts.LoginRequest	true	"Credentials"
-//	@Success		200		{object}	httpx.Envelope[contracts.UserResponse]
+//	@Success		200		{object}	httpx.Envelope[contracts.LoginResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"invalid_credentials"
 //	@Failure		403		{object}	httpx.ErrorEnvelope	"email_not_verified"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
-//	@Router			/v1/login [post]
+//	@Router			/v1/auth/login [post]
 func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var u contracts.LoginRequest
-	if err := httpx.DecodeJSON(w, r, &u); err != nil {
+	var req contracts.LoginRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
-
-	user, err := h.service.Login(r.Context(), u.Email, u.Password)
+	got, err := h.service.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
-
-	h.res.Data(w, r, http.StatusOK, toUserResponse(user))
+	w.Header().Set("Cache-Control", "no-store")
+	h.res.Data(w, r, http.StatusOK, contracts.LoginResponse{
+		TokenResponse: toTokenResponse(got.Tokens), User: toUserResponse(got.User),
+	})
 }

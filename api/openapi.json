@@ -13,6 +13,77 @@
     "host": "localhost:8080",
     "basePath": "/",
     "paths": {
+        "/v1/auth/login": {
+            "post": {
+                "description": "Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.\nSend the access token as \"Authorization: Bearer \u003ctoken\u003e\". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Log in",
+                "operationId": "logIn",
+                "parameters": [
+                    {
+                        "description": "Credentials",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.LoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_LoginResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "invalid_credentials",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "email_not_verified",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/auth/resend-verification": {
             "post": {
                 "description": "Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.\nAn unverified account gets a new code, which replaces the old one, at most once a minute and 10 times a day.",
@@ -211,77 +282,6 @@
                 }
             }
         },
-        "/v1/login": {
-            "post": {
-                "description": "Checks an email and password. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "auth"
-                ],
-                "summary": "Log in",
-                "operationId": "logIn",
-                "parameters": [
-                    {
-                        "description": "Credentials",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/contracts.LoginRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.Envelope-contracts_UserResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "invalid_input (see fields) or malformed_body",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.ErrorEnvelope"
-                        }
-                    },
-                    "401": {
-                        "description": "invalid_credentials",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.ErrorEnvelope"
-                        }
-                    },
-                    "403": {
-                        "description": "email_not_verified",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.ErrorEnvelope"
-                        }
-                    },
-                    "415": {
-                        "description": "unsupported_media_type",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.ErrorEnvelope"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.ErrorEnvelope"
-                        }
-                    },
-                    "503": {
-                        "description": "timeout",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.ErrorEnvelope"
-                        }
-                    }
-                }
-            }
-        },
         "/v1/readyz": {
             "get": {
                 "description": "200 when the database answers a ping within 2s. The failing check is logged, not returned.",
@@ -321,6 +321,36 @@
                 "password": {
                     "type": "string",
                     "example": "correct-horse-battery"
+                }
+            }
+        },
+        "contracts.LoginResponse": {
+            "type": "object",
+            "properties": {
+                "access_expires_at": {
+                    "description": "AccessExpiresAt is 15 minutes after the token was issued.",
+                    "type": "string",
+                    "example": "2026-12-12T09:15:00Z"
+                },
+                "access_token": {
+                    "type": "string",
+                    "example": "Zt8bQ1wE3rT5yU7iO9pA2sD4fG6hJ8kL0zX2cV4bN6m"
+                },
+                "refresh_expires_at": {
+                    "description": "RefreshExpiresAt is 30 days after login; refreshing never moves it.",
+                    "type": "string",
+                    "example": "2027-01-11T09:00:00Z"
+                },
+                "refresh_token": {
+                    "type": "string",
+                    "example": "q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r"
+                },
+                "token_type": {
+                    "type": "string",
+                    "example": "Bearer"
+                },
+                "user": {
+                    "$ref": "#/definitions/contracts.UserResponse"
                 }
             }
         },
@@ -387,9 +417,25 @@
                     "type": "string",
                     "example": "ada@example.com"
                 },
+                "first_name": {
+                    "type": "string",
+                    "example": "Ada"
+                },
                 "id": {
                     "type": "string",
                     "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Lovelace"
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "admin"
+                    ],
+                    "example": "user"
                 }
             }
         },
@@ -407,6 +453,14 @@
                 }
             }
         },
+        "httpx.Envelope-contracts_LoginResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.LoginResponse"
+                }
+            }
+        },
         "httpx.Envelope-contracts_MessageResponse": {
             "type": "object",
             "properties": {
@@ -420,14 +474,6 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.SignupResponse"
-                }
-            }
-        },
-        "httpx.Envelope-contracts_UserResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/contracts.UserResponse"
                 }
             }
         },

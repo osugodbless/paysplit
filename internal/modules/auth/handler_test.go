@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
@@ -92,10 +93,12 @@ func TestHandleSignUpErrors(t *testing.T) {
 	}
 }
 
-func TestOldSignupRouteIsGone(t *testing.T) {
+func TestOldRoutesAreGone(t *testing.T) {
 	t.Parallel()
-	if rec := newEnv(t).post(t, "/v1/users", signupBody); rec.Code != http.StatusNotFound {
-		t.Errorf("POST /v1/users = %d, want 404", rec.Code)
+	for _, path := range []string{"/v1/users", "/v1/login"} {
+		if rec := newEnv(t).post(t, path, signupBody); rec.Code != http.StatusNotFound {
+			t.Errorf("POST %s = %d, want 404", path, rec.Code)
+		}
 	}
 }
 
@@ -104,13 +107,16 @@ func TestHandleLogin(t *testing.T) {
 	e := newEnv(t)
 	owner := e.withVerifiedUser(t)
 	login := func(email, password string) (int, []byte) {
-		rec := e.post(t, "/v1/login", `{"email":"`+email+`","password":"`+password+`"}`)
+		rec := e.post(t, "/v1/auth/login", `{"email":"`+email+`","password":"`+password+`"}`)
 		return rec.Code, rec.Body.Bytes()
 	}
 
 	status, body := login(knownEmail, rightPassword)
-	var user contracts.UserResponse
-	if err := json.Unmarshal(decode(t, body).Data, &user); status != http.StatusOK || err != nil || user.ID != owner.ID.String() {
+	var got contracts.LoginResponse
+	if err := json.Unmarshal(decode(t, body).Data, &got); status != http.StatusOK || err != nil ||
+		got.User.ID != owner.ID.String() || got.User.Role != contracts.RoleUser || got.User.FirstName != "Ada" ||
+		got.TokenType != "Bearer" || got.AccessToken == "" || got.RefreshToken == "" ||
+		!got.AccessExpiresAt.Equal(start.Add(15*time.Minute)) || !got.RefreshExpiresAt.Equal(start.Add(30*24*time.Hour)) {
 		t.Errorf("right password: %d %s", status, body)
 	}
 
@@ -182,7 +188,7 @@ func TestHandleLoginUnverified(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.withUser(t)
-	rec := e.post(t, "/v1/login", `{"email":"ada@example.com","password":"correct-horse-battery"}`)
+	rec := e.post(t, "/v1/auth/login", `{"email":"ada@example.com","password":"correct-horse-battery"}`)
 	if rec.Code != http.StatusForbidden || decode(t, rec.Body.Bytes()).Error.Code != "email_not_verified" {
 		t.Errorf("login unverified: %d %s, want 403 email_not_verified", rec.Code, rec.Body)
 	}

@@ -17,8 +17,9 @@ type AuthService interface {
 	// ResendVerification returns nil whether or not the email belongs to an
 	// unverified account.
 	ResendVerification(ctx context.Context, email string) error
-	// Login returns ErrEmailNotVerified only after the password checks out.
-	Login(ctx context.Context, email, password string) (*User, error)
+	// Login starts a session. It returns ErrEmailNotVerified only after the
+	// password checks out.
+	Login(ctx context.Context, email, password string) (*LoginResult, error)
 }
 
 type AuthStore interface {
@@ -41,6 +42,11 @@ type AuthStore interface {
 	// LockLiveToken returns the user's live token for the purpose, locked
 	// until the transaction ends, or ErrTokenNotFound.
 	LockLiveToken(ctx context.Context, userID uuid.UUID, purpose TokenPurpose) (*Token, error)
+	CreateSession(ctx context.Context, s *Session) error
+	// PrincipalByAccess returns the caller for a live, unexpired access
+	// token hash, with the user's current role, or ErrSessionNotFound.
+	PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (Principal, error)
+
 	// UpdateToken saves the attempt count and consumed time.
 	UpdateToken(ctx context.Context, t *Token) error
 	// RecentTokens counts the user's tokens for the purpose created at or
@@ -112,7 +118,10 @@ type LoginRequest struct {
 
 type UserResponse struct {
 	ID        string    `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"`
+	FirstName string    `json:"first_name" example:"Ada"`
+	LastName  string    `json:"last_name" example:"Lovelace"`
 	Email     string    `json:"email" example:"ada@example.com"`
+	Role      Role      `json:"role" example:"user" enums:"user,admin" swaggertype:"string"`
 	CreatedAt time.Time `json:"created_at" example:"2026-12-11T09:00:00Z"`
 }
 

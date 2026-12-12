@@ -9,6 +9,29 @@ definitions:
         example: correct-horse-battery
         type: string
     type: object
+  contracts.LoginResponse:
+    properties:
+      access_expires_at:
+        description: AccessExpiresAt is 15 minutes after the token was issued.
+        example: "2026-12-12T09:15:00Z"
+        type: string
+      access_token:
+        example: Zt8bQ1wE3rT5yU7iO9pA2sD4fG6hJ8kL0zX2cV4bN6m
+        type: string
+      refresh_expires_at:
+        description: RefreshExpiresAt is 30 days after login; refreshing never moves
+          it.
+        example: "2027-01-11T09:00:00Z"
+        type: string
+      refresh_token:
+        example: q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r
+        type: string
+      token_type:
+        example: Bearer
+        type: string
+      user:
+        $ref: '#/definitions/contracts.UserResponse'
+    type: object
   contracts.MessageResponse:
     properties:
       message:
@@ -53,8 +76,20 @@ definitions:
       email:
         example: ada@example.com
         type: string
+      first_name:
+        example: Ada
+        type: string
       id:
         example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
+        type: string
+      last_name:
+        example: Lovelace
+        type: string
+      role:
+        enum:
+        - user
+        - admin
+        example: user
         type: string
     type: object
   contracts.VerifyEmailRequest:
@@ -67,6 +102,11 @@ definitions:
         example: ada@example.com
         type: string
     type: object
+  httpx.Envelope-contracts_LoginResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.LoginResponse'
+    type: object
   httpx.Envelope-contracts_MessageResponse:
     properties:
       data:
@@ -76,11 +116,6 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.SignupResponse'
-    type: object
-  httpx.Envelope-contracts_UserResponse:
-    properties:
-      data:
-        $ref: '#/definitions/contracts.UserResponse'
     type: object
   httpx.Envelope-httpx_Health:
     properties:
@@ -147,6 +182,55 @@ info:
   title: PaySplit API
   version: "1.0"
 paths:
+  /v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
+        Send the access token as "Authorization: Bearer <token>". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.
+      operationId: logIn
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_LoginResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: invalid_credentials
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: email_not_verified
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Log in
+      tags:
+      - auth
   /v1/auth/resend-verification:
     post:
       consumes:
@@ -285,54 +369,6 @@ paths:
       summary: Liveness
       tags:
       - health
-  /v1/login:
-    post:
-      consumes:
-      - application/json
-      description: Checks an email and password. An unknown email and a wrong password
-        get the same 401. A correct password on an unverified email gets 403 email_not_verified.
-      operationId: logIn
-      parameters:
-      - description: Credentials
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/contracts.LoginRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/httpx.Envelope-contracts_UserResponse'
-        "400":
-          description: invalid_input (see fields) or malformed_body
-          schema:
-            $ref: '#/definitions/httpx.ErrorEnvelope'
-        "401":
-          description: invalid_credentials
-          schema:
-            $ref: '#/definitions/httpx.ErrorEnvelope'
-        "403":
-          description: email_not_verified
-          schema:
-            $ref: '#/definitions/httpx.ErrorEnvelope'
-        "415":
-          description: unsupported_media_type
-          schema:
-            $ref: '#/definitions/httpx.ErrorEnvelope'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/httpx.ErrorEnvelope'
-        "503":
-          description: timeout
-          schema:
-            $ref: '#/definitions/httpx.ErrorEnvelope'
-      summary: Log in
-      tags:
-      - auth
   /v1/readyz:
     get:
       description: 200 when the database answers a ping within 2s. The failing check

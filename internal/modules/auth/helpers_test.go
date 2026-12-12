@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -32,10 +33,11 @@ var start = time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
 
 // memStore is an in-memory contracts.AuthStore keyed by email.
 type memStore struct {
-	mu     sync.Mutex
-	users  map[string]*contracts.User
-	tokens []*contracts.Token
-	err    error // returned by every call when set
+	mu       sync.Mutex
+	users    map[string]*contracts.User
+	tokens   []*contracts.Token
+	sessions []*contracts.Session
+	err      error // returned by every call when set
 	// lostOwner makes GetUserByEmail miss, as if a taken email's row vanished.
 	lostOwner bool
 }
@@ -183,6 +185,47 @@ func (s *memStore) RecentTokens(_ context.Context, userID uuid.UUID, p contracts
 	return n, latest, nil
 }
 
+func (s *memStore) CreateSession(_ context.Context, ss *contracts.Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	c := *ss
+	s.sessions = append(s.sessions, &c)
+	return nil
+}
+
+func (s *memStore) PrincipalByAccess(_ context.Context, h []byte, now time.Time) (contracts.Principal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return contracts.Principal{}, s.err
+	}
+	for _, ss := range s.sessions {
+		if string(ss.AccessHash) != string(h) || ss.RotatedAt != nil || ss.RevokedAt != nil || !now.Before(ss.AccessExpiresAt) {
+			continue
+		}
+		for _, u := range s.users {
+			if u.ID == ss.UserID {
+				return contracts.Principal{UserID: u.ID, SessionID: ss.ID, FamilyID: ss.FamilyID, Role: u.Role}, nil
+			}
+		}
+	}
+	return contracts.Principal{}, contracts.ErrSessionNotFound
+}
+
+// allSessions returns copies of every session, oldest first.
+func (s *memStore) allSessions() []contracts.Session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]contracts.Session, len(s.sessions))
+	for i, ss := range s.sessions {
+		out[i] = *ss
+	}
+	return out
+}
+
 func (s *memStore) live(userID uuid.UUID, p contracts.TokenPurpose) *contracts.Token {
 	for _, t := range s.tokens {
 		if t.UserID == userID && t.Purpose == p && t.ConsumedAt == nil {
@@ -252,6 +295,7 @@ type env struct {
 	auditor  *fakes.Auditor
 	clock    *fakes.Clock
 	codes    []string // handed out in order; then "123456"
+	tokens   int      // tokens handed out so far
 }
 
 func newEnv(t *testing.T) *env {
@@ -266,7 +310,7 @@ func newEnv(t *testing.T) *env {
 	}
 	e.svc = &AuthService{
 		store: e.store, uow: e.uow, hasher: e.hasher, notifier: e.notifier,
-		auditor: e.auditor, clock: e.clock, newID: fakes.SequentialIDs(), newCode: e.nextCode,
+		auditor: e.auditor, clock: e.clock, newID: fakes.SequentialIDs(), newCode: e.nextCode, newToken: e.nextToken,
 	}
 	return e
 }
@@ -278,6 +322,12 @@ func (e *env) nextCode() (string, error) {
 	c := e.codes[0]
 	e.codes = e.codes[1:]
 	return c, nil
+}
+
+// nextToken returns tok-1, tok-2, ... so tests can name tokens.
+func (e *env) nextToken() (string, error) {
+	e.tokens++
+	return "tok-" + strconv.Itoa(e.tokens), nil
 }
 
 func validSignUp() contracts.SignUpInput {
