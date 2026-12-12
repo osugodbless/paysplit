@@ -341,8 +341,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "429":
-          description: 'rate_limited: too many requests from this client or for this
-            email; wait Retry-After seconds'
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
           headers:
             Retry-After:
               description: Seconds until a request is allowed again
@@ -489,8 +489,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "429":
-          description: 'rate_limited: too many requests from this client or for this
-            email; wait Retry-After seconds'
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
           headers:
             Retry-After:
               description: Seconds until a request is allowed again
@@ -540,8 +540,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "429":
-          description: 'rate_limited: too many requests from this client or for this
-            email; wait Retry-After seconds'
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
           headers:
             Retry-After:
               description: Seconds until a request is allowed again
@@ -635,8 +635,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "429":
-          description: 'rate_limited: too many requests from this client or for this
-            email; wait Retry-After seconds'
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
           headers:
             Retry-After:
               description: Seconds until a request is allowed again
@@ -686,8 +686,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "429":
-          description: 'rate_limited: too many requests from this client or for this
-            email; wait Retry-After seconds'
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
           headers:
             Retry-After:
               description: Seconds until a request is allowed again
@@ -736,8 +736,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "429":
-          description: 'rate_limited: too many requests from this client or for this
-            email; wait Retry-After seconds'
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
           headers:
             Retry-After:
               description: Seconds until a request is allowed again

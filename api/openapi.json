@@ -70,7 +70,7 @@
                         }
                     },
                     "429": {
-                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "description": "too_many_requests: too many requests from this client or for this email; wait Retry-After seconds",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         },
@@ -290,7 +290,7 @@
                         }
                     },
                     "429": {
-                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "description": "too_many_requests: too many requests from this client or for this email; wait Retry-After seconds",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         },
@@ -361,7 +361,7 @@
                         }
                     },
                     "429": {
-                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "description": "too_many_requests: too many requests from this client or for this email; wait Retry-After seconds",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         },
@@ -497,7 +497,7 @@
                         }
                     },
                     "429": {
-                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "description": "too_many_requests: too many requests from this client or for this email; wait Retry-After seconds",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         },
@@ -568,7 +568,7 @@
                         }
                     },
                     "429": {
-                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "description": "too_many_requests: too many requests from this client or for this email; wait Retry-After seconds",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         },
@@ -639,7 +639,7 @@
                         }
                     },
                     "429": {
-                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "description": "too_many_requests: too many requests from this client or for this email; wait Retry-After seconds",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         },

@@ -186,7 +186,7 @@ func TestLoginIsRateLimited(t *testing.T) {
 	}
 	rec := send()
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" ||
-		!strings.Contains(rec.Body.String(), `"rate_limited"`) || rec.Header().Get("X-Request-Id") == "" {
+		!strings.Contains(rec.Body.String(), `"too_many_requests"`) || rec.Header().Get("X-Request-Id") == "" {
 		t.Errorf("21st login: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
 }

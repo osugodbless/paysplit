@@ -139,3 +139,6 @@ var (
 
 // Notification errors. Another user's notification is not found either.
 var ErrNotificationNotFound = NewError(ErrNotFound, "notification_not_found", "notification not found")
+
+// ErrTooManyRequests answers a client over a rate limit.
+var ErrTooManyRequests = NewError(ErrRateLimited, "too_many_requests", "too many requests; try again after the Retry-After delay")

@@ -79,7 +79,7 @@ func Middleware(res *httpx.Responder, clock contracts.Clock, routes ...Route) (h
 
 func tooMany(w http.ResponseWriter, r *http.Request, res *httpx.Responder, wait time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-	res.Error(w, r, contracts.ErrRateLimited)
+	res.Error(w, r, contracts.ErrTooManyRequests)
 }
 
 // peekEmail reads the body's "email" field, lowercased, and puts the body

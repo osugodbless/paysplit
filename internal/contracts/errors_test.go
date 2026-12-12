@@ -31,6 +31,7 @@ var domainErrors = []struct {
 	{"ErrEmailNotVerified", contracts.ErrEmailNotVerified, contracts.ErrForbidden, "email_not_verified", "verify your email to continue"},
 	{"ErrInvalidVerificationCode", contracts.ErrInvalidVerificationCode, contracts.ErrInvalidInput, "invalid_verification_code", "the code is wrong or has expired; request a new one"},
 	{"ErrInvalidResetCode", contracts.ErrInvalidResetCode, contracts.ErrInvalidInput, "invalid_reset_code", "the code is wrong or has expired; request a new one"},
+	{"ErrTooManyRequests", contracts.ErrTooManyRequests, contracts.ErrRateLimited, "too_many_requests", "too many requests; try again after the Retry-After delay"},
 	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},
 	{"ErrInvalidSession", contracts.ErrInvalidSession, contracts.ErrUnauthenticated, "invalid_session", "the session is invalid or has expired; log in again"},
 	{"ErrNotificationNotFound", contracts.ErrNotificationNotFound, contracts.ErrNotFound, "notification_not_found", "notification not found"},

@@ -159,7 +159,7 @@ func TestMiddleware(t *testing.T) {
 	var env struct {
 		Error struct{ Code string } `json:"error"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Error.Code != "rate_limited" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Error.Code != "too_many_requests" {
 		t.Errorf("body = %s", rec.Body)
 	}
 	// One IP is limited across emails.
