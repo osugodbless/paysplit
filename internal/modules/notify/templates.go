@@ -20,8 +20,8 @@ var templateText = map[contracts.NotificationType]message{
 		"Your PaySplit account is ready. Verify your identity to get your salary account.",
 	},
 	contracts.NotifyVerificationResult: {
-		"Identity verification {{.status}}",
-		"Your identity verification was {{.status}}.",
+		"Identity verification {{.result}}",
+		"{{.message}}",
 	},
 	contracts.NotifySalaryReceived: {
 		"Salary received",

@@ -16,8 +16,8 @@ func TestRender(t *testing.T) {
 	}{
 		{contracts.NotifyWelcome, nil, "Welcome to PaySplit",
 			"Your PaySplit account is ready. Verify your identity to get your salary account."},
-		{contracts.NotifyVerificationResult, map[string]string{"status": "approved"},
-			"Identity verification approved", "Your identity verification was approved."},
+		{contracts.NotifyVerificationResult, map[string]string{"result": "approved", "message": "Your identity is verified."},
+			"Identity verification approved", "Your identity is verified."},
 		{contracts.NotifySalaryReceived, map[string]string{"amount_kobo": "50000000"},
 			"Salary received", "We received ₦500,000.00 in your salary account."},
 		{contracts.NotifyDisbursementReceipt, map[string]string{"amount_kobo": "500050", "recipient": "Mum"},
