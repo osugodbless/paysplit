@@ -422,7 +422,7 @@ func TestStoreRefreshRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.LockSessionByRefresh(t.Context(), hashToken("r1"))
-	if err != nil || got.ID != a.ID || !got.RefreshExpiresAt.Equal(a.RefreshExpiresAt) || got.RotatedAt != nil {
+	if err != nil || got.ID != a.ID || !got.RefreshExpiresAt.Equal(a.RefreshExpiresAt) || got.RotatedAt != nil || got.ParentID != nil {
 		t.Errorf("lock = %+v, %v", got, err)
 	}
 	if err := s.MarkSessionRotated(t.Context(), a.ID, start); err != nil {
@@ -436,8 +436,12 @@ func TestStoreRefreshRotation(t *testing.T) {
 	}
 
 	b := newSession("a2", "r2")
+	b.ParentID = &a.ID
 	if err := s.CreateSession(t.Context(), b); err != nil {
 		t.Fatal(err)
+	}
+	if got, err := s.LockSessionByRefresh(t.Context(), hashToken("r2")); err != nil || got.ParentID == nil || *got.ParentID != a.ID {
+		t.Errorf("child = %+v, %v; want parent %v", got, err, a.ID)
 	}
 	if err := s.RevokeFamily(t.Context(), a.FamilyID, start); err != nil {
 		t.Fatal(err)

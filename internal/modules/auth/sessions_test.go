@@ -125,7 +125,8 @@ func TestRefreshRotates(t *testing.T) {
 		t.Errorf("second pair = %+v, first = %+v", second, first)
 	}
 	ss := e.store.allSessions()
-	if len(ss) != 2 || ss[0].RotatedAt == nil || ss[1].RotatedAt != nil || ss[0].FamilyID != ss[1].FamilyID {
+	if len(ss) != 2 || ss[0].RotatedAt == nil || ss[1].RotatedAt != nil || ss[0].FamilyID != ss[1].FamilyID ||
+		ss[0].ParentID != nil || ss[1].ParentID == nil || *ss[1].ParentID != ss[0].ID {
 		t.Fatalf("sessions = %+v", ss)
 	}
 	if _, err := e.principal(t, first.AccessToken); err != contracts.ErrInvalidSession {

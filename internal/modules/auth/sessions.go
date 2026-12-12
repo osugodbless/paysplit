@@ -42,9 +42,10 @@ func hashToken(token string) []byte {
 	return h[:]
 }
 
-// issueSession stores a new session in the family and returns its tokens.
+// issueSession stores a new session in the family, replacing parent if it is
+// set, and returns its tokens.
 // The access token never outlives the family.
-func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UUID, now, familyEnd time.Time) (contracts.TokenPair, error) {
+func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UUID, parent *uuid.UUID, now, familyEnd time.Time) (contracts.TokenPair, error) {
 	access, err := s.newToken()
 	if err != nil {
 		return contracts.TokenPair{}, fmt.Errorf("generate access token: %w", err)
@@ -66,7 +67,7 @@ func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UU
 	if err := s.store.CreateSession(ctx, &contracts.Session{
 		ID: id, FamilyID: familyID, UserID: userID,
 		AccessHash: hashToken(access), RefreshHash: hashToken(refresh),
-		AccessExpiresAt: accessEnd, RefreshExpiresAt: familyEnd, CreatedAt: now,
+		AccessExpiresAt: accessEnd, RefreshExpiresAt: familyEnd, CreatedAt: now, ParentID: parent,
 	}); err != nil {
 		return contracts.TokenPair{}, err
 	}
@@ -92,7 +93,7 @@ func (s *AuthService) startSession(ctx context.Context, user *contracts.User) (c
 		}
 		now := s.clock.Now()
 		var err error
-		if pair, err = s.issueSession(ctx, user.ID, familyID, now, now.Add(refreshTTL)); err != nil {
+		if pair, err = s.issueSession(ctx, user.ID, familyID, nil, now, now.Add(refreshTTL)); err != nil {
 			return err
 		}
 		return s.auditor.Record(ctx, contracts.AuditEvent{
@@ -162,7 +163,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contrac
 		if err != nil {
 			return err
 		}
-		pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, now, sess.RefreshExpiresAt)
+		pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, &sess.ID, now, sess.RefreshExpiresAt)
 		return err
 	})
 	if err != nil {
