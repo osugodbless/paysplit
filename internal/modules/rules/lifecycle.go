@@ -90,3 +90,28 @@ func (s *Service) move(ctx context.Context, p contracts.Principal, id uuid.UUID,
 	}
 	return response(r, destName), nil
 }
+
+// Delete removes one of the caller's rules in any status. It stops running
+// at once and its wallet or beneficiary can take a new rule. The rule's
+// row and audit trail are kept for the splits that ran it.
+func (s *Service) Delete(ctx context.Context, p contracts.Principal, id uuid.UUID) error {
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.lockUser(ctx, p.UserID); err != nil {
+			return err
+		}
+		old, err := s.store.get(ctx, p.UserID, id)
+		if err != nil {
+			return err
+		}
+		if err := s.store.softDelete(ctx, p.UserID, id, s.now()); err != nil {
+			return err
+		}
+		return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: contracts.ActorUser, ActorID: p.UserID,
+			Action: "rule.deleted", EntityType: "split_rule", EntityID: id, Metadata: map[string]string{
+				"status": string(old.Status), "destination_type": string(old.DestinationType)}})
+	})
+	if err != nil {
+		return fmt.Errorf("delete rule: %w", err)
+	}
+	return nil
+}

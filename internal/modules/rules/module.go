@@ -52,4 +52,5 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/rules/{id}/activate", authed(http.HandlerFunc(m.handler.handleActivate)))
 	mux.Handle("POST /v1/rules/{id}/pause", authed(http.HandlerFunc(m.handler.handlePause)))
 	mux.Handle("POST /v1/rules/{id}/resume", authed(http.HandlerFunc(m.handler.handleResume)))
+	mux.Handle("DELETE /v1/rules/{id}", authed(http.HandlerFunc(m.handler.handleDelete)))
 }

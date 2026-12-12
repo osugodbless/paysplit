@@ -292,3 +292,31 @@ func (h *Handler) move(w http.ResponseWriter, r *http.Request,
 	}
 	h.res.Data(w, r, http.StatusOK, rule)
 }
+
+// handleDelete godoc
+//
+//	@Summary		Delete a split rule
+//	@ID				deleteRule
+//	@Description	Removes one of the caller's rules, in any status. It stops running at once, leaves the rule list and GET returns 404 for it; its wallet or beneficiary can then take a new rule. Splits that already ran it keep their record of it.
+//	@Tags			rules
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Rule id"	format(uuid)
+//	@Success		204	"Deleted"
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found, also for a rule already deleted"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/{id} [delete]
+func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrRuleNotFound)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	if err := h.service.Delete(r.Context(), p, id); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

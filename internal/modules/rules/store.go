@@ -175,3 +175,18 @@ func (s *store) setStatus(ctx context.Context, userID, id uuid.UUID, status cont
 	}
 	return r, nil
 }
+
+// softDelete hides the user's live rule from now on. The row is kept, so
+// splits that ran it still show what it was.
+func (s *store) softDelete(ctx context.Context, userID, id uuid.UUID, now time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE rules.split_rules SET deleted_at = $3, updated_at = $3
+		 WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, id, userID, now)
+	if err != nil {
+		return fmt.Errorf("delete rule: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrRuleNotFound
+	}
+	return nil
+}

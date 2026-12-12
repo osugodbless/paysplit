@@ -264,3 +264,63 @@ func TestConcurrentActivationsAuditOnce(t *testing.T) {
 		t.Errorf("%d activations audited, want 1", activations)
 	}
 }
+
+func TestDeleteKeepsHistory(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u, other := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.kyc.set(u, true)
+	w := e.add(e.wallets, u, "Rent")
+	rule, _ := e.create(u, percent(contracts.RuleToWallet, w, 8000, 1))
+	e.act(u, rule.ID, "activate")
+	path := "/v1/rules/" + rule.ID.String()
+
+	if r := e.do(http.MethodDelete, path, other, nil); r.status != http.StatusNotFound || r.code != "rule_not_found" {
+		t.Fatalf("someone else: %d %s", r.status, r.code)
+	}
+	e.clock.Advance(time.Minute)
+	if r := e.do(http.MethodDelete, path, u, nil); r.status != http.StatusNoContent || len(r.raw) != 0 {
+		t.Fatalf("delete: %d %s", r.status, r.code)
+	}
+
+	// Gone from every view, and it no longer runs.
+	if r := e.do(http.MethodGet, path, u, nil); r.status != http.StatusNotFound {
+		t.Errorf("get after delete: %d", r.status)
+	}
+	if ids := e.listIDs(u, ""); len(ids) != 0 {
+		t.Errorf("listed after delete: %v", ids)
+	}
+	if active, err := e.svc.ActiveRules(t.Context(), u); err != nil || len(active) != 0 {
+		t.Errorf("still active: %+v %v", active, err)
+	}
+	for _, action := range []string{"activate", "pause", "resume"} {
+		if _, r := e.act(u, rule.ID, action); r.status != http.StatusNotFound {
+			t.Errorf("%s after delete: %d", action, r.status)
+		}
+	}
+	if r := e.do(http.MethodDelete, path, u, nil); r.status != http.StatusNotFound {
+		t.Errorf("delete twice: %d", r.status)
+	}
+
+	// History survives: the row is kept as it was, with when it went.
+	var status contracts.RuleStatus
+	var bp int
+	var deletedAt time.Time
+	if err := e.pool.QueryRow(t.Context(), `SELECT status, basis_points, deleted_at FROM rules.split_rules WHERE id = $1`,
+		rule.ID).Scan(&status, &bp, &deletedAt); err != nil {
+		t.Fatal(err)
+	}
+	if status != contracts.RuleActive || bp != 8000 || !deletedAt.Equal(start.Add(time.Minute)) {
+		t.Errorf("kept row: %s %d %v", status, bp, deletedAt)
+	}
+	events := e.auditor.Events()
+	last := events[len(events)-1]
+	if last.Action != "rule.deleted" || last.EntityID != rule.ID || last.Metadata["status"] != "active" {
+		t.Errorf("audit %+v", last)
+	}
+
+	// The wallet can take a new rule, and the deleted one's share is free.
+	if _, r := e.create(u, percent(contracts.RuleToWallet, w, 8000, 2)); r.status != http.StatusCreated {
+		t.Errorf("new rule for the wallet: %d %s", r.status, r.code)
+	}
+}

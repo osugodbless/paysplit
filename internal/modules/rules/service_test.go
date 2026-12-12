@@ -510,7 +510,9 @@ func TestNeedsSignIn(t *testing.T) {
 	id := uuid.NewString()
 	for _, route := range [][2]string{{http.MethodGet, "/v1/rules"}, {http.MethodGet, "/v1/rules/destination"},
 		{http.MethodGet, "/v1/rules/" + id}, {http.MethodPost, "/v1/rules"}, {http.MethodPost, "/v1/rules/preview"},
-		{http.MethodPatch, "/v1/rules/" + id + "/priority"}} {
+		{http.MethodPatch, "/v1/rules/" + id + "/priority"}, {http.MethodPost, "/v1/rules/" + id + "/activate"},
+		{http.MethodPost, "/v1/rules/" + id + "/pause"}, {http.MethodPost, "/v1/rules/" + id + "/resume"},
+		{http.MethodDelete, "/v1/rules/" + id}} {
 		req := httptest.NewRequestWithContext(t.Context(), route[0], route[1], strings.NewReader(`{"amount":500,"priority":1}`))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
