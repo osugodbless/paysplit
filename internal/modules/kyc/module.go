@@ -14,9 +14,11 @@ import (
 )
 
 type Deps struct {
-	DB        database.Querier
-	UoW       contracts.UnitOfWork
-	Auditor   contracts.Auditor
+	DB      database.Querier
+	UoW     contracts.UnitOfWork
+	Auditor contracts.Auditor
+	// Notifier tells the user each verification result.
+	Notifier  contracts.Notifier
 	Clock     contracts.Clock
 	Verifier  contracts.SessionVerifier
 	Responder *httpx.Responder
@@ -40,7 +42,7 @@ type Module struct {
 }
 
 func New(d Deps) *Module {
-	s := &Service{store: &store{db: d.DB}, uow: d.UoW, auditor: d.Auditor, clock: d.Clock, requireLiveness: d.RequireLiveness,
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, auditor: d.Auditor, notifier: d.Notifier, clock: d.Clock, requireLiveness: d.RequireLiveness,
 		identity: d.Identity, profiles: d.Profiles, hashKey: d.IdentityHashKey, ids: d.IDs}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}, identity: d.Identity}
 }

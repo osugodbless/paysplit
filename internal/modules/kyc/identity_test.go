@@ -104,10 +104,10 @@ type idEnv struct {
 func newIdentityEnv(t *testing.T, requireLiveness bool, hashKey []byte) *idEnv {
 	t.Helper()
 	pool, dsn := dbtest.NewWithURL(t, migrations.FS)
-	e := &idEnv{dsn: dsn, env: &env{t: t, auditor: &fakes.Auditor{}, clock: fakes.NewClock(t0), pool: pool},
+	e := &idEnv{dsn: dsn, env: &env{t: t, auditor: &fakes.Auditor{}, notifier: &fakes.Notifier{}, clock: fakes.NewClock(t0), pool: pool},
 		provider: &fakeProvider{}, profiles: &profiles{by: map[uuid.UUID]contracts.User{}}, logs: &bytes.Buffer{}}
 	log := slog.New(slog.NewTextHandler(&lockedWriter{w: e.logs}, nil))
-	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Auditor: e.auditor, Clock: e.clock, Verifier: verifier{},
+	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Auditor: e.auditor, Notifier: e.notifier, Clock: e.clock, Verifier: verifier{},
 		Responder: httpx.NewResponder(log), RequireLiveness: requireLiveness,
 		Identity: NewRouter(map[string]contracts.VerificationProvider{"NG": e.provider}), Profiles: e.profiles,
 		IdentityHashKey: hashKey, IDs: uuid.NewV7})

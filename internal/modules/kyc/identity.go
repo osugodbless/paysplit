@@ -178,6 +178,9 @@ func (s *Service) record(ctx context.Context, a attempt, hash []byte, ev event, 
 		if err := s.store.finishAttempt(ctx, a.ID, a.Outcome); err != nil {
 			return err
 		}
+		if err := s.tell(ctx, p.Status, next); err != nil {
+			return err
+		}
 		return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: contracts.ActorUser, ActorID: a.UserID,
 			Action: "kyc.identity_submitted", EntityType: "kyc_profile", EntityID: a.UserID,
 			Metadata: map[string]string{"method": a.Method, "outcome": a.Outcome,

@@ -36,12 +36,13 @@ func (verifier) VerifyAccessToken(_ context.Context, token string) (contracts.Pr
 }
 
 type env struct {
-	t       *testing.T
-	svc     *Service
-	auditor *fakes.Auditor
-	clock   *fakes.Clock
-	mux     *http.ServeMux
-	pool    *pgxpool.Pool
+	t        *testing.T
+	svc      *Service
+	auditor  *fakes.Auditor
+	notifier *fakes.Notifier
+	clock    *fakes.Clock
+	mux      *http.ServeMux
+	pool     *pgxpool.Pool
 }
 
 func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, true) }
@@ -49,8 +50,8 @@ func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, true) }
 func newEnvWith(t *testing.T, requireLiveness bool) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	e := &env{t: t, auditor: &fakes.Auditor{}, clock: fakes.NewClock(t0), pool: pool}
-	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Auditor: e.auditor, Clock: e.clock, Verifier: verifier{},
+	e := &env{t: t, auditor: &fakes.Auditor{}, notifier: &fakes.Notifier{}, clock: fakes.NewClock(t0), pool: pool}
+	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Auditor: e.auditor, Notifier: e.notifier, Clock: e.clock, Verifier: verifier{},
 		Responder: httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil))), RequireLiveness: requireLiveness})
 	e.svc = m.service
 	e.mux = http.NewServeMux()

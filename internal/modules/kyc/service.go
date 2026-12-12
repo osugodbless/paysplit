@@ -14,10 +14,11 @@ import (
 )
 
 type Service struct {
-	store   *store
-	uow     contracts.UnitOfWork
-	auditor contracts.Auditor
-	clock   contracts.Clock
+	store    *store
+	uow      contracts.UnitOfWork
+	auditor  contracts.Auditor
+	notifier contracts.Notifier
+	clock    contracts.Clock
 	// requireLiveness makes approval wait for a liveness check.
 	requireLiveness bool
 	identity        contracts.IdentityVerifier
@@ -119,12 +120,28 @@ func (s *Service) change(ctx context.Context, userID uuid.UUID, actor contracts.
 		if err := s.store.save(ctx, next); err != nil {
 			return err
 		}
+		if err := s.tell(ctx, p.Status, next); err != nil {
+			return err
+		}
 		meta["from"], meta["to"] = string(p.Status), string(next.Status)
 		return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: actor, ActorID: actorID(actor, userID),
 			Action: "kyc.status_changed", EntityType: "kyc_profile", EntityID: userID, Metadata: meta})
 	})
 	if err != nil {
 		return fmt.Errorf("kyc: %w", err)
+	}
+	return nil
+}
+
+// tell sends the verification result notice for a status change, in the
+// transaction that makes the change.
+func (s *Service) tell(ctx context.Context, from contracts.KYCStatus, next profile) error {
+	n, ok := resultNotice(from, next)
+	if !ok {
+		return nil
+	}
+	if err := s.notifier.Notify(ctx, n); err != nil {
+		return fmt.Errorf("notify verification result: %w", err)
 	}
 	return nil
 }
