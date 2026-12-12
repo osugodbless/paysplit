@@ -414,3 +414,37 @@ func TestNotifier(t *testing.T) {
 		t.Error("a failed Notify was kept")
 	}
 }
+
+func TestPaymentProvider(t *testing.T) {
+	t.Parallel()
+	p := fakes.NewPaymentProvider()
+	ctx := t.Context()
+	if banks, err := p.ListBanks(ctx); err != nil || len(banks) != 2 {
+		t.Errorf("banks: %v %v", banks, err)
+	}
+	if got, err := p.ResolveAccount(ctx, "0123456789", "044"); err != nil || got.AccountName != "ADA LOVELACE" {
+		t.Errorf("resolve: %+v %v", got, err)
+	}
+	if _, err := p.ResolveAccount(ctx, "0123456789", "058"); !errors.Is(err, contracts.ErrAccountNotResolved) {
+		t.Errorf("unknown account: %v", err)
+	}
+	in := contracts.RecipientInput{Name: "ADA LOVELACE", AccountNumber: "0123456789", BankCode: "044"}
+	a, err := p.CreateRecipient(ctx, in)
+	b, _ := p.CreateRecipient(ctx, in)
+	if err != nil || a != b || a.BankName != "Access Bank" || a.Code == "" {
+		t.Errorf("recipients: %+v %+v %v", a, b, err)
+	}
+	boom := errors.New("boom")
+	p.Fail = func(op string) error {
+		if op == "ListBanks" {
+			return boom
+		}
+		return nil
+	}
+	if _, err := p.ListBanks(ctx); !errors.Is(err, boom) {
+		t.Errorf("fail: %v", err)
+	}
+	if calls := p.Calls(); len(calls) != 6 || calls[5] != "ListBanks" {
+		t.Errorf("calls: %v", calls)
+	}
+}

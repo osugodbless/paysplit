@@ -1,0 +1,103 @@
+package fakes
+
+import (
+	"context"
+	"slices"
+	"sync"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+)
+
+var _ contracts.PaymentProvider = (*PaymentProvider)(nil)
+
+// PaymentProvider is an in-memory payment provider. Accounts maps
+// "bankCode/accountNumber" to the account name; anything else does not
+// resolve. Fail, if set, decides each call's error by operation name
+// ("ListBanks", "ResolveAccount", "CreateRecipient").
+type PaymentProvider struct {
+	mu         sync.Mutex
+	Banks      []contracts.Bank
+	Accounts   map[string]string
+	Fail       func(op string) error
+	recipients map[string]contracts.Recipient
+	calls      []string
+}
+
+// NewPaymentProvider knows two banks and one account at each.
+func NewPaymentProvider() *PaymentProvider {
+	return &PaymentProvider{
+		Banks: []contracts.Bank{{Name: "Access Bank", Code: "044"}, {Name: "Guaranty Trust Bank", Code: "058"}},
+		Accounts: map[string]string{
+			"044/0123456789": "ADA LOVELACE",
+			"058/0987654321": "GRACE HOPPER",
+		},
+	}
+}
+
+func (p *PaymentProvider) record(op string) error {
+	p.calls = append(p.calls, op)
+	if p.Fail != nil {
+		return p.Fail(op)
+	}
+	return nil
+}
+
+func (p *PaymentProvider) ListBanks(context.Context) ([]contracts.Bank, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("ListBanks"); err != nil {
+		return nil, err
+	}
+	return slices.Clone(p.Banks), nil
+}
+
+func (p *PaymentProvider) ResolveAccount(_ context.Context, accountNumber, bankCode string) (contracts.ResolvedAccount, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("ResolveAccount"); err != nil {
+		return contracts.ResolvedAccount{}, err
+	}
+	name, ok := p.Accounts[bankCode+"/"+accountNumber]
+	if !ok {
+		return contracts.ResolvedAccount{}, contracts.ErrAccountNotResolved
+	}
+	return contracts.ResolvedAccount{AccountNumber: accountNumber, AccountName: name}, nil
+}
+
+// CreateRecipient returns the same recipient for the same account, as
+// Paystack does.
+func (p *PaymentProvider) CreateRecipient(_ context.Context, in contracts.RecipientInput) (contracts.Recipient, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("CreateRecipient"); err != nil {
+		return contracts.Recipient{}, err
+	}
+	key := in.BankCode + "/" + in.AccountNumber
+	name, ok := p.Accounts[key]
+	if !ok {
+		return contracts.Recipient{}, contracts.ErrAccountNotResolved
+	}
+	if r, ok := p.recipients[key]; ok {
+		return r, nil
+	}
+	if p.recipients == nil {
+		p.recipients = map[string]contracts.Recipient{}
+	}
+	var bankName string
+	for _, b := range p.Banks {
+		if b.Code == in.BankCode {
+			bankName = b.Name
+		}
+	}
+	r := contracts.Recipient{Code: "RCP_fake" + in.BankCode + in.AccountNumber, AccountName: name,
+		AccountNumber: in.AccountNumber, BankCode: in.BankCode, BankName: bankName}
+	p.recipients[key] = r
+	return r, nil
+}
+
+// Calls lists the operations called, oldest first.
+func (p *PaymentProvider) Calls() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.calls)
+}
