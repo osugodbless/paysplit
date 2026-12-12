@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/crypto"
 	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/internal/providers/dojah"
 	"github.com/osugodbless/paysplit/internal/providers/paystack"
 	"github.com/osugodbless/paysplit/migrations"
 )
@@ -59,7 +61,18 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 		return nil, err
 	}
 	responder := httpx.NewResponder(logger)
-	w, err := wire(cfg.Mail, payments, pool, responder, logger, hasher)
+	// Left a nil interface when Dojah is off, so the router reports it.
+	var identity contracts.VerificationProvider
+	if cfg.Dojah.Enabled() {
+		identity, err = dojah.New(cfg.Dojah.AppID, cfg.Dojah.SecretKey.Reveal(), cfg.Dojah.BaseURL)
+		if err != nil {
+			pool.Close()
+			return nil, err
+		}
+	} else {
+		logger.Warn("identity verification is off: DOJAH_APP_ID, DOJAH_SECRET_KEY and DOJAH_BASE_URL are not set")
+	}
+	w, err := wire(cfg.Mail, cfg.KYC, payments, identity, pool, responder, logger, hasher)
 	if err != nil {
 		pool.Close()
 		return nil, err

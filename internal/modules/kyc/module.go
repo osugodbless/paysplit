@@ -20,23 +20,29 @@ type Deps struct {
 	Clock     contracts.Clock
 	Verifier  contracts.SessionVerifier
 	Responder *httpx.Responder
+	// Identity routes identity checks to the provider for a country.
+	Identity contracts.IdentityVerifier
 	// RequireLiveness makes approval wait for a liveness check after the
 	// identity check. Off, a passed identity check approves.
 	RequireLiveness bool
 }
 
 type Module struct {
-	service *Service
-	handler *Handler
+	service  *Service
+	handler  *Handler
+	identity contracts.IdentityVerifier
 }
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, auditor: d.Auditor, clock: d.Clock, requireLiveness: d.RequireLiveness}
-	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
+	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}, identity: d.Identity}
 }
 
 // KYC is for the modules that run verification checks.
 func (m *Module) KYC() contracts.KYC { return m.service }
+
+// Identity checks a BVN or NIN with the provider for the user's country.
+func (m *Module) Identity() contracts.IdentityVerifier { return m.identity }
 
 // Eligibility is for every module with a restricted financial action.
 func (m *Module) Eligibility() contracts.Eligibility { return m.service }

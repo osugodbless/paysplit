@@ -31,7 +31,9 @@ type wired struct {
 	workers []func(context.Context) error
 }
 
-func wire(mail config.MailConfig, payments contracts.PaymentProvider, pool *pgxpool.Pool,
+// identity is nil when no verification provider is configured.
+func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.PaymentProvider,
+	identity contracts.VerificationProvider, pool *pgxpool.Pool,
 	responder *httpx.Responder, logger *slog.Logger, hasher auth.PasswordHasher) (wired, error) {
 	uow := database.NewUnitOfWork(pool)
 	clk := clock.System{}
@@ -67,6 +69,8 @@ func wire(mail config.MailConfig, payments contracts.PaymentProvider, pool *pgxp
 
 	verification := kyc.New(kyc.Deps{
 		DB: pool, UoW: uow, Auditor: auditor, Clock: clk, Verifier: accounts.SessionVerifier(), Responder: responder,
+		Identity:        kyc.NewRouter(map[string]contracts.VerificationProvider{"NG": identity}),
+		RequireLiveness: kycCfg.RequireLiveness,
 	})
 	if err := accounts.AddOnboardingCheck(verification.OnboardingCheck()); err != nil {
 		return wired{}, fmt.Errorf("wire kyc onboarding: %w", err)
