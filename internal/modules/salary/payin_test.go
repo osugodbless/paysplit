@@ -250,3 +250,30 @@ func TestAFailedPayinLeavesNoIncome(t *testing.T) {
 		t.Errorf("retry %+v", got)
 	}
 }
+
+func TestAccountsReader(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u, code := e.active()
+	r := accounts{e.svc}
+	if got, err := r.IncomeByReference(t.Context(), "T1"); got != nil || err != nil {
+		t.Fatalf("before the pay-in: %+v %v", got, err)
+	}
+	e.provider.AddPayment(payment("T1", code, 25000000))
+	if err := e.svc.HandleWebhook(t.Context(), event("T1")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.IncomeByReference(t.Context(), "T1")
+	rows := e.incomes()
+	if err != nil || got == nil || got.UserID != u || got.Amount != 25000000 || got.Reference != "T1" ||
+		!got.PaidAt.Equal(paidAt) || got.PaidAt.Location() != time.UTC || got.JournalID != rows[0].journal ||
+		got.RecordedAt.Location() != time.UTC || got.ID == uuid.Nil {
+		t.Errorf("income: %+v %v", got, err)
+	}
+	if acc, err := r.Account(t.Context(), u); err != nil || acc.Status != contracts.SalaryAccountActive || acc.Balance != 25000000 {
+		t.Errorf("account: %+v %v", acc, err)
+	}
+	if acc, err := r.Account(t.Context(), e.user(false, false)); err != nil || acc.Status != contracts.SalaryAccountNotStarted {
+		t.Errorf("no account: %+v %v", acc, err)
+	}
+}

@@ -53,6 +53,9 @@ func (m *Module) ApprovalListener() contracts.KYCApprovalListener { return m.ser
 // PayinHandler records salary pay-ins; register it for PayinEvent.
 func (m *Module) PayinHandler() contracts.WebhookHandler { return m.service }
 
+// Accounts reads salary accounts and their incomes for other modules.
+func (m *Module) Accounts() contracts.SalaryAccounts { return accounts{m.service} }
+
 // OnboardingCheck reports the salary_account step, done once active.
 func (m *Module) OnboardingCheck() contracts.OnboardingCheck { return onboarding{m.service} }
 
