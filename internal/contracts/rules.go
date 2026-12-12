@@ -84,6 +84,8 @@ var (
 		"this rule can't do that from its current status: activate a draft, pause an active rule, resume a paused one")
 	ErrRuleDestinationGone = NewError(ErrBusinessRule, "rule_destination_deleted",
 		"this rule's wallet or beneficiary was deleted; delete the rule and make a new one")
+	ErrNoActiveRules = NewError(ErrBusinessRule, "no_active_rules",
+		"activate a split rule before splitting your salary")
 )
 
 type RuleListResponse struct {
@@ -95,6 +97,14 @@ type RuleListResponse struct {
 type RuleReader interface {
 	// ActiveRules returns the user's active rules in execution order.
 	ActiveRules(ctx context.Context, userID uuid.UUID) ([]RuleResponse, error)
+}
+
+// RuleLocker gives a split run the rules it executes.
+type RuleLocker interface {
+	// LockActiveRules returns the user's active rules in execution order.
+	// Inside a unit of work it also keeps them from changing, and their
+	// wallets and beneficiaries from being deleted, until the work ends.
+	LockActiveRules(ctx context.Context, userID uuid.UUID) ([]RuleResponse, error)
 }
 
 type ChangeRulePriorityRequest struct {
