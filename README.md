@@ -187,9 +187,10 @@ curl -X PATCH localhost:8080/v1/me -H 'Authorization: Bearer <access_token>' \
   -H 'Content-Type: application/json' -d '{"country": "NG", "phone": "0803 123 4567"}'
 ```
 
-- `PATCH` changes only the fields sent (`first_name`, `last_name`, `country`, `phone`); at least one is required, and anything else is a `malformed_body`. Email and role can't be changed here.
+- `PATCH` changes only the fields sent (`first_name`, `last_name`, `country`, `phone`, `salary_day`); at least one is required, and anything else is a `malformed_body`. Email and role can't be changed here.
 - Country and phone go together: a phone needs a country, and a new country needs a phone valid there. Only Nigeria (`NG`) is supported for now. Nigerian mobile numbers are accepted as `0803 123 4567`, `+234 803 123 4567` or `2348031234567` and stored as E.164 (`+2348031234567`). Country rules live in `internal/modules/auth/phone.go`.
 - Responses mask the phone to the country code and last four digits: `+234******4567`.
+- `salary_day` (1 to 31) is the day salary is expected each month. `next_salary_date` is the next such date in Lagos time (WAT, UTC+1), today included; a day the month doesn't have falls on its last day (31 gives 28 or 29 February). It is an estimate shown to the user and never triggers a split: splits run only on a confirmed salary payment.
 - `onboarding` lists the steps `email`, `profile`, `kyc` and `salary_account` in order, with `next_step` (the first not done) and `complete`. Clients resume at `next_step`. A module that owns a step reports it through `contracts.OnboardingCheck`, registered with the auth module's `AddOnboardingCheck` while wiring.
 - Every change writes `auth.profile_updated` to the audit log with the changed field names, never their values.
 
