@@ -194,6 +194,27 @@ curl -X PATCH localhost:8080/v1/me -H 'Authorization: Bearer <access_token>' \
 - `onboarding` lists the steps `email`, `profile`, `kyc` and `salary_account` in order, with `next_step` (the first not done) and `complete`. Clients resume at `next_step`. A module that owns a step reports it through `contracts.OnboardingCheck`, registered with the auth module's `AddOnboardingCheck` while wiring.
 - Every change writes `auth.profile_updated` to the audit log with the changed field names, never their values.
 
+### Wallets
+
+```sh
+curl -X POST localhost:8080/v1/wallets -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Rent", "category": "rent", "target_amount": 50000000, "description": "Saving for January rent"}'
+# 201 with Location: /v1/wallets/<id>; target_amount is kobo (₦500,000.00)
+
+curl localhost:8080/v1/wallets -H 'Authorization: Bearer <access_token>'
+curl -X PATCH localhost:8080/v1/wallets/<id> -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' -d '{"target_amount": null}'
+curl -X DELETE localhost:8080/v1/wallets/<id> -H 'Authorization: Bearer <access_token>'
+```
+
+- Categories (`GET /v1/wallets/categories`): savings, emergency, rent, bills, education, travel, investment, other.
+- Each wallet opens its own ledger account (kind `wallet`) and starts at zero; `balance` always comes from the ledger.
+- Names are unique per user in any letter case (`409 wallet_name_taken`); a user has at most 20 wallets (`422 wallet_limit_reached`).
+- `PATCH` changes only the fields sent; `"target_amount": null` removes the target and `""` removes the description.
+- Delete is refused for a wallet with a balance (`422 wallet_not_empty`) or one in use by an active split rule or a pending transfer (`422 wallet_in_use`, through `contracts.WalletGuard`). A deleted wallet keeps its row and ledger history, and its name is free again.
+- Another user's wallet, a deleted one and a malformed id are all `404 wallet_not_found`. Every change is audited (`wallet.created`, `wallet.updated` with field names, `wallet.deleted`).
+
 ### Middleware
 
 Every request passes through, outermost first: request ID, access log (method, path without the query string, status, bytes, duration, client IP, request ID), panic recovery (500 envelope, stack logged), security headers (`no-store`, `nosniff`, HSTS, deny framing), CORS (only for `CORS_ALLOWED_ORIGINS`, never with credentials) and an 8s deadline on the request context.
