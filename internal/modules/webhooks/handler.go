@@ -23,8 +23,8 @@ type Handler struct {
 //	@Tags			webhooks
 //	@Accept			json
 //	@Produce		json
-//	@Param			paystack-signature	header		string									true	"t=<unix seconds>,v1=<key id>:<128 hex characters>"
-//	@Param			body				body		object									true	"Paystack event, e.g. {\"event\": \"transfer.success\", \"data\": {...}}"
+//	@Param			paystack-signature	header		string	true	"t=<unix seconds>,v1=<key id>:<128 hex characters>"
+//	@Param			body				body		object	true	"Paystack event, e.g. {\"event\": \"transfer.success\", \"data\": {...}}"
 //	@Success		200					{object}	httpx.Envelope[contracts.WebhookReceived]
 //	@Failure		400					{object}	httpx.ErrorEnvelope	"invalid_input (verified, but not a JSON event)"
 //	@Failure		401					{object}	httpx.ErrorEnvelope	"invalid_signature"
