@@ -2,6 +2,7 @@ package contracts
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -36,4 +37,24 @@ type Notification struct {
 // repeated event returns nil without a second notice.
 type Notifier interface {
 	Notify(ctx context.Context, n Notification) error
+}
+
+// NotificationResponse is one entry in the inbox.
+type NotificationResponse struct {
+	ID        string           `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70"`
+	Type      NotificationType `json:"type" example:"security_alert" swaggertype:"string" enums:"welcome,verification_result,salary_received,disbursement_receipt,transfer_failed,monthly_summary,security_alert"`
+	Title     string           `json:"title" example:"New sign-in to your PaySplit account"`
+	Body      string           `json:"body" example:"A sign-in token for your PaySplit account was used twice, so we signed that session out."`
+	CreatedAt time.Time        `json:"created_at" example:"2026-12-12T09:00:00Z"`
+	// ReadAt is null until the notification is marked read.
+	ReadAt *time.Time `json:"read_at" example:"2026-12-12T09:05:00Z" extensions:"x-nullable"`
+}
+
+// NotificationPage is one page of the inbox, newest first.
+type NotificationPage struct {
+	Notifications []NotificationResponse `json:"notifications"`
+	// NextCursor fetches the next, older page; null on the last page.
+	NextCursor *string `json:"next_cursor" example:"MTc5NzA2NjAwMDAwMDAwMC4wMTkzZjBhMi03YzFlLTdiNTUtOWQyYS0zZjFjMmI0ZDVlNzA" extensions:"x-nullable"`
+	// UnreadCount covers the whole inbox, not just this page.
+	UnreadCount int `json:"unread_count" example:"3"`
 }

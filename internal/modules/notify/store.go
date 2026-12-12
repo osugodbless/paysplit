@@ -70,6 +70,60 @@ func (s *store) upsertPreference(ctx context.Context, userID uuid.UUID, t contra
 	return nil
 }
 
+func (s *store) listNotifications(ctx context.Context, userID uuid.UUID, after *position, unreadOnly bool, limit int) ([]Entry, error) {
+	var at *time.Time
+	var id uuid.UUID
+	if after != nil {
+		at, id = &after.CreatedAt, after.ID
+	}
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT id, type, title, body, created_at, read_at FROM notify.notifications
+		WHERE user_id = $1 AND type <> $2
+		  AND (NOT $3::bool OR read_at IS NULL)
+		  AND ($4::timestamptz IS NULL OR (created_at, id) < ($4, $5::uuid))
+		ORDER BY created_at DESC, id DESC
+		LIMIT $6`, userID, notInInbox, unreadOnly, at, id, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list notifications: %w", err)
+	}
+	entries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Entry])
+	if err != nil {
+		return nil, fmt.Errorf("list notifications: %w", err)
+	}
+	return entries, nil
+}
+
+func (s *store) unreadCount(ctx context.Context, userID uuid.UUID) (int, error) {
+	var n int
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT count(*) FROM notify.notifications
+		WHERE user_id = $1 AND read_at IS NULL AND type <> $2`, userID, notInInbox).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count unread notifications: %w", err)
+	}
+	return n, nil
+}
+
+func (s *store) markRead(ctx context.Context, userID, id uuid.UUID, now time.Time) (bool, error) {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE notify.notifications SET read_at = coalesce(read_at, $3)
+		WHERE id = $1 AND user_id = $2 AND type <> $4`, id, userID, now, notInInbox)
+	if err != nil {
+		return false, fmt.Errorf("mark notification read: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (s *store) markAllRead(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE notify.notifications SET read_at = $2
+		WHERE user_id = $1 AND read_at IS NULL AND type <> $3`, userID, now, notInInbox)
+	if err != nil {
+		return fmt.Errorf("mark all notifications read: %w", err)
+	}
+	return nil
+}
+
 // claimDue takes up to limit due rows, counts the attempt and pushes them
 // to leaseUntil. SKIP LOCKED lets several workers claim without overlap.
 func (s *store) claimDue(ctx context.Context, now, leaseUntil time.Time, limit int) ([]claimed, error) {

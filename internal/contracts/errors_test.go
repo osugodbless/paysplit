@@ -32,6 +32,7 @@ var domainErrors = []struct {
 	{"ErrInvalidVerificationCode", contracts.ErrInvalidVerificationCode, contracts.ErrInvalidInput, "invalid_verification_code", "the code is wrong or has expired; request a new one"},
 	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},
 	{"ErrInvalidSession", contracts.ErrInvalidSession, contracts.ErrUnauthenticated, "invalid_session", "the session is invalid or has expired; log in again"},
+	{"ErrNotificationNotFound", contracts.ErrNotificationNotFound, contracts.ErrNotFound, "notification_not_found", "notification not found"},
 	{"ErrSessionNotFound", contracts.ErrSessionNotFound, contracts.ErrNotFound, "session_not_found", "session not found"},
 	{"ErrLiveTokenExists", contracts.ErrLiveTokenExists, contracts.ErrConflict, "live_token_exists", "a live token already exists"},
 }

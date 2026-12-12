@@ -429,6 +429,178 @@
                 }
             }
         },
+        "/v1/notifications": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's notifications, newest first. Pass next_cursor from a page as cursor to get the next, older page; it is null on the last page. unread_count covers the whole inbox.\nEmail verification codes are sent by email only and never appear here.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "List notifications",
+                "operationId": "listNotifications",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "next_cursor from the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Only unread notifications",
+                        "name": "unread",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_NotificationPage"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input: limit, cursor or unread (see fields)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/notifications/read-all": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Marks every unread notification of the caller read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Mark all notifications read",
+                "operationId": "markAllNotificationsRead",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "unauthenticated or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/notifications/{id}/read": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Marks one of the caller's notifications read. Marking it again changes nothing and keeps the first read time. Another user's notification is not found.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Mark a notification read",
+                "operationId": "markNotificationRead",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Notification id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "unauthenticated or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "notification_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/readyz": {
             "get": {
                 "description": "200 when the database answers a ping within 2s. The failing check is logged, not returned.",
@@ -507,6 +679,68 @@
                 "message": {
                     "type": "string",
                     "example": "Email verified."
+                }
+            }
+        },
+        "contracts.NotificationPage": {
+            "type": "object",
+            "properties": {
+                "next_cursor": {
+                    "description": "NextCursor fetches the next, older page; null on the last page.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "MTc5NzA2NjAwMDAwMDAwMC4wMTkzZjBhMi03YzFlLTdiNTUtOWQyYS0zZjFjMmI0ZDVlNzA"
+                },
+                "notifications": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.NotificationResponse"
+                    }
+                },
+                "unread_count": {
+                    "description": "UnreadCount covers the whole inbox, not just this page.",
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
+        "contracts.NotificationResponse": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string",
+                    "example": "A sign-in token for your PaySplit account was used twice, so we signed that session out."
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70"
+                },
+                "read_at": {
+                    "description": "ReadAt is null until the notification is marked read.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-12T09:05:00Z"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "New sign-in to your PaySplit account"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "welcome",
+                        "verification_result",
+                        "salary_received",
+                        "disbursement_receipt",
+                        "transfer_failed",
+                        "monthly_summary",
+                        "security_alert"
+                    ],
+                    "example": "security_alert"
                 }
             }
         },
@@ -649,6 +883,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.MessageResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_NotificationPage": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.NotificationPage"
                 }
             }
         },

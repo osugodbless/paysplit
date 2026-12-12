@@ -44,7 +44,7 @@ func wire(mail config.MailConfig, pool *pgxpool.Pool, responder *httpx.Responder
 	})
 
 	return wired{
-		modules: []Module{accounts},
+		modules: []Module{accounts, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run},
 	}
 }
