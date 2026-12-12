@@ -793,12 +793,12 @@ func TestStoreUpdateProfile(t *testing.T) {
 	}
 	at := start.Add(time.Hour)
 	if err := s.UpdateProfile(t.Context(), u.ID, contracts.ProfileUpdate{
-		FirstName: "Augusta", LastName: "King", Country: "NG", Phone: "+2348031234567", At: at}); err != nil {
+		FirstName: "Augusta", LastName: "King", Country: "NG", Phone: "+2348031234567", SalaryDay: 25, At: at}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.GetUserByEmail(t.Context(), knownEmail)
 	if err != nil || got.FirstName != "Augusta" || got.LastName != "King" || got.Country != "NG" ||
-		got.Phone != "+2348031234567" || !got.UpdatedAt.Equal(at) {
+		got.Phone != "+2348031234567" || got.SalaryDay != 25 || !got.UpdatedAt.Equal(at) {
 		t.Errorf("after update: %+v, %v", got, err)
 	}
 	if err := s.UpdateProfile(t.Context(), uuid.Must(uuid.NewV7()), contracts.ProfileUpdate{FirstName: "A", LastName: "B", At: at}); !errors.Is(err, contracts.ErrUserNotFound) {
@@ -810,6 +810,7 @@ func TestStoreUpdateProfile(t *testing.T) {
 		{FirstName: "A", LastName: "B", Phone: "+2348031234567", At: at},
 		{FirstName: "A", LastName: "B", Country: "ng", Phone: "+2348031234567", At: at},
 		{FirstName: "A", LastName: "B", Country: "NG", Phone: "08031234567", At: at},
+		{FirstName: "A", LastName: "B", SalaryDay: 32, At: at},
 	} {
 		if err := s.UpdateProfile(t.Context(), u.ID, bad); err == nil {
 			t.Errorf("UpdateProfile(%+v) = nil", bad)

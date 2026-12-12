@@ -545,7 +545,7 @@ func (s *memStore) UpdateProfile(_ context.Context, id uuid.UUID, p contracts.Pr
 	}
 	for _, u := range s.users {
 		if u.ID == id {
-			u.FirstName, u.LastName, u.Country, u.Phone, u.UpdatedAt = p.FirstName, p.LastName, p.Country, p.Phone, p.At
+			u.FirstName, u.LastName, u.Country, u.Phone, u.SalaryDay, u.UpdatedAt = p.FirstName, p.LastName, p.Country, p.Phone, p.SalaryDay, p.At
 			return nil
 		}
 	}

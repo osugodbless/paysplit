@@ -22,7 +22,7 @@ type store struct {
 const userColumns = `id, first_name, last_name, email, password_hash, email_verified_at, created_at, updated_at, role`
 
 // userSelect reads userColumns plus the profile, in contracts.User order.
-const userSelect = userColumns + `, COALESCE(country, ''), COALESCE(phone, '')`
+const userSelect = userColumns + `, COALESCE(country, ''), COALESCE(phone, ''), COALESCE(salary_day, 0)`
 
 // CreateUser uses ON CONFLICT so a taken email doesn't abort the
 // surrounding transaction.
@@ -334,8 +334,9 @@ func (s *store) SessionHistory(ctx context.Context, userID uuid.UUID, userAgent 
 func (s *store) UpdateProfile(ctx context.Context, userID uuid.UUID, u contracts.ProfileUpdate) error {
 	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		UPDATE auth.users
-		SET first_name = $2, last_name = $3, country = NULLIF($4, ''), phone = NULLIF($5, ''), updated_at = $6
-		WHERE id = $1`, userID, u.FirstName, u.LastName, u.Country, u.Phone, u.At)
+		SET first_name = $2, last_name = $3, country = NULLIF($4, ''), phone = NULLIF($5, ''),
+		    salary_day = NULLIF($6, 0), updated_at = $7
+		WHERE id = $1`, userID, u.FirstName, u.LastName, u.Country, u.Phone, u.SalaryDay, u.At)
 	if err != nil {
 		return fmt.Errorf("update profile: %w", err)
 	}

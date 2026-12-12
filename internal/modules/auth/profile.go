@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/validator"
@@ -23,15 +25,20 @@ func (s *AuthService) Profile(ctx context.Context, p contracts.Principal) (*cont
 	if err != nil {
 		return nil, fmt.Errorf("profile: %w", err)
 	}
-	return &contracts.Profile{User: *user, Onboarding: progress}, nil
+	profile := &contracts.Profile{User: *user, Onboarding: progress}
+	if user.SalaryDay != 0 {
+		next := nextSalaryDate(user.SalaryDay, s.clock.Now())
+		profile.NextSalaryDate = &next
+	}
+	return profile, nil
 }
 
 // UpdateProfile changes the fields that are set. Country and phone are
 // checked together: a new country needs a phone valid there, and a new
 // phone is checked against the new or current country.
 func (s *AuthService) UpdateProfile(ctx context.Context, p contracts.Principal, in contracts.UpdateProfileInput) (*contracts.Profile, error) {
-	if in.FirstName == nil && in.LastName == nil && in.Country == nil && in.Phone == nil {
-		return nil, validator.NewValidatorError(map[string]string{"body": "Send at least one of first_name, last_name, country or phone"})
+	if in.FirstName == nil && in.LastName == nil && in.Country == nil && in.Phone == nil && in.SalaryDay == nil {
+		return nil, validator.NewValidatorError(map[string]string{"body": "Send at least one of first_name, last_name, country, phone or salary_day"})
 	}
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
 		if err := s.store.LockUser(ctx, p.UserID); err != nil {
@@ -67,7 +74,7 @@ func (s *AuthService) UpdateProfile(ctx context.Context, p contracts.Principal, 
 // applyProfile validates in against the current user and returns the new
 // state and the names of the fields that change.
 func applyProfile(user *contracts.User, in contracts.UpdateProfileInput) (contracts.ProfileUpdate, []string, error) {
-	next := contracts.ProfileUpdate{FirstName: user.FirstName, LastName: user.LastName, Country: user.Country, Phone: user.Phone}
+	next := contracts.ProfileUpdate{FirstName: user.FirstName, LastName: user.LastName, Country: user.Country, Phone: user.Phone, SalaryDay: user.SalaryDay}
 	v := validator.NewValidator()
 	if in.FirstName != nil {
 		next.FirstName = strings.TrimSpace(*in.FirstName)
@@ -105,6 +112,10 @@ func applyProfile(user *contracts.User, in contracts.UpdateProfileInput) (contra
 			}
 		}
 	}
+	if in.SalaryDay != nil {
+		next.SalaryDay = *in.SalaryDay
+		v.Check(next.SalaryDay >= 1 && next.SalaryDay <= 31, "salary_day", "Salary day must be a day of the month from 1 to 31")
+	}
 	if !v.Valid() {
 		return next, nil, validator.NewValidatorError(v.Errors)
 	}
@@ -115,6 +126,7 @@ func applyProfile(user *contracts.User, in contracts.UpdateProfileInput) (contra
 	}{
 		{"first_name", user.FirstName, next.FirstName}, {"last_name", user.LastName, next.LastName},
 		{"country", user.Country, next.Country}, {"phone", user.Phone, next.Phone},
+		{"salary_day", strconv.Itoa(user.SalaryDay), strconv.Itoa(next.SalaryDay)},
 	} {
 		if f.old != f.new {
 			changed = append(changed, f.name)
@@ -157,9 +169,18 @@ func (s *AuthService) AddOnboardingCheck(c contracts.OnboardingCheck) error {
 
 func profileResponse(p *contracts.Profile) contracts.ProfileResponse {
 	u := p.User
-	return contracts.ProfileResponse{
+	r := contracts.ProfileResponse{
 		ID: u.ID, FirstName: u.FirstName, LastName: u.LastName, Email: u.Email,
 		EmailVerified: u.EmailVerifiedAt != nil, Role: u.Role, Country: u.Country,
 		Phone: maskPhone(u.Phone), CreatedAt: u.CreatedAt, Onboarding: p.Onboarding,
 	}
+	if u.SalaryDay != 0 {
+		day := u.SalaryDay
+		r.SalaryDay = &day
+	}
+	if p.NextSalaryDate != nil {
+		d := p.NextSalaryDate.Format(time.DateOnly)
+		r.NextSalaryDate = &d
+	}
+	return r
 }

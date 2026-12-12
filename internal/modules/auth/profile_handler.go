@@ -11,7 +11,7 @@ import (
 //
 //	@Summary		Get the caller's profile
 //	@ID				getProfile
-//	@Description	Returns the signed-in user's profile with the phone number masked, and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.
+//	@Description	Returns the signed-in user's profile with the phone number masked, the expected salary day with the next expected date (Lagos time, an estimate only), and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.
 //	@Description	Clients resume onboarding at next_step; completed steps are never repeated.
 //	@Tags			profile
 //	@Produce		json
@@ -37,6 +37,7 @@ func (h *Handler) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 //	@ID				updateProfile
 //	@Description	Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.
 //	@Description	Only Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.
+//	@Description	salary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.
 //	@Description	Every change is recorded in the audit log with the names of the fields changed, never their values.
 //	@Tags			profile
 //	@Accept			json

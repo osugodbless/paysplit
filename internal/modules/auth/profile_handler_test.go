@@ -18,7 +18,8 @@ func TestHandleProfile(t *testing.T) {
 	rec := e.send(t, http.MethodGet, "/v1/me", "", bearer)
 	var got contracts.ProfileResponse
 	if err := json.Unmarshal(decode(t, rec.Body.Bytes()).Data, &got); rec.Code != 200 || err != nil ||
-		got.Email != knownEmail || !got.EmailVerified || got.Country != "" || got.Phone != "" || got.Onboarding.NextStep != "profile" {
+		got.Email != knownEmail || !got.EmailVerified || got.Country != "" || got.Phone != "" || got.Onboarding.NextStep != "profile" ||
+		got.SalaryDay != nil || got.NextSalaryDate != nil || !strings.Contains(rec.Body.String(), `"next_salary_date":null`) {
 		t.Fatalf("get: %d %s", rec.Code, rec.Body)
 	}
 
@@ -29,6 +30,17 @@ func TestHandleProfile(t *testing.T) {
 	}
 	if b := rec.Body.String(); strings.Contains(b, "8031234567") || strings.Contains(b, "password") {
 		t.Errorf("response leaks the phone or a password field: %s", b)
+	}
+
+	rec = e.send(t, http.MethodPatch, "/v1/me", `{"salary_day":25}`, bearer)
+	var raw map[string]any
+	if err := json.Unmarshal(decode(t, rec.Body.Bytes()).Data, &raw); rec.Code != 200 || err != nil ||
+		raw["salary_day"] != float64(25) || raw["next_salary_date"] == nil {
+		t.Errorf("salary day: %d %s", rec.Code, rec.Body)
+	}
+	rec = e.send(t, http.MethodPatch, "/v1/me", `{"salary_day":"25"}`, bearer)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("string salary day: %d", rec.Code)
 	}
 
 	for _, tt := range []struct {

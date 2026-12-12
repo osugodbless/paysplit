@@ -693,7 +693,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the signed-in user's profile with the phone number masked, and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.\nClients resume onboarding at next_step; completed steps are never repeated.",
+                "description": "Returns the signed-in user's profile with the phone number masked, the expected salary day with the next expected date (Lagos time, an estimate only), and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.\nClients resume onboarding at next_step; completed steps are never repeated.",
                 "produces": [
                     "application/json"
                 ],
@@ -735,7 +735,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nEvery change is recorded in the audit log with the names of the fields changed, never their values.",
+                "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1210,6 +1210,11 @@
                     "type": "string",
                     "example": "Lovelace"
                 },
+                "next_salary_date": {
+                    "description": "The next expected salary date in Lagos time (YYYY-MM-DD), today\nincluded; null until salary_day is set. An estimate, not a payment.",
+                    "type": "string",
+                    "example": "2026-12-25"
+                },
                 "onboarding": {
                     "$ref": "#/definitions/contracts.OnboardingProgress"
                 },
@@ -1225,6 +1230,11 @@
                         "admin"
                     ],
                     "example": "user"
+                },
+                "salary_day": {
+                    "description": "Null until set.",
+                    "type": "integer",
+                    "example": 25
                 }
             }
         },
@@ -1354,6 +1364,13 @@
                     "description": "A Nigerian mobile number: 08031234567, +2348031234567 or 2348031234567.\nSpaces, dashes and brackets are ignored.",
                     "type": "string",
                     "example": "0803 123 4567"
+                },
+                "salary_day": {
+                    "description": "Day of the month salary is expected, 1 to 31. A day a month doesn't\nhave falls on its last day. An estimate only: it triggers nothing.",
+                    "type": "integer",
+                    "maximum": 31,
+                    "minimum": 1,
+                    "example": 25
                 }
             }
         },

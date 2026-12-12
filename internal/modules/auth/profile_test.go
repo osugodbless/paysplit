@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -61,7 +62,7 @@ func TestUpdateProfileRejects(t *testing.T) {
 		field   string
 		message string
 	}{
-		{"empty body", nil, contracts.UpdateProfileInput{}, "body", "Send at least one of first_name, last_name, country or phone"},
+		{"empty body", nil, contracts.UpdateProfileInput{}, "body", "Send at least one of first_name, last_name, country, phone or salary_day"},
 		{"phone without country", nil, contracts.UpdateProfileInput{Phone: ptr("08031234567")}, "country", "Choose a country before adding a phone number"},
 		{"country without phone", nil, contracts.UpdateProfileInput{Country: ptr("NG")}, "phone", "Enter a phone number for the new country"},
 		{"unsupported country", nil, contracts.UpdateProfileInput{Country: ptr("GH"), Phone: ptr("0241234567")}, "country", "PaySplit isn't available in this country yet"},
@@ -151,5 +152,34 @@ func TestOnboardingProgress(t *testing.T) {
 	_ = e2.svc.AddOnboardingCheck(stubCheck{step: contracts.StepKYC, err: boom})
 	if _, err := e2.svc.Profile(t.Context(), contracts.Principal{UserID: u2.ID}); !errors.Is(err, boom) {
 		t.Errorf("failing check: %v", err)
+	}
+}
+
+func TestSalaryDay(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	user := e.withVerifiedUser(t)
+	p := contracts.Principal{UserID: user.ID}
+	if got, err := e.svc.Profile(t.Context(), p); err != nil || got.NextSalaryDate != nil || got.User.SalaryDay != 0 {
+		t.Fatalf("unset: %+v, %v", got, err)
+	}
+	e.clock.Set(time.Date(2027, 1, 31, 23, 30, 0, 0, time.UTC)) // already February 1 in Lagos
+	day := 31
+	got, err := e.svc.UpdateProfile(t.Context(), p, contracts.UpdateProfileInput{SalaryDay: &day})
+	if err != nil || got.User.SalaryDay != 31 || got.NextSalaryDate.Format(time.DateOnly) != "2027-02-28" {
+		t.Fatalf("set 31: %+v, %v", got, err)
+	}
+	if ev := e.auditor.Events(); ev[len(ev)-1].Metadata["fields"] != "salary_day" {
+		t.Errorf("audit: %+v", ev[len(ev)-1])
+	}
+	for _, bad := range []int{0, 32, -1} {
+		d := bad
+		_, err := e.svc.UpdateProfile(t.Context(), p, contracts.UpdateProfileInput{SalaryDay: &d})
+		if fieldErrors(t, err)["salary_day"] != "Salary day must be a day of the month from 1 to 31" {
+			t.Errorf("day %d: %v", bad, err)
+		}
+	}
+	if after, _ := e.store.GetUserByID(t.Context(), user.ID); after.SalaryDay != 31 {
+		t.Errorf("a rejected day changed the user: %d", after.SalaryDay)
 	}
 }

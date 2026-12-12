@@ -219,4 +219,7 @@ type User struct {
 	// profile is set up, and set together.
 	Country string
 	Phone   string
+	// SalaryDay is the day of the month salary is expected, 1 to 31, or 0
+	// when not set.
+	SalaryDay int
 }

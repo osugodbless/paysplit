@@ -25,6 +25,8 @@ type OnboardingCheck interface {
 type Profile struct {
 	User       User
 	Onboarding OnboardingProgress
+	// NextSalaryDate is nil until a salary day is set.
+	NextSalaryDate *time.Time
 }
 
 type OnboardingProgress struct {
@@ -45,6 +47,7 @@ type UpdateProfileInput struct {
 	LastName  *string
 	Country   *string
 	Phone     *string
+	SalaryDay *int
 }
 
 // ProfileUpdate is the complete new state the store writes.
@@ -53,6 +56,7 @@ type ProfileUpdate struct {
 	LastName  string
 	Country   string
 	Phone     string
+	SalaryDay int
 	At        time.Time
 }
 
@@ -64,6 +68,9 @@ type UpdateProfileRequest struct {
 	// A Nigerian mobile number: 08031234567, +2348031234567 or 2348031234567.
 	// Spaces, dashes and brackets are ignored.
 	Phone *string `json:"phone,omitempty" example:"0803 123 4567"`
+	// Day of the month salary is expected, 1 to 31. A day a month doesn't
+	// have falls on its last day. An estimate only: it triggers nothing.
+	SalaryDay *int `json:"salary_day,omitempty" example:"25" minimum:"1" maximum:"31"`
 }
 
 type ProfileResponse struct {
@@ -76,7 +83,12 @@ type ProfileResponse struct {
 	// Empty until the profile is set up.
 	Country string `json:"country" example:"NG"`
 	// Masked: the country code and the last four digits only.
-	Phone      string             `json:"phone" example:"+234******4567"`
-	CreatedAt  time.Time          `json:"created_at" example:"2026-12-12T09:00:00Z"`
-	Onboarding OnboardingProgress `json:"onboarding"`
+	Phone string `json:"phone" example:"+234******4567"`
+	// Null until set.
+	SalaryDay *int `json:"salary_day" example:"25"`
+	// The next expected salary date in Lagos time (YYYY-MM-DD), today
+	// included; null until salary_day is set. An estimate, not a payment.
+	NextSalaryDate *string            `json:"next_salary_date" example:"2026-12-25"`
+	CreatedAt      time.Time          `json:"created_at" example:"2026-12-12T09:00:00Z"`
+	Onboarding     OnboardingProgress `json:"onboarding"`
 }
