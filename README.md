@@ -135,6 +135,30 @@ curl -X POST localhost:8080/v1/auth/logout -H 'Authorization: Bearer <access_tok
 - **Logout:** `logout` ends the caller's login and leaves other devices signed in; `logout-all` ends every session of the account.
 - **Errors:** no or malformed `Authorization` header: `401 unauthenticated`. Unknown, expired, used or revoked token: `401 invalid_session`. Both send a `WWW-Authenticate: Bearer` challenge.
 - **Protecting a route:** wrap the handler in `httpx.RequireAuth(verifier, responder)` and read the caller with `httpx.PrincipalFrom(r.Context())`. The verifier is the auth module's `SessionVerifier()`. Take the user id from the principal, never from the request.
+- **Lockout:** 5 wrong passwords in a row pause sign-in for 15 minutes and email the owner once. During the pause even the right password gets the same `401 invalid_credentials`, so a lock doesn't reveal that the email has an account. A successful login or a password reset clears the count.
+- **New-device alert:** a login from a user agent the account hasn't signed in from in 90 days emails the owner. The very first login doesn't. Refreshed sessions keep the device they started on.
+
+#### Passwords
+
+```sh
+curl -X POST localhost:8080/v1/auth/password/forgot -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com"}'
+# 202 for every valid email, registered or not
+
+curl -X POST localhost:8080/v1/auth/password/reset -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com", "code": "042917", "password": "new-horse-battery-staple", "confirm_password": "new-horse-battery-staple"}'
+# 200; 400 invalid_reset_code for an unknown email or a bad code
+
+curl -X POST localhost:8080/v1/auth/password/change -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"current_password": "correct-horse-battery", "new_password": "new-horse-battery-staple", "confirm_password": "new-horse-battery-staple"}'
+# 204
+```
+
+- **Reset codes** work like verification codes: 6 digits, 15 minutes, one use, burned after 5 wrong tries, at most one a minute and 10 a day. A reset code can't verify an email and a verification code can't reset a password. With the log mailer, read it with `SELECT body FROM notify.notifications WHERE type = 'password_reset' ORDER BY created_at DESC LIMIT 1;`.
+- **Reset** signs out every device, clears a lockout, marks the email verified (the code proves it) and emails a security alert.
+- **Change** needs the current password (a wrong one is a `current_password` field error), keeps the caller signed in, signs out every other login and emails a security alert.
+- New passwords follow the signup rules. Every step is in the audit log: `auth.login_failed`, `auth.account_locked`, `auth.password_reset`, `auth.reset_code_burned`, `auth.password_changed`.
 
 ### Middleware
 
