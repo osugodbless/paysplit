@@ -56,6 +56,8 @@ type Session struct {
 	CreatedAt        time.Time
 	RotatedAt        *time.Time
 	RevokedAt        *time.Time
+	// ParentID is the session this one replaced; nil for a login.
+	ParentID *uuid.UUID
 }
 
 type RefreshRequest struct {

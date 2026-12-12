@@ -171,7 +171,7 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 //	@Summary		Refresh a session
 //	@ID				refreshSession
 //	@Description	Swaps a refresh token for a new access and refresh token. Each refresh token works once.
-//	@Description	Using a refresh token a second time signs out its whole login and emails the owner a security alert, so a client must store the new pair before using it.
+//	@Description	A client that lost the response may send the same refresh token again within 30 seconds and gets a new pair, as long as it has not used the pair it lost. Any other second use of a refresh token signs out its whole login and emails the owner a security alert.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json

@@ -125,7 +125,8 @@ func TestRefreshRotates(t *testing.T) {
 		t.Errorf("second pair = %+v, first = %+v", second, first)
 	}
 	ss := e.store.allSessions()
-	if len(ss) != 2 || ss[0].RotatedAt == nil || ss[1].RotatedAt != nil || ss[0].FamilyID != ss[1].FamilyID {
+	if len(ss) != 2 || ss[0].RotatedAt == nil || ss[1].RotatedAt != nil || ss[0].FamilyID != ss[1].FamilyID ||
+		ss[0].ParentID != nil || ss[1].ParentID == nil || *ss[1].ParentID != ss[0].ID {
 		t.Fatalf("sessions = %+v", ss)
 	}
 	if _, err := e.principal(t, first.AccessToken); err != contracts.ErrInvalidSession {
@@ -163,6 +164,7 @@ func TestRefreshReuseRevokesFamily(t *testing.T) {
 		t.Fatal(err)
 	}
 	*e.auditor = fakes.Auditor{}
+	e.clock.Advance(refreshGrace)
 
 	if _, err := e.svc.Refresh(t.Context(), first.RefreshToken); err != contracts.ErrInvalidSession {
 		t.Fatalf("reused refresh = %v, want ErrInvalidSession", err)
@@ -362,5 +364,83 @@ func TestRefreshAfterTheUserIsDeleted(t *testing.T) {
 	e.svc.store = deletedUserStore{e.store}
 	if _, err := e.svc.Refresh(t.Context(), pair.RefreshToken); err != contracts.ErrInvalidSession {
 		t.Errorf("Refresh() = %v, want exactly ErrInvalidSession", err)
+	}
+}
+
+func TestRefreshGracePeriod(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// before runs after the first refresh and returns the token to retry.
+		before    func(t *testing.T, e *env, login, first contracts.TokenPair) string
+		wantRetry bool
+	}{
+		{"retry at once", func(_ *testing.T, _ *env, login, _ contracts.TokenPair) string {
+			return login.RefreshToken
+		}, true},
+		{"retry 1ns before the grace ends", func(_ *testing.T, e *env, login, _ contracts.TokenPair) string {
+			e.clock.Advance(refreshGrace - time.Nanosecond)
+			return login.RefreshToken
+		}, true},
+		{"retry when the grace ends", func(_ *testing.T, e *env, login, _ contracts.TokenPair) string {
+			e.clock.Advance(refreshGrace)
+			return login.RefreshToken
+		}, false},
+		{"retry after a successful retry", func(t *testing.T, e *env, login, _ contracts.TokenPair) string {
+			if _, err := e.svc.Refresh(t.Context(), login.RefreshToken); err != nil {
+				t.Fatal(err)
+			}
+			return login.RefreshToken
+		}, true},
+		{"the replacement was already used", func(t *testing.T, e *env, login, first contracts.TokenPair) string {
+			if _, err := e.svc.Refresh(t.Context(), first.RefreshToken); err != nil {
+				t.Fatal(err)
+			}
+			return login.RefreshToken
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			e.withVerifiedUser(t)
+			login := e.login(t)
+			first, err := e.svc.Refresh(t.Context(), login.RefreshToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			token := tt.before(t, e, login, first)
+
+			got, err := e.svc.Refresh(t.Context(), token)
+			if !tt.wantRetry {
+				if err != contracts.ErrInvalidSession {
+					t.Fatalf("Refresh() = %v, want ErrInvalidSession", err)
+				}
+				if _, err := e.principal(t, first.AccessToken); err != contracts.ErrInvalidSession {
+					t.Errorf("first refresh's token after reuse = %v, want revoked", err)
+				}
+				if len(e.notifier.Sent()) != 1 {
+					t.Errorf("notices = %+v, want one security alert", e.notifier.Sent())
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Refresh() = %v, want a new pair", err)
+			}
+			for name, access := range map[string]string{"retry": got.AccessToken, "first refresh": first.AccessToken} {
+				if _, err := e.principal(t, access); err != nil {
+					t.Errorf("%s access token = %v, want valid", name, err)
+				}
+			}
+			if !got.RefreshExpiresAt.Equal(login.RefreshExpiresAt) {
+				t.Errorf("login end moved to %v", got.RefreshExpiresAt)
+			}
+			if len(e.notifier.Sent()) != 0 {
+				t.Errorf("a retry sent %+v", e.notifier.Sent())
+			}
+			if _, err := e.svc.Refresh(t.Context(), got.RefreshToken); err != nil {
+				t.Errorf("refreshing the retry's token = %v", err)
+			}
+		})
 	}
 }

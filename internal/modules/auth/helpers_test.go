@@ -234,6 +234,20 @@ func (s *memStore) MarkSessionRotated(_ context.Context, id uuid.UUID, at time.T
 	return contracts.ErrSessionNotFound
 }
 
+func (s *memStore) ReplacementRotated(_ context.Context, id uuid.UUID) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return false, s.err
+	}
+	for _, ss := range s.sessions {
+		if ss.ParentID != nil && *ss.ParentID == id && ss.RotatedAt != nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (s *memStore) revokeWhere(at time.Time, match func(*contracts.Session) bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

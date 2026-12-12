@@ -166,14 +166,14 @@ func (s *store) LockUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const sessionColumns = `id, family_id, user_id, access_hash, refresh_hash, access_expires_at,
-	refresh_expires_at, created_at, rotated_at, revoked_at`
+	refresh_expires_at, created_at, rotated_at, revoked_at, parent_id`
 
 func (s *store) CreateSession(ctx context.Context, ss *contracts.Session) error {
 	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO auth.sessions (`+sessionColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		ss.ID, ss.FamilyID, ss.UserID, ss.AccessHash, ss.RefreshHash, ss.AccessExpiresAt,
-		ss.RefreshExpiresAt, ss.CreatedAt, ss.RotatedAt, ss.RevokedAt)
+		ss.RefreshExpiresAt, ss.CreatedAt, ss.RotatedAt, ss.RevokedAt, ss.ParentID)
 	if err != nil {
 		return fmt.Errorf("create session: %w", err)
 	}
@@ -219,6 +219,16 @@ func (s *store) MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Ti
 		return contracts.ErrSessionNotFound
 	}
 	return nil
+}
+
+func (s *store) ReplacementRotated(ctx context.Context, id uuid.UUID) (bool, error) {
+	var rotated bool
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM auth.sessions WHERE parent_id = $1 AND rotated_at IS NOT NULL)`, id).Scan(&rotated)
+	if err != nil {
+		return false, fmt.Errorf("check replacement: %w", err)
+	}
+	return rotated, nil
 }
 
 func (s *store) RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error {
