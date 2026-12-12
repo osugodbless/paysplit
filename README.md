@@ -178,6 +178,21 @@ curl -X POST localhost:8080/v1/auth/password/change -H 'Authorization: Bearer <a
 - **Change** needs the current password (a wrong one is a `current_password` field error), keeps the caller signed in, signs out every other login and emails a security alert.
 - New passwords follow the signup rules. Every step is in the audit log: `auth.login_failed`, `auth.account_locked`, `auth.password_reset`, `auth.reset_code_burned`, `auth.password_changed`.
 
+### Profile and onboarding
+
+```sh
+curl localhost:8080/v1/me -H 'Authorization: Bearer <access_token>'
+
+curl -X PATCH localhost:8080/v1/me -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' -d '{"country": "NG", "phone": "0803 123 4567"}'
+```
+
+- `PATCH` changes only the fields sent (`first_name`, `last_name`, `country`, `phone`); at least one is required, and anything else is a `malformed_body`. Email and role can't be changed here.
+- Country and phone go together: a phone needs a country, and a new country needs a phone valid there. Only Nigeria (`NG`) is supported for now. Nigerian mobile numbers are accepted as `0803 123 4567`, `+234 803 123 4567` or `2348031234567` and stored as E.164 (`+2348031234567`). Country rules live in `internal/modules/auth/phone.go`.
+- Responses mask the phone to the country code and last four digits: `+234******4567`.
+- `onboarding` lists the steps `email`, `profile`, `kyc` and `salary_account` in order, with `next_step` (the first not done) and `complete`. Clients resume at `next_step`. A module that owns a step reports it through `contracts.OnboardingCheck`, registered with the auth module's `AddOnboardingCheck` while wiring.
+- Every change writes `auth.profile_updated` to the audit log with the changed field names, never their values.
+
 ### Middleware
 
 Every request passes through, outermost first: request ID, access log (method, path without the query string, status, bytes, duration, client IP, request ID), panic recovery (500 envelope, stack logged), security headers (`no-store`, `nosniff`, HSTS, deny framing), CORS (only for `CORS_ALLOWED_ORIGINS`, never with credentials) and an 8s deadline on the request context.
