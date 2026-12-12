@@ -10,6 +10,7 @@ Each endpoint's method, path and parameters come from the Paystack MCP (`get_pay
 | GET | /bank/resolve | `bank_resolveAccountNumber` | Confirm the account name behind an account number before a beneficiary is saved | None (read only) | `paystack.Client.ResolveAccount` | 2026-12-12 |
 | POST | /customer | `customer_create` | Register the user as a Paystack customer, the owner of their salary account | Creates a customer on the test integration; the same email returns the existing customer | `paystack.Client.OpenDedicatedAccount` | 2026-12-12 |
 | POST | /dedicated_account | `dedicatedAccount_create` | Open the user's dedicated virtual account, where their salary is paid | Assigns a test-bank account number to the customer; asking again for the same customer returns the same account. No money moves | `paystack.Client.OpenDedicatedAccount` | 2026-12-12 |
+| GET | /transaction/verify/{reference} | `transaction_verify` | Confirm a payment from a `charge.success` event before its income is recorded: status, amount, currency and customer come from this call, never from the event body | None (read only) | `paystack.Client.VerifyTransaction` | 2026-12-12 |
 | POST | /transferrecipient | `transferrecipient_create` | Register a beneficiary's account as a transfer recipient so transfers can be sent to it | Creates a transfer recipient on the test integration; a duplicate account number returns the existing recipient | `paystack.Client.CreateRecipient` | 2026-12-12 |
 
 Also approved on 2026-12-12 but not called, because the two calls above already return the existing customer and account on a retry: `GET /dedicated_account` (`dedicatedAccount_list`, filtered by customer) and `GET /dedicated_account/available_providers` (`dedicatedAccount_availableProviders`). Add them to the table and the allowlist before calling them.
@@ -22,6 +23,7 @@ Every response is `{"status": bool, "message": string, "data": ...}`. On failure
 - `GET /bank/resolve`: `data` is `{"account_number", "account_name"}`.
 - `POST /customer`: `data` holds `id` (integer), `customer_code` (`CUS_...`), `email`, `first_name`, `last_name` and `phone`.
 - `POST /dedicated_account`: `data` holds `id` (integer), `account_number`, `account_name`, `active`, `assigned`, `currency`, `bank` (`name`, `id`, `slug`) and `customer` (`id`, `customer_code`, ...).
+- `GET /transaction/verify/{reference}`: `data` is the transaction, the same object a `charge.success` event carries: `id` (integer), `status` (`success` once paid), `reference`, `amount` (kobo), `currency`, `channel`, `paid_at`, and `customer` with `customer_code`. An unknown reference is `{"status": false, "message": "Transaction reference not found.", "type": "validation_error", "code": "transaction_not_found"}` (seen in test mode). The success shape is from the `charge.success` sample in the event payloads; no paid test transaction was available to check it against.
 - `POST /transferrecipient`: `data` holds `recipient_code`, `name`, `active`, `currency` and `details` (`account_number`, `account_name`, `bank_code`, `bank_name`).
 
 ## Dedicated accounts in test mode
@@ -49,3 +51,7 @@ Events PaySplit expects (handlers are registered by the modules that own them):
 | `transfer.reversed` | A transfer was reversed |
 
 An event with no handler is stored and marked ignored.
+
+### Salary pay-ins
+
+The salary module handles `charge.success`. It reads only `data.reference` from the event, then calls `GET /transaction/verify/{reference}` and records an income only when Paystack reports `status` `success` in `NGN` for a customer code that belongs to an active salary account. PaySplit creates Paystack customers only for salary accounts, so every confirmed payment to one of them counts as salary. The reference is unique per income, so a repeated event, or the same payment under another event id, never records a second income.
