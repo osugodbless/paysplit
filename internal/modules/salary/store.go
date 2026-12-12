@@ -127,3 +127,41 @@ func (s *store) incomeByReference(ctx context.Context, reference string) (*incom
 	}
 	return &in, nil
 }
+
+// lockIncome returns the user's income with the ledger account it was
+// credited to, and locks it until the transaction ends.
+func (s *store) lockIncome(ctx context.Context, userID, incomeID uuid.UUID) (income, bool, uuid.UUID, error) {
+	var in income
+	var split bool
+	var ledgerID *uuid.UUID
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT i.id, i.user_id, i.provider_reference, i.provider_transaction_id, i.amount, i.currency, i.channel, i.paid_at,
+		       i.journal_id, i.created_at, i.split_status = 'split', a.ledger_account_id
+		  FROM salary.incomes i JOIN salary.accounts a ON a.user_id = i.user_id
+		 WHERE i.id = $1 AND i.user_id = $2
+		   FOR UPDATE OF i`, incomeID, userID).
+		Scan(&in.ID, &in.UserID, &in.Reference, &in.TransactionID, &in.Amount, &in.Currency, &in.Channel, &in.PaidAt,
+			&in.JournalID, &in.CreatedAt, &split, &ledgerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return income{}, false, uuid.Nil, contracts.ErrSalaryIncomeNotFound
+	}
+	if err != nil {
+		return income{}, false, uuid.Nil, fmt.Errorf("lock income: %w", err)
+	}
+	if ledgerID == nil {
+		return income{}, false, uuid.Nil, fmt.Errorf("lock income: salary account of income %s has no ledger account", incomeID)
+	}
+	return in, split, *ledgerID, nil
+}
+
+func (s *store) markSplit(ctx context.Context, incomeID uuid.UUID) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx,
+		`UPDATE salary.incomes SET split_status = 'split' WHERE id = $1 AND split_status = 'unsplit'`, incomeID)
+	if err != nil {
+		return fmt.Errorf("mark income split: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrIncomeAlreadySplit
+	}
+	return nil
+}
