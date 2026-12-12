@@ -94,6 +94,10 @@ func TestVerificationFlow(t *testing.T) {
 		t.Fatalf("unverified eligibility %+v", el)
 	}
 
+	check := onboarding{e.svc}
+	if done, err := check.StepDone(ctx, u); check.Step() != contracts.StepKYC || done || err != nil {
+		t.Fatalf("onboarding step %s done=%v before verifying, %v", check.Step(), done, err)
+	}
 	if err := e.svc.Begin(ctx, u, "bvn", "22222222229"); err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +130,9 @@ func TestVerificationFlow(t *testing.T) {
 	}
 	if err := e.svc.RequireFinancial(ctx, u); err != nil {
 		t.Fatalf("approved user refused: %v", err)
+	}
+	if done, err := check.StepDone(ctx, u); !done || err != nil {
+		t.Fatalf("onboarding step not done after approval: %v", err)
 	}
 	_, st = e.status(u)
 	_ = json.Unmarshal(st["eligibility"], &el)

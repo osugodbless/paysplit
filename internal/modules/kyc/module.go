@@ -3,7 +3,10 @@
 package kyc
 
 import (
+	"context"
 	"net/http"
+
+	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/database"
@@ -38,4 +41,16 @@ func (m *Module) Eligibility() contracts.Eligibility { return m.service }
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/kyc/status", authed(http.HandlerFunc(m.handler.handleStatus)))
+}
+
+// OnboardingCheck reports the kyc onboarding step, done once approved.
+func (m *Module) OnboardingCheck() contracts.OnboardingCheck { return onboarding{m.service} }
+
+type onboarding struct{ s *Service }
+
+func (onboarding) Step() string { return contracts.StepKYC }
+
+func (o onboarding) StepDone(ctx context.Context, userID uuid.UUID) (bool, error) {
+	p, err := o.s.store.get(ctx, userID)
+	return err == nil && p.Status == contracts.KYCApproved, err
 }
