@@ -15,6 +15,29 @@ type PaymentProvider interface {
 	// CreateRecipient registers a bank account for transfers. Registering
 	// the same account again returns the same recipient.
 	CreateRecipient(ctx context.Context, in RecipientInput) (Recipient, error)
+	// OpenDedicatedAccount registers the customer and opens their dedicated
+	// virtual account. Calling it again for the same email returns the
+	// same customer and account, so a retry never opens a second one.
+	OpenDedicatedAccount(ctx context.Context, in DedicatedAccountInput) (DedicatedAccount, error)
+}
+
+type DedicatedAccountInput struct {
+	Email     string
+	FirstName string
+	LastName  string
+	// Phone is E.164, e.g. +2348012345678.
+	Phone string
+}
+
+type DedicatedAccount struct {
+	// CustomerCode identifies the account's owner to the provider, e.g.
+	// CUS_ez7aefryavegt88. Pay-ins are tied to users by it.
+	CustomerCode string
+	// ProviderID is the provider's id for the account.
+	ProviderID    int64
+	AccountNumber string
+	AccountName   string
+	BankName      string
 }
 
 type Bank struct {

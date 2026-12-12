@@ -30,6 +30,8 @@ var allowlist = map[string]bool{
 	"GET /bank":               true,
 	"GET /bank/resolve":       true,
 	"POST /transferrecipient": true,
+	"POST /customer":          true,
+	"POST /dedicated_account": true,
 }
 
 var errNotAllowed = errors.New("paystack: endpoint is not on the allowlist")

@@ -262,3 +262,94 @@ func TestTransportErrorsDontLeakTheQuery(t *testing.T) {
 		t.Errorf("unreachable server: %v", err)
 	}
 }
+
+func TestOpenDedicatedAccount(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var got map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "POST /customer":
+			if got["email"] == "refused@example.com" {
+				reply(w, 400, `{"status":false,"message":"Invalid email"}`)
+				return
+			}
+			want := map[string]string{"email": "ada@example.com", "first_name": "Ada", "last_name": "Lovelace", "phone": "+2348012345678"}
+			for k, v := range want {
+				if got[k] != v {
+					t.Errorf("customer %s = %q, want %q", k, got[k], v)
+				}
+			}
+			reply(w, 200, `{"status":true,"message":"Customer created","data":{"email":"ada@example.com","customer_code":"CUS_ez7aefryavegt88","id":424934421,"domain":"test"}}`)
+		case "POST /dedicated_account":
+			if got["customer"] != "CUS_ez7aefryavegt88" || got["preferred_bank"] != "test-bank" {
+				t.Errorf("dedicated account body %v", got)
+			}
+			reply(w, 200, `{"status":true,"message":"NUBAN successfully created","data":{"bank":{"name":"Test Bank","id":24,"slug":"test-bank"},"account_name":"TEST-MANAGED-ACCOUNT","account_number":"1238602319","assigned":true,"currency":"NGN","active":true,"id":10364302,"customer":{"id":424934421,"customer_code":"CUS_ez7aefryavegt88"}}}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	})
+	in := contracts.DedicatedAccountInput{Email: "ada@example.com", FirstName: "Ada", LastName: "Lovelace", Phone: "+2348012345678"}
+	got, err := c.OpenDedicatedAccount(t.Context(), in)
+	want := contracts.DedicatedAccount{CustomerCode: "CUS_ez7aefryavegt88", ProviderID: 10364302, AccountNumber: "1238602319",
+		AccountName: "TEST-MANAGED-ACCOUNT", BankName: "Test Bank"}
+	if err != nil || got != want {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("%d calls", calls.Load())
+	}
+	refusedIn := in
+	refusedIn.Email = "refused@example.com"
+	if _, err := c.OpenDedicatedAccount(t.Context(), refusedIn); !errors.Is(err, contracts.ErrInvalidInput) {
+		t.Errorf("refused customer: %v", err)
+	}
+	for _, bad := range []contracts.DedicatedAccountInput{{FirstName: "A", LastName: "B", Phone: "+1"}, {Email: "a@b.c", LastName: "B", Phone: "+1"},
+		{Email: "a@b.c", FirstName: "A", Phone: "+1"}, {Email: "a@b.c", FirstName: "A", LastName: "B"}} {
+		before := calls.Load()
+		if _, err := c.OpenDedicatedAccount(t.Context(), bad); !errors.Is(err, contracts.ErrInvalidInput) || calls.Load() != before {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+}
+
+func TestOpenDedicatedAccountFailures(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		customer  string
+		dedicated string
+		status    int
+		permanent bool
+	}{
+		{"server error is retryable", `{"status":true,"data":{"customer_code":"CUS_1"}}`, `{"status":false,"message":"Try again later"}`, 500, false},
+		{"rate limit is retryable", `{"status":true,"data":{"customer_code":"CUS_1"}}`, `{"status":false,"message":"slow down"}`, 429, false},
+		{"bank not available is refused", `{"status":true,"data":{"customer_code":"CUS_1"}}`, `{"status":false,"message":"test-bank is not available in test mode","type":"api_error","code":"unknown"}`, 400, true},
+		{"no customer code", `{"status":true,"data":{}}`, ``, 200, false},
+		{"no account number", `{"status":true,"data":{"customer_code":"CUS_1"}}`, `{"status":true,"data":{"id":1}}`, 200, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/customer" {
+					reply(w, 200, tt.customer)
+					return
+				}
+				reply(w, tt.status, tt.dedicated)
+			})
+			_, err := c.OpenDedicatedAccount(t.Context(), contracts.DedicatedAccountInput{Email: "a@b.c", FirstName: "A", LastName: "B", Phone: "+2348012345678"})
+			if err == nil || errors.Is(err, contracts.ErrInvalidInput) != tt.permanent || contracts.KindOf(err) != nil && !tt.permanent {
+				t.Errorf("%v", err)
+			}
+			if strings.Contains(err.Error(), "+2348012345678") || strings.Contains(err.Error(), "a@b.c") {
+				t.Errorf("error leaks request data: %v", err)
+			}
+		})
+	}
+}

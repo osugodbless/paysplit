@@ -2,6 +2,7 @@ package fakes
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 
@@ -13,13 +14,14 @@ var _ contracts.PaymentProvider = (*PaymentProvider)(nil)
 // PaymentProvider is an in-memory payment provider. Accounts maps
 // "bankCode/accountNumber" to the account name; anything else does not
 // resolve. Fail, if set, decides each call's error by operation name
-// ("ListBanks", "ResolveAccount", "CreateRecipient").
+// ("ListBanks", "ResolveAccount", "CreateRecipient", "OpenDedicatedAccount").
 type PaymentProvider struct {
 	mu         sync.Mutex
 	Banks      []contracts.Bank
 	Accounts   map[string]string
 	Fail       func(op string) error
 	recipients map[string]contracts.Recipient
+	dedicated  map[string]contracts.DedicatedAccount
 	calls      []string
 }
 
@@ -93,6 +95,30 @@ func (p *PaymentProvider) CreateRecipient(_ context.Context, in contracts.Recipi
 		AccountNumber: in.AccountNumber, BankCode: in.BankCode, BankName: bankName}
 	p.recipients[key] = r
 	return r, nil
+}
+
+// OpenDedicatedAccount returns the same account for the same email, as
+// Paystack does. Account numbers count up from 9000000001.
+func (p *PaymentProvider) OpenDedicatedAccount(_ context.Context, in contracts.DedicatedAccountInput) (contracts.DedicatedAccount, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("OpenDedicatedAccount"); err != nil {
+		return contracts.DedicatedAccount{}, err
+	}
+	if in.Email == "" || in.FirstName == "" || in.LastName == "" || in.Phone == "" {
+		return contracts.DedicatedAccount{}, contracts.ErrInvalidInput
+	}
+	if a, ok := p.dedicated[in.Email]; ok {
+		return a, nil
+	}
+	if p.dedicated == nil {
+		p.dedicated = map[string]contracts.DedicatedAccount{}
+	}
+	n := int64(len(p.dedicated) + 1)
+	a := contracts.DedicatedAccount{CustomerCode: fmt.Sprintf("CUS_fake%d", n), ProviderID: 10000000 + n,
+		AccountNumber: fmt.Sprintf("%010d", 9000000000+n), AccountName: "TEST-MANAGED-ACCOUNT", BankName: "Test Bank"}
+	p.dedicated[in.Email] = a
+	return a, nil
 }
 
 // Calls lists the operations called, oldest first.
