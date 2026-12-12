@@ -59,7 +59,11 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 		return nil, err
 	}
 	responder := httpx.NewResponder(logger)
-	w := wire(cfg.Mail, payments, pool, responder, logger, hasher)
+	w, err := wire(cfg.Mail, payments, pool, responder, logger, hasher)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 	ready := map[string]func(context.Context) error{"database": pool.Ping}
 	handler, err := routes(cfg.Server, logger, responder, ready, w.modules...)
 	if err != nil {

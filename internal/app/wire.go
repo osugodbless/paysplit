@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -31,7 +32,7 @@ type wired struct {
 }
 
 func wire(mail config.MailConfig, payments contracts.PaymentProvider, pool *pgxpool.Pool,
-	responder *httpx.Responder, logger *slog.Logger, hasher auth.PasswordHasher) wired {
+	responder *httpx.Responder, logger *slog.Logger, hasher auth.PasswordHasher) (wired, error) {
 	uow := database.NewUnitOfWork(pool)
 	clk := clock.System{}
 	ids := contracts.IDGenerator(uuid.NewV7)
@@ -67,11 +68,14 @@ func wire(mail config.MailConfig, payments contracts.PaymentProvider, pool *pgxp
 	verification := kyc.New(kyc.Deps{
 		DB: pool, UoW: uow, Auditor: auditor, Clock: clk, Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
+	if err := accounts.AddOnboardingCheck(verification.OnboardingCheck()); err != nil {
+		return wired{}, fmt.Errorf("wire kyc onboarding: %w", err)
+	}
 
 	return wired{
 		modules: []Module{accounts, verification, wallets, beneficiaries, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run},
-	}
+	}, nil
 }
 
 func newMailer(cfg config.MailConfig, logger *slog.Logger) contracts.Mailer {

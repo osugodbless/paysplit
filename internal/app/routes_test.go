@@ -140,7 +140,7 @@ func TestWiredModulesAreVersioned(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
 	res := httpx.NewResponder(log)
-	if _, err := routes(config.ServerConfig{}, log, res, nil, wire(config.MailConfig{}, nil, nil, res, log, nil).modules...); err != nil {
+	if _, err := routes(config.ServerConfig{}, log, res, nil, mustWire(t, res, log).modules...); err != nil {
 		t.Error(err)
 	}
 }
@@ -152,7 +152,7 @@ func TestRateLimitsNameRealRoutes(t *testing.T) {
 	res := httpx.NewResponder(log)
 	mux := http.NewServeMux()
 	api := httpx.NewPrefixedMux(mux, httpx.APIPrefix)
-	register(api, config.ServerConfig{}, res, nil, wire(config.MailConfig{}, nil, nil, res, log, nil).modules)
+	register(api, config.ServerConfig{}, res, nil, mustWire(t, res, log).modules)
 	for _, rt := range rateLimits() {
 		method, path, _ := strings.Cut(rt.Pattern, " ")
 		req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
@@ -166,7 +166,7 @@ func TestLoginIsRateLimited(t *testing.T) {
 	t.Parallel()
 	log := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
 	res := httpx.NewResponder(log)
-	h, err := routes(config.ServerConfig{}, log, res, nil, wire(config.MailConfig{}, nil, nil, res, log, nil).modules...)
+	h, err := routes(config.ServerConfig{}, log, res, nil, mustWire(t, res, log).modules...)
 	if err != nil {
 		t.Fatal(err)
 	}
