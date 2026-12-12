@@ -213,6 +213,11 @@ curl -X DELETE localhost:8080/v1/wallets/<id> -H 'Authorization: Bearer <access_
 - Names are unique per user in any letter case (`409 wallet_name_taken`); a user has at most 20 wallets (`422 wallet_limit_reached`).
 - `PATCH` changes only the fields sent; `"target_amount": null` removes the target and `""` removes the description.
 - Delete is refused for a wallet with a balance (`422 wallet_not_empty`) or one in use by an active split rule or a pending transfer (`422 wallet_in_use`, through `contracts.WalletGuard`). A deleted wallet keeps its row and ledger history, and its name is free again.
+- `GET /v1/wallets/{id}` is the wallet detail, read from the ledger:
+  - `total_allocated` is money moved into the wallet and `total_returned` is money moved back to the salary account, each net of reversals, so `balance = total_allocated - total_returned`.
+  - `target_progress` is `null` without a target. Otherwise `progress_bps` is the balance over the target in basis points, rounded down and capped at 10000, with `remaining` kobo and `reached`.
+  - `pending_amount` and `split_rule` come from the modules that hold pending transfers and split rules; until those exist they are `0` and `null`.
+  - `recent_activity` is the 10 newest ledger entries. `GET /v1/wallets/{id}/activity?limit=20&before=<next_before>` pages through all of them, newest first.
 - Another user's wallet, a deleted one and a malformed id are all `404 wallet_not_found`. Every change is audited (`wallet.created`, `wallet.updated` with field names, `wallet.deleted`).
 
 ### Middleware
