@@ -106,6 +106,26 @@ func (s *store) unreadCount(ctx context.Context, userID uuid.UUID) (int, error) 
 	return n, nil
 }
 
+func (s *store) markRead(ctx context.Context, userID, id uuid.UUID, now time.Time) (bool, error) {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE notify.notifications SET read_at = coalesce(read_at, $3)
+		WHERE id = $1 AND user_id = $2 AND type <> $4`, id, userID, now, notInInbox)
+	if err != nil {
+		return false, fmt.Errorf("mark notification read: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (s *store) markAllRead(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE notify.notifications SET read_at = $2
+		WHERE user_id = $1 AND read_at IS NULL AND type <> $3`, userID, now, notInInbox)
+	if err != nil {
+		return fmt.Errorf("mark all notifications read: %w", err)
+	}
+	return nil
+}
+
 func (s *store) claimDue(ctx context.Context, now, leaseUntil time.Time, limit int) ([]claimed, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
 		UPDATE notify.email_outbox o

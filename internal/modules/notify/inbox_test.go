@@ -178,3 +178,67 @@ func TestCursorRoundTrip(t *testing.T) {
 }
 
 func encodeRaw(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+
+func TestMarkRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	mine := e.seed(t, ada, contracts.NotifySecurityAlert, start, false)
+	theirs := e.seed(t, grace, contracts.NotifySecurityAlert, start, false)
+	code := e.seed(t, ada, contracts.NotifyEmailVerification, start, false)
+	svc := e.m.Service()
+
+	e.clock.Advance(time.Minute)
+	if err := svc.MarkRead(t.Context(), ada, mine); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(time.Minute)
+	if err := svc.MarkRead(t.Context(), ada, mine); err != nil {
+		t.Errorf("marking twice = %v, want nil", err)
+	}
+	p, _ := svc.List(t.Context(), ada, ListInput{})
+	if len(p.Entries) != 1 || p.Entries[0].ReadAt == nil || !p.Entries[0].ReadAt.Equal(start.Add(time.Minute)) || p.Unread != 0 {
+		t.Errorf("after marking: %+v, want the first read time kept", p)
+	}
+	for name, id := range map[string]uuid.UUID{"another user's": theirs, "a verification code": code, "unknown": uuid.Must(uuid.NewV7())} {
+		if err := svc.MarkRead(t.Context(), ada, id); err != contracts.ErrNotificationNotFound {
+			t.Errorf("%s = %v, want ErrNotificationNotFound", name, err)
+		}
+	}
+	if p, _ := svc.List(t.Context(), grace, ListInput{}); p.Unread != 1 {
+		t.Errorf("grace's unread = %d, want 1", p.Unread)
+	}
+}
+
+func TestMarkAllRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	old := e.seed(t, ada, contracts.NotifyWelcome, start, true)
+	e.seed(t, ada, contracts.NotifySecurityAlert, start.Add(time.Minute), false)
+	e.seed(t, ada, contracts.NotifyTransferFailed, start.Add(2*time.Minute), false)
+	e.seed(t, grace, contracts.NotifySecurityAlert, start, false)
+	svc := e.m.Service()
+
+	e.clock.Advance(time.Hour)
+	if err := svc.MarkAllRead(t.Context(), ada); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := svc.List(t.Context(), ada, ListInput{})
+	if p.Unread != 0 || len(p.Entries) != 3 {
+		t.Fatalf("after mark all: %+v", p)
+	}
+	for _, en := range p.Entries {
+		want := start.Add(time.Hour)
+		if en.ID == old {
+			want = start
+		}
+		if en.ReadAt == nil || !en.ReadAt.Equal(want) {
+			t.Errorf("%v read at %v, want %v", en.Type, en.ReadAt, want)
+		}
+	}
+	if p, _ := svc.List(t.Context(), grace, ListInput{}); p.Unread != 1 {
+		t.Errorf("grace's unread = %d, want 1", p.Unread)
+	}
+	if err := svc.MarkAllRead(t.Context(), ada); err != nil {
+		t.Errorf("with nothing unread = %v", err)
+	}
+}

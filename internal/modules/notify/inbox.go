@@ -91,6 +91,24 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, in ListInput) (Pag
 	return page, nil
 }
 
+// MarkRead marks one of the user's notifications read, keeping the first
+// read time. Another user's notification is ErrNotificationNotFound.
+func (s *Service) MarkRead(ctx context.Context, userID, id uuid.UUID) error {
+	found, err := s.store.markRead(ctx, userID, id, s.clock.Now())
+	if err != nil {
+		return err
+	}
+	if !found {
+		return contracts.ErrNotificationNotFound
+	}
+	return nil
+}
+
+// MarkAllRead marks every unread notification of the user read.
+func (s *Service) MarkAllRead(ctx context.Context, userID uuid.UUID) error {
+	return s.store.markAllRead(ctx, userID, s.clock.Now())
+}
+
 // encodeCursor writes "<unix microseconds>.<id>" in base64url. Clients treat
 // it as opaque.
 func encodeCursor(p position) string {
