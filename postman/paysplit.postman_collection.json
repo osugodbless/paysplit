@@ -6823,6 +6823,635 @@
           ]
         },
         {
+          "name": "Review a user for a test pay-in",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/users/{{payinUserId}}/payin-eligibility",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "users",
+                "{{payinUserId}}",
+                "payin-eligibility"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Review a user before a test salary pay-in: their identity verification status, salary account and the active split rules a confirmed pay-in would run, in execution order. eligible is true only for a verified user with an active salary account; otherwise block says why, and a pay-in for them gets the same code. Set {{payinUserId}} to a customer's user id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 404, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 eligible",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/users/{{payinUserId}}/payin-eligibility",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{payinUserId}}",
+                    "payin-eligibility"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"user\": {\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n      \"first_name\": \"Ada\",\n      \"last_name\": \"Lovelace\",\n      \"email\": \"ada@example.com\"\n    },\n    \"eligible\": true,\n    \"block\": null,\n    \"kyc_status\": \"approved\",\n    \"salary_account\": {\n      \"status\": \"active\",\n      \"account_number\": \"1238602845\",\n      \"account_name\": \"TEST-MANAGED-ACCOUNT\",\n      \"bank_name\": \"Test Bank\",\n      \"balance\": 0,\n      \"reason\": \"\",\n      \"next_step\": null,\n      \"updated_at\": \"2026-12-12T09:00:00Z\"\n    },\n    \"active_rules\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n        \"name\": \"Rent\",\n        \"destination\": {\n          \"type\": \"wallet\",\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n          \"name\": \"Rent\"\n        },\n        \"method\": \"percentage\",\n        \"amount\": null,\n        \"basis_points\": 2500,\n        \"priority\": 1,\n        \"status\": \"active\",\n        \"created_at\": \"2026-12-12T08:00:00Z\",\n        \"updated_at\": \"2026-12-12T08:00:00Z\"\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "200 not eligible",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/users/{{payinUserId}}/payin-eligibility",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{payinUserId}}",
+                    "payin-eligibility"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"user\": {\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n      \"first_name\": \"Ada\",\n      \"last_name\": \"Lovelace\",\n      \"email\": \"ada@example.com\"\n    },\n    \"eligible\": false,\n    \"block\": {\n      \"code\": \"payin_kyc_required\",\n      \"message\": \"this user hasn't passed identity verification\"\n    },\n    \"kyc_status\": \"not_started\",\n    \"salary_account\": {\n      \"status\": \"not_started\",\n      \"account_number\": null,\n      \"account_name\": null,\n      \"bank_name\": null,\n      \"balance\": 0,\n      \"reason\": \"\",\n      \"next_step\": {\n        \"code\": \"verify_identity\",\n        \"message\": \"Verify your identity to get your salary account.\"\n      },\n      \"updated_at\": null\n    },\n    \"active_rules\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Start a test salary pay-in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payins",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payins"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Sends a test salary payment to an eligible user's salary account through Paystack, in test mode only: a test bank charge for the user's Paystack customer. No real money moves. Amount is kobo (50000000 is \u20a6500,000.00), from 10000 to 1000000000.\n\nIt comes back processing. It is confirmed only after Paystack's charge.success event reaches the webhook, the payment is verified and the salary account records the income; follow it with Get a test salary pay-in. Needs an Idempotency-Key; the pre-request script makes a fresh one. Saves the id as {{payinId}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{payinUserId}}\",\n  \"amount\": 50000000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([201, 400, 401, 403, 404, 409, 415, 422, 429, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('payinId', pm.response.json().data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 processing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/payins",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "payins"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"{{payinUserId}}\",\n  \"amount\": 50000000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n    \"user_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n    \"amount\": 50000000,\n    \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n    \"status\": \"processing\",\n    \"provider_status\": \"success\",\n    \"reason\": \"\",\n    \"initiated_by\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e50\",\n    \"created_at\": \"2026-12-12T09:00:00Z\",\n    \"updated_at\": \"2026-12-12T09:00:02Z\",\n    \"income\": null,\n    \"split\": null\n  }\n}"
+            },
+            {
+              "name": "422 payin_no_salary_account",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/payins",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "payins"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"{{payinUserId}}\",\n  \"amount\": 50000000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"payin_no_salary_account\",\n    \"message\": \"this user has no active salary account\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List test salary pay-ins",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payins?user_id={{payinUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payins"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{payinUserId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The newest 50 pay-ins, newest first, as recorded; leave out user_id for every user's. Open one to check a processing pay-in with Paystack."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/payins?user_id={{payinUserId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "payins"
+                  ],
+                  "query": [
+                    {
+                      "key": "user_id",
+                      "value": "{{payinUserId}}"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"payins\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n        \"user_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n        \"amount\": 50000000,\n        \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n        \"status\": \"confirmed\",\n        \"provider_status\": \"success\",\n        \"reason\": \"\",\n        \"initiated_by\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e50\",\n        \"created_at\": \"2026-12-12T09:00:00Z\",\n        \"updated_at\": \"2026-12-12T09:00:02Z\",\n        \"income\": {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n          \"user_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n          \"amount\": 50000000,\n          \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n          \"paid_at\": \"2026-12-12T09:00:02Z\",\n          \"journal_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0\",\n          \"recorded_at\": \"2026-12-12T09:00:09Z\"\n        },\n        \"split\": null\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "403 admin_required",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/payins?user_id={{payinUserId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "payins"
+                  ],
+                  "query": [
+                    {
+                      "key": "user_id",
+                      "value": "{{payinUserId}}"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"admin_required\",\n    \"message\": \"this needs an admin account\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get a test salary pay-in",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/payins/{{payinId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "payins",
+                "{{payinId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "One pay-in and what came of it: confirmed, with the recorded income and its ledger journal, only once the salary account has recorded it. A processing pay-in is checked with Paystack first, so a declined charge shows as failed. split is null until split runs exist."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 404, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 confirmed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/payins/{{payinId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "payins",
+                    "{{payinId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n    \"user_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n    \"amount\": 50000000,\n    \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n    \"status\": \"confirmed\",\n    \"provider_status\": \"success\",\n    \"reason\": \"\",\n    \"initiated_by\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e50\",\n    \"created_at\": \"2026-12-12T09:00:00Z\",\n    \"updated_at\": \"2026-12-12T09:00:02Z\",\n    \"income\": {\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n      \"user_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n      \"amount\": 50000000,\n      \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n      \"paid_at\": \"2026-12-12T09:00:02Z\",\n      \"journal_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0\",\n      \"recorded_at\": \"2026-12-12T09:00:09Z\"\n    },\n    \"split\": null\n  }\n}"
+            },
+            {
+              "name": "404 payin_not_found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/payins/{{payinId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "payins",
+                    "{{payinId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"payin_not_found\",\n    \"message\": \"pay-in not found\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Change the admin password",
           "request": {
             "method": "POST",
@@ -7499,6 +8128,18 @@
     },
     {
       "key": "adminRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "payinUserId",
+      "value": ""
+    },
+    {
+      "key": "payinId",
+      "value": ""
+    },
+    {
+      "key": "idempotencyKey",
       "value": ""
     }
   ]
