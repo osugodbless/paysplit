@@ -20,6 +20,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/payins"
 	"github.com/osugodbless/paysplit/internal/modules/rules"
 	"github.com/osugodbless/paysplit/internal/modules/salary"
+	"github.com/osugodbless/paysplit/internal/modules/splits/engine"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
 	"github.com/osugodbless/paysplit/internal/modules/webhooks"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
@@ -74,7 +75,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 
 	splitRules := rules.New(rules.Deps{
 		DB: pool, UoW: uow, Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Auditor: auditor,
-		Clock: clk, IDs: ids, Verifier: accounts.SessionVerifier(), Responder: responder,
+		Clock: clk, IDs: ids, Allocate: engine.Allocate, Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 
 	hashKey, err := hex.DecodeString(kycCfg.IdentityHashKey.Reveal())

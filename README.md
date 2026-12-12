@@ -178,6 +178,19 @@ Every route, health checks included, is under `/v1/`. The API refuses to start i
 - Percentage rules: `basis_points` of the original confirmed salary (e.g. `2500` is 25%)
 - Percentage calculation base does not reduce after higher-priority rule executes
 - Draft rules never run; creating one doesn't need identity verification
+- `PATCH /v1/rules/{id}/priority` — move a rule; within a priority the older rule still runs first
+- `POST /v1/rules/preview` — try your rules on a salary amount (`include_drafts` adds drafts; paused rules are left out). Nothing is saved:
+
+```sh
+curl -X POST localhost:8080/v1/rules/preview -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' -d '{"amount": 50000001, "include_drafts": true}'
+```
+
+How a split shares out a salary (the preview and the split run use the same engine):
+
+- Rules run in priority order. Percentages are of the whole salary and round down to the kobo; the kobo left over stays in the salary account.
+- A rule gets all it asks for or nothing. One asking for more than is left is `skipped_insufficient_funds`, and later rules still run. A percentage that rounds to 0 kobo is `skipped_zero_amount`.
+- Allocations never add up to more than the salary.
 
 ### Dashboard & Transaction History
 

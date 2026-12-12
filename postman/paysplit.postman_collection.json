@@ -5242,6 +5242,361 @@
               "body": "{\n  \"error\": {\n    \"code\": \"wallet_not_found\",\n    \"message\": \"wallet not found\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
             }
           ]
+        },
+        {
+          "name": "Change a split rule's priority",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/priority",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rules",
+                "{{ruleId}}",
+                "priority"
+              ]
+            },
+            "description": "Moves one of your rules to another priority: 1 runs first, 10 last. Within a priority the older rule still runs first, so a moved rule doesn't jump ahead of older rules there. Setting the priority it already has changes nothing. Uses {{ruleId}}, saved by Create a split rule.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 404, 415, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/priority",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "priority"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"priority\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n    \"name\": \"Rent\",\n    \"destination\": {\n      \"type\": \"wallet\",\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n      \"name\": \"Rent\"\n    },\n    \"method\": \"fixed\",\n    \"amount\": 30000000,\n    \"basis_points\": null,\n    \"priority\": 2,\n    \"status\": \"active\",\n    \"created_at\": \"2026-12-12T08:00:00Z\",\n    \"updated_at\": \"2026-12-12T09:00:00Z\"\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/priority",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "priority"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"priority\": 2\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"priority\": \"Priority must be from 1 (runs first) to 10\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Preview split rules on a salary",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rules/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rules",
+                "preview"
+              ]
+            },
+            "description": "Shows what your active rules would do with a salary of amount kobo (50000001 is \u20a6500,000.01), with the same arithmetic as a real split. include_drafts tries draft rules too; paused rules are left out. Nothing is saved and no money moves.\n\nRules run in priority order. Percentages are of the whole salary, rounded down to the kobo. A rule gets all it asks for or nothing: one asking for more than is left is skipped_insufficient_funds and later rules still run. What is left stays in the salary account.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 50000001,\n  \"include_drafts\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 415, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"amount\": 50000001,\n  \"include_drafts\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"amount\": 50000001,\n    \"lines\": [\n      {\n        \"rule\": {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n          \"name\": \"Rent\",\n          \"destination\": {\n            \"type\": \"wallet\",\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n            \"name\": \"Rent\"\n          },\n          \"method\": \"fixed\",\n          \"amount\": 30000000,\n          \"basis_points\": null,\n          \"priority\": 1,\n          \"status\": \"active\",\n          \"created_at\": \"2026-12-12T08:00:00Z\",\n          \"updated_at\": \"2026-12-12T08:00:00Z\"\n        },\n        \"requested\": 30000000,\n        \"available\": 50000001,\n        \"amount\": 30000000,\n        \"outcome\": \"allocated\"\n      },\n      {\n        \"rule\": {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n          \"name\": \"Travel\",\n          \"destination\": {\n            \"type\": \"wallet\",\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71\",\n            \"name\": \"Travel\"\n          },\n          \"method\": \"percentage\",\n          \"amount\": null,\n          \"basis_points\": 3333,\n          \"priority\": 2,\n          \"status\": \"active\",\n          \"created_at\": \"2026-12-12T08:00:00Z\",\n          \"updated_at\": \"2026-12-12T08:00:00Z\"\n        },\n        \"requested\": 16665000,\n        \"available\": 20000001,\n        \"amount\": 16665000,\n        \"outcome\": \"allocated\"\n      },\n      {\n        \"rule\": {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e82\",\n          \"name\": \"Savings\",\n          \"destination\": {\n            \"type\": \"wallet\",\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e72\",\n            \"name\": \"Savings\"\n          },\n          \"method\": \"percentage\",\n          \"amount\": null,\n          \"basis_points\": 1500,\n          \"priority\": 2,\n          \"status\": \"draft\",\n          \"created_at\": \"2026-12-12T08:00:00Z\",\n          \"updated_at\": \"2026-12-12T08:00:00Z\"\n        },\n        \"requested\": 7500000,\n        \"available\": 3335001,\n        \"amount\": 0,\n        \"outcome\": \"skipped_insufficient_funds\"\n      }\n    ],\n    \"allocated\": 46665000,\n    \"remaining\": 3335001\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/preview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "preview"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"amount\": 50000001,\n  \"include_drafts\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"amount\": \"Amount must be from 1 to 100000000000 kobo\"\n    }\n  }\n}"
+            }
+          ]
         }
       ]
     },

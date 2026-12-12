@@ -2684,6 +2684,76 @@
                 }
             }
         },
+        "/v1/rules/preview": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Shows what the caller's active rules would do with a salary of amount kobo (50000000 is ₦500,000.00), with the same arithmetic as a real split. Set include_drafts to try draft rules too; paused rules are left out. Nothing is saved and no money moves.\nRules run in priority order. Percentages are of the whole salary however much earlier rules took, rounded down to the kobo. A rule gets all it asks for or nothing: one asking for more than is left is skipped_insufficient_funds, and later rules still get their turn. A percentage that rounds to 0 kobo is skipped_zero_amount. What is left stays in the salary account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rules"
+                ],
+                "summary": "Preview split rules on a salary",
+                "operationId": "previewRules",
+                "parameters": [
+                    {
+                        "description": "The salary to try",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.RulePreviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RulePreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/rules/{id}": {
             "get": {
                 "security": [
@@ -2725,6 +2795,90 @@
                     },
                     "404": {
                         "description": "rule_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/rules/{id}/priority": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves one of the caller's rules to another priority: 1 runs first, 10 last. Within a priority the older rule still runs first, so a moved rule doesn't jump ahead of older rules there. Setting the priority it already has changes nothing. The rule list shows the new order.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rules"
+                ],
+                "summary": "Change a split rule's priority",
+                "operationId": "changeRulePriority",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Rule id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new priority",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.ChangeRulePriorityRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RuleResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "rule_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3422,6 +3576,19 @@
                 }
             }
         },
+        "contracts.AllocationOutcome": {
+            "type": "string",
+            "enum": [
+                "allocated",
+                "skipped_insufficient_funds",
+                "skipped_zero_amount"
+            ],
+            "x-enum-varnames": [
+                "AllocationAllocated",
+                "AllocationSkippedInsufficientFunds",
+                "AllocationSkippedZeroAmount"
+            ]
+        },
         "contracts.Bank": {
             "type": "object",
             "properties": {
@@ -3624,6 +3791,18 @@
                 "new_password": {
                     "type": "string",
                     "example": "new-horse-battery-staple"
+                }
+            }
+        },
+        "contracts.ChangeRulePriorityRequest": {
+            "type": "object",
+            "properties": {
+                "priority": {
+                    "description": "1 runs first, 10 last. Within a priority the older rule runs first.",
+                    "type": "integer",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "example": 2
                 }
             }
         },
@@ -4474,6 +4653,86 @@
                 "RulePercentage"
             ]
         },
+        "contracts.RulePreviewLine": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo it would get: all it asks for, or 0 when skipped.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "available": {
+                    "description": "Kobo left for this rule after the rules before it.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "outcome": {
+                    "enum": [
+                        "allocated",
+                        "skipped_insufficient_funds",
+                        "skipped_zero_amount"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.AllocationOutcome"
+                        }
+                    ],
+                    "example": "allocated"
+                },
+                "requested": {
+                    "description": "Kobo the rule asks for: its fixed amount, or its share of the whole\nsalary rounded down to the kobo.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "rule": {
+                    "$ref": "#/definitions/contracts.RuleResponse"
+                }
+            }
+        },
+        "contracts.RulePreviewRequest": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "A salary to try the rules on, in kobo: 50000000 is ₦500,000.00.",
+                    "type": "integer",
+                    "maximum": 100000000000,
+                    "minimum": 1,
+                    "example": 50000000
+                },
+                "include_drafts": {
+                    "description": "Also try draft rules, as if they were active. Paused rules are always\nleft out.",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "contracts.RulePreviewResponse": {
+            "type": "object",
+            "properties": {
+                "allocated": {
+                    "description": "Kobo the rules would take in total.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "amount": {
+                    "description": "Kobo.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "lines": {
+                    "description": "In execution order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.RulePreviewLine"
+                    }
+                },
+                "remaining": {
+                    "description": "Kobo that would stay in the salary account.",
+                    "type": "integer",
+                    "example": 37500000
+                }
+            }
+        },
         "contracts.RuleRef": {
             "type": "object",
             "properties": {
@@ -5254,6 +5513,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.RuleListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_RulePreviewResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.RulePreviewResponse"
                 }
             }
         },

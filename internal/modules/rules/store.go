@@ -145,3 +145,18 @@ func (s *store) active(ctx context.Context, userID uuid.UUID) ([]rule, error) {
 	}
 	return out, nil
 }
+
+// setPriority moves the user's live rule to priority and returns it.
+func (s *store) setPriority(ctx context.Context, userID, id uuid.UUID, priority int, now time.Time) (rule, error) {
+	r, err := scanRule(database.FromContext(ctx, s.db).QueryRow(ctx, `
+		UPDATE rules.split_rules SET priority = $3, updated_at = $4
+		 WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
+		RETURNING `+ruleColumns, id, userID, priority, now))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return rule{}, contracts.ErrRuleNotFound
+	}
+	if err != nil {
+		return rule{}, fmt.Errorf("set rule priority: %w", err)
+	}
+	return r, nil
+}
