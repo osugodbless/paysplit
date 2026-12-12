@@ -4357,6 +4357,191 @@
       ]
     },
     {
+      "name": "Webhooks",
+      "item": [
+        {
+          "name": "Receive a Paystack webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "paystack-signature",
+                "value": "{{paystackSignature}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"transfer.success\",\n  \"data\": {\n    \"id\": 860703114,\n    \"reference\": \"tr_0193f0a27c1e7b559d2a3f1c2b4d5eb1\",\n    \"status\": \"success\",\n    \"amount\": 5000000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/webhooks/paystack",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "paystack"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Paystack calls this; clients don't. The paystack-signature header (t=<unix seconds>,v1=<key id>:<hex>) must hold an HMAC-SHA512 of \"<t>.<raw body>\" keyed with the webhook secret, with t within 300 seconds of now. The signature is checked on the raw body before anything is parsed; a bad or missing one is 401. A verified event is stored once and answered 200 at once; it is processed afterwards, and a repeat delivery is answered 200 and changes nothing. Bodies are limited to 1 MiB. The pre-request script signs the body with the webhookSecret variable, which must match the server's PAYSTACK_WEBHOOK_SECRET."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Signs the body the way Paystack does: HMAC-SHA512 of \"<t>.<raw body>\" with the webhook secret.",
+                  "const secret = pm.collectionVariables.get('webhookSecret') || pm.environment.get('webhookSecret') || '';",
+                  "const t = Math.floor(Date.now() / 1000);",
+                  "const sig = CryptoJS.HmacSHA512(t + '.' + pm.request.body.raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.collectionVariables.set('paystackSignature', 't=' + t + ',v1=local:' + sig);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 413, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "paystack-signature",
+                    "value": "{{paystackSignature}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"event\": \"transfer.success\",\n  \"data\": {\n    \"id\": 860703114,\n    \"reference\": \"tr_0193f0a27c1e7b559d2a3f1c2b4d5eb1\",\n    \"status\": \"success\",\n    \"amount\": 5000000\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/v1/webhooks/paystack",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "webhooks",
+                    "paystack"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"status\": \"received\"\n  }\n}"
+            },
+            {
+              "name": "401 invalid_signature",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "paystack-signature",
+                    "value": "{{paystackSignature}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"event\": \"transfer.success\",\n  \"data\": {\n    \"id\": 860703114,\n    \"reference\": \"tr_0193f0a27c1e7b559d2a3f1c2b4d5eb1\",\n    \"status\": \"success\",\n    \"amount\": 5000000\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/v1/webhooks/paystack",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "webhooks",
+                    "paystack"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_signature\",\n    \"message\": \"the webhook signature did not verify\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Notifications",
       "item": [
         {
@@ -4828,6 +5013,14 @@
     },
     {
       "key": "beneficiaryId",
+      "value": ""
+    },
+    {
+      "key": "webhookSecret",
+      "value": ""
+    },
+    {
+      "key": "paystackSignature",
       "value": ""
     }
   ]
