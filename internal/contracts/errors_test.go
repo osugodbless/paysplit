@@ -51,6 +51,7 @@ var domainErrors = []struct {
 	{"ErrUnsupportedCountry", contracts.ErrUnsupportedCountry, contracts.ErrBusinessRule, "unsupported_country", "identity verification isn't available for your country yet"},
 	{"ErrIdentityNotFound", contracts.ErrIdentityNotFound, contracts.ErrBusinessRule, "identity_not_found", "we couldn't find a record for that number; check it and try again"},
 	{"ErrVerificationUnavailable", contracts.ErrVerificationUnavailable, contracts.ErrBusinessRule, "verification_unavailable", "identity verification isn't available right now; try again later"},
+	{"ErrInvalidSignature", contracts.ErrInvalidSignature, contracts.ErrUnauthenticated, "invalid_signature", "the webhook signature did not verify"},
 	{"ErrKYCRequired", contracts.ErrKYCRequired, contracts.ErrForbidden, "kyc_required", "verify your identity before doing this; see GET /v1/kyc/status for the next step"},
 	{"ErrKYCTransitionNotAllowed", contracts.ErrKYCTransitionNotAllowed, contracts.ErrConflict, "kyc_transition_not_allowed", "your verification can't move to that status from where it is"},
 	{"ErrAccountNotResolved", contracts.ErrAccountNotResolved, contracts.ErrBusinessRule, "account_not_resolved", "we couldn't verify this account number with the bank; check the number and bank"},
