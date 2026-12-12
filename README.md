@@ -14,6 +14,7 @@ The API reads environment variables, plus a `.env` file in the working directory
 | `APP_VERSION` | no | `1.0.0` | |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
 | `CORS_ALLOWED_ORIGINS` | no | none | Comma-separated browser origins allowed to call the API, such as `https://app.example.com`. Exact `scheme://host[:port]` only, no wildcard |
+| `PAYSTACK_WEBHOOK_SECRET` | no | | Webhook signing secret (`whsec_...`) from the Paystack dashboard. Unset, every webhook is refused with 401 |
 | `DOJAH_APP_ID` | no | | Dojah app ID. Set the three Dojah variables together, or none to turn identity verification off |
 | `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
 | `DOJAH_BASE_URL` | with Dojah | | `https://sandbox.dojah.io` for the sandbox. https, no path |
@@ -331,6 +332,19 @@ The client calls only the endpoints recorded in [docs/integrations/paystack-endp
 - `ListBanks` returns active NGN NUBAN banks that accept transfers, sorted by name, and keeps the list for six hours.
 - `ResolveAccount` and `CreateRecipient` turn a Paystack refusal (a 4xx other than 401, 403 and 429) into `422 account_not_resolved`. Any other failure may succeed on retry.
 - Errors never carry account numbers: transport errors drop the request URL.
+
+## Webhooks
+
+`POST /v1/webhooks/paystack` receives Paystack events. The flow, in `internal/modules/webhooks`:
+
+1. Read the raw body (at most 1 MiB) and check the `paystack-signature` header on those exact bytes before parsing anything: HMAC-SHA512 of `<t>.<body>` keyed with `PAYSTACK_WEBHOOK_SECRET`, compared in constant time, with `t` within 300 seconds of now. Anything else is `401 invalid_signature`. The scheme is recorded in [docs/integrations/paystack-endpoints.md](docs/integrations/paystack-endpoints.md#webhooks).
+2. Store the event once, keyed by its type and `data.id` (or a hash of the body when there is no id). A repeat delivery is answered 200 and changes nothing.
+3. Answer 200 straight away. A background worker, woken by the new event, hands it to the handler a module registered for its type with `Module.Handle(provider, type, handler)`, oldest first.
+4. A plain error or a panic in a handler is retried with backoff (30s, 1m, 2m, ... up to an hour, 10 attempts). An error of a contracts kind, or the tenth failure, marks the event `failed` until `Service.Replay` queues it again. An event with no handler is marked `ignored`.
+
+Handlers must be idempotent and must not assume order: Paystack can resend an event and deliver events out of order.
+
+To send a signed test webhook from Postman, set the collection's `webhookSecret` variable to the server's `PAYSTACK_WEBHOOK_SECRET`; the request's pre-request script signs the body.
 
 ## Dojah
 
