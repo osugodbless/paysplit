@@ -306,6 +306,29 @@ curl -X POST localhost:8080/v1/beneficiaries -H 'Authorization: Bearer <access_t
 - `GET /v1/beneficiaries/{id}` is the detail: the fields above, `created_at` as the date added, `split_rule` (the rule that pays it, or `null`) and `recent_transfers` (the 10 newest, `[]` until transfers exist). There is no balance: money sent to a beneficiary leaves PaySplit.
 - A Paystack failure (bad key, outage) is a `500`.
 
+### Split rules
+
+```sh
+# 25% of each salary to a wallet.
+curl -X POST localhost:8080/v1/rules -H 'Authorization: Bearer <access_token>' -H 'Content-Type: application/json' \
+  -d '{"name": "Rent", "destination_type": "wallet", "destination_id": "<wallet_id>", "method": "percentage", "basis_points": 2500, "priority": 1}'
+
+# ₦50,000.00 to a beneficiary, after priority 1.
+curl -X POST localhost:8080/v1/rules -H 'Authorization: Bearer <access_token>' -H 'Content-Type: application/json' \
+  -d '{"name": "Mum", "destination_type": "beneficiary", "destination_id": "<beneficiary_id>", "method": "fixed", "amount": 5000000, "priority": 2}'
+
+# Opened from a wallet or beneficiary page: can a rule be made for it, or which rule to change?
+curl 'localhost:8080/v1/rules/destination?type=wallet&id=<wallet_id>' -H 'Authorization: Bearer <access_token>'
+```
+
+- A rule sends part of each salary to one of the caller's wallets or beneficiaries. Someone else's, or a deleted one, is `404 wallet_not_found` / `beneficiary_not_found`.
+- `fixed` takes `amount` in kobo. `percentage` takes `basis_points` of the original salary (`2500` is 25%, `10000` is 100%), and a user's percentage rules can't add up to more than 100% (`422 rule_percentages_over_100`). Fixed rules don't count toward that total.
+- Priority 1 runs first and 10 last; equal priorities run the older rule first. `GET /v1/rules` lists rules in that order.
+- One rule per wallet or beneficiary (`409 rule_exists`): change the existing rule instead. At most 50 rules per user (`422 too_many_rules`). A user's creates are serialized, so concurrent requests can't get around either limit.
+- New rules are drafts. A draft never runs; creating one doesn't need identity verification.
+- A rule whose wallet or beneficiary was deleted keeps its history; its `destination.name` is `null`.
+- Every create is audited (`rule.created`) with the destination type, method and priority.
+
 ### Admin accounts
 
 Admins are users with the `admin` role. Nobody signs up as one: an operator creates them with the CLI, which reads the password from the first line of standard input so it stays out of the shell history and the process list.
