@@ -80,10 +80,19 @@ type WalletRuleSource interface {
 	RuleForWallet(ctx context.Context, userID, walletID uuid.UUID) (*RuleRef, error)
 }
 
-// RuleRef names the split rule linked to a wallet or beneficiary.
+// RuleRef is the split rule linked to a wallet or beneficiary: enough to
+// show what it does, with its id to open or reconfigure it under
+// /v1/rules/{id}.
 type RuleRef struct {
-	ID   uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"`
-	Name string    `json:"name" example:"Monthly salary split"`
+	ID     uuid.UUID  `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"`
+	Name   string     `json:"name" example:"Monthly salary split"`
+	Status RuleStatus `json:"status" example:"active" enums:"draft,active,paused"`
+	Method RuleMethod `json:"method" example:"percentage" enums:"fixed,percentage"`
+	// Kobo; null for percentage rules.
+	Amount *int64 `json:"amount" example:"5000000" extensions:"x-nullable"`
+	// Basis points (2500 is 25%); null for fixed rules.
+	BasisPoints *int `json:"basis_points" example:"2500" extensions:"x-nullable"`
+	Priority    int  `json:"priority" example:"1"`
 }
 
 type WalletDetailResponse struct {
