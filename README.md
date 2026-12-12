@@ -156,6 +156,9 @@ The public auth routes are limited per client IP and per email in the JSON body,
 | `POST /v1/auth/resend-verification` | 10, then 1 per 6 s | 3, then 1 per 5 min |
 | `POST /v1/auth/password/forgot` | 10, then 1 per 6 s | 3, then 1 per 5 min |
 | `POST /v1/auth/password/reset` | 10, then 1 per 6 s | 5, then 1 per 3 min |
+| `POST /v1/admin/auth/login` | 20, then 1 per 3 s | 10, then 1 per 90 s |
+| `POST /v1/admin/auth/password/forgot` | 10, then 1 per 6 s | 3, then 1 per 5 min |
+| `POST /v1/admin/auth/password/reset` | 10, then 1 per 6 s | 5, then 1 per 3 min |
 | `POST /v1/beneficiaries/resolve` | 20, then 1 per 3 s | |
 | `POST /v1/beneficiaries` | 10, then 1 per 6 s | |
 | `POST /v1/kyc/identity` | 10, then 1 per 6 s | |
@@ -302,6 +305,36 @@ curl -X POST localhost:8080/v1/beneficiaries -H 'Authorization: Bearer <access_t
 - Delete hides the beneficiary but keeps the row, so past transfers still show who they went to. A beneficiary with an active split rule or a pending transfer can't be deleted (`422 beneficiary_in_use`).
 - `GET /v1/beneficiaries/{id}` is the detail: the fields above, `created_at` as the date added, `split_rule` (the rule that pays it, or `null`) and `recent_transfers` (the 10 newest, `[]` until transfers exist). There is no balance: money sent to a beneficiary leaves PaySplit.
 - A Paystack failure (bad key, outage) is a `500`.
+
+### Admin accounts
+
+Admins are users with the `admin` role. Nobody signs up as one: an operator creates them with the CLI, which reads the password from the first line of standard input so it stays out of the shell history and the process list.
+
+```sh
+make admin   # builds bin/paysplit-admin
+read -rs PW && printf '%s\n' "$PW" | DB_URL='postgres://...' ./bin/paysplit-admin create-admin \
+  -email grace@paysplit.test -first-name Grace -last-name Hopper -phone 08031234567
+# admin created: 01a269e8-062f-7c3a-b986-8681e7c05367 grace@paysplit.test
+
+# from the image:
+printf '%s\n' "$PW" | docker run -i --rm -e DB_URL=... --entrypoint /paysplit-admin paysplit-api:dev create-admin -email ...
+```
+
+The CLI migrates the database first, uses the signup password rules, marks the email verified and writes an `auth.admin_created` audit record. Exit codes: `0` created, `1` refused (invalid input, email taken, database error), `2` bad usage.
+
+| Route | What it does |
+| --- | --- |
+| `POST /v1/admin/auth/login` | Admin sign-in, same lockout and token lifetimes as customers |
+| `POST /v1/admin/auth/refresh` | Rotate an admin refresh token |
+| `POST /v1/admin/auth/logout` | End the admin's current login |
+| `POST /v1/admin/auth/password/forgot` | Email a reset code to an admin account |
+| `POST /v1/admin/auth/password/reset` | Set a new admin password with the code |
+| `POST /v1/admin/auth/password/change` | Change the password, ending the admin's other logins |
+| `GET /v1/admin/me`, `PATCH /v1/admin/me` | View, or change first name, last name and phone |
+
+- Customer and admin accounts never cross: an admin can't sign in at `/v1/auth/login` and a customer can't at `/v1/admin/auth/login` (both `401 invalid_credentials`, as a wrong password); each refresh endpoint refuses the other's tokens (`401 invalid_session`); each forgot endpoint sends nothing to the other's emails, and each reset endpoint answers `400 invalid_reset_code`.
+- Every admin route but sign-in, refresh and password recovery needs an admin access token; a customer's token gets `403 admin_required`. `httpx.RequireRole` does the check after `RequireAuth`.
+- Audit records of an admin's own actions (sign-in, logout, password reset and change, profile changes) have actor type `admin`.
 
 ### Middleware
 
@@ -468,6 +501,7 @@ docker run --rm -p 8080:8080 \
 
 - The image is a static binary on distroless (`static-debian13:nonroot`): about 5 MB, no shell, and it runs as a non-root user. Both base images are pinned by digest.
 - The image listens on `0.0.0.0:8080` (`APP_HOST`, `APP_PORT`) with `APP_ENVIRONMENT=production`. Everything else comes from environment variables at run time, so no secrets are baked in. `.dockerignore` is an allowlist, so `.env` never enters the build.
+- The image also holds the admin CLI at `/paysplit-admin` (see [Admin accounts](#admin-accounts)).
 - On start the API applies pending migrations, then serves. On `SIGTERM` or `SIGINT` it stops accepting connections and gives in-flight requests up to 15s to finish.
 - With no shell in the image there is no Docker `HEALTHCHECK`. Point the host's health check at `GET /v1/healthz` and its readiness check at `GET /v1/readyz`.
 
