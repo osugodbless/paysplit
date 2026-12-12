@@ -33,6 +33,8 @@ var allowlist = map[string]bool{
 	"POST /customer":          true,
 	"POST /dedicated_account": true,
 	"GET " + verifyEndpoint:   true,
+	"POST /charge":            true,
+	"POST /charge/submit_otp": true,
 }
 
 var errNotAllowed = errors.New("paystack: endpoint is not on the allowlist")
