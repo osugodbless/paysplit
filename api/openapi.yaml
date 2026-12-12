@@ -207,6 +207,49 @@ definitions:
         maxLength: 100
         type: string
     type: object
+  contracts.CreateRuleRequest:
+    properties:
+      amount:
+        description: 'Fixed rules only. Kobo: 5000000 is ₦50,000.00.'
+        example: 5000000
+        minimum: 1
+        type: integer
+      basis_points:
+        description: |-
+          Percentage rules only, in basis points of the original salary:
+          2500 is 25%, 10000 is 100%.
+        example: 2500
+        maximum: 10000
+        minimum: 1
+        type: integer
+      destination_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70
+        type: string
+      destination_type:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleDestinationType'
+        enum:
+        - wallet
+        - beneficiary
+        example: wallet
+      method:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleMethod'
+        enum:
+        - fixed
+        - percentage
+        example: percentage
+      name:
+        example: Rent
+        maxLength: 100
+        type: string
+      priority:
+        description: 1 runs first, 10 last; equal priorities run oldest rule first.
+        example: 1
+        maximum: 10
+        minimum: 1
+        type: integer
+    type: object
   contracts.CreateWalletRequest:
     properties:
       category:
@@ -551,6 +594,64 @@ definitions:
         example: Guaranty Trust Bank
         type: string
     type: object
+  contracts.RuleDestination:
+    properties:
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70
+        type: string
+      name:
+        description: Null once the wallet or beneficiary is deleted.
+        example: Rent
+        type: string
+        x-nullable: true
+      type:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleDestinationType'
+        enum:
+        - wallet
+        - beneficiary
+        example: wallet
+    type: object
+  contracts.RuleDestinationCheck:
+    properties:
+      can_create:
+        description: True when a new rule can be made for it.
+        example: true
+        type: boolean
+      destination:
+        $ref: '#/definitions/contracts.RuleDestination'
+      rule:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleRef'
+        description: |-
+          The destination's rule, to change instead of making another; null
+          when there is none.
+        x-nullable: true
+    type: object
+  contracts.RuleDestinationType:
+    enum:
+    - wallet
+    - beneficiary
+    type: string
+    x-enum-varnames:
+    - RuleToWallet
+    - RuleToBeneficiary
+  contracts.RuleListResponse:
+    properties:
+      rules:
+        description: 'In execution order: priority, then oldest first.'
+        items:
+          $ref: '#/definitions/contracts.RuleResponse'
+        type: array
+    type: object
+  contracts.RuleMethod:
+    enum:
+    - fixed
+    - percentage
+    type: string
+    x-enum-varnames:
+    - RuleFixed
+    - RulePercentage
   contracts.RuleRef:
     properties:
       id:
@@ -560,6 +661,61 @@ definitions:
         example: Monthly salary split
         type: string
     type: object
+  contracts.RuleResponse:
+    properties:
+      amount:
+        description: Kobo; null for percentage rules.
+        example: 5000000
+        type: integer
+        x-nullable: true
+      basis_points:
+        description: Basis points (2500 is 25%); null for fixed rules.
+        example: 2500
+        type: integer
+        x-nullable: true
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      destination:
+        $ref: '#/definitions/contracts.RuleDestination'
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80
+        type: string
+      method:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleMethod'
+        enum:
+        - fixed
+        - percentage
+        example: percentage
+      name:
+        example: Rent
+        type: string
+      priority:
+        example: 1
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleStatus'
+        enum:
+        - draft
+        - active
+        - paused
+        example: draft
+      updated_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+    type: object
+  contracts.RuleStatus:
+    enum:
+    - draft
+    - active
+    - paused
+    type: string
+    x-enum-varnames:
+    - RuleDraft
+    - RuleActive
+    - RulePaused
   contracts.SalaryAccountResponse:
     properties:
       account_name:
@@ -1006,6 +1162,21 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.ResolveAccountResponse'
+    type: object
+  httpx.Envelope-contracts_RuleDestinationCheck:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.RuleDestinationCheck'
+    type: object
+  httpx.Envelope-contracts_RuleListResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.RuleListResponse'
+    type: object
+  httpx.Envelope-contracts_RuleResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.RuleResponse'
     type: object
   httpx.Envelope-contracts_SalaryAccountResponse:
     properties:
@@ -2612,6 +2783,190 @@ paths:
       summary: Readiness
       tags:
       - health
+  /v1/rules:
+    get:
+      description: 'The caller''s rules in execution order: priority 1 first, then
+        the older rule first within a priority. A destination''s name is null once
+        it is deleted.'
+      operationId: listRules
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleListResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List split rules
+      tags:
+      - rules
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Saves a draft rule sending part of each salary to one of the caller's wallets or beneficiaries. A draft never executes; it runs only once activated.
+        method fixed takes amount in kobo (5000000 is ₦50,000.00); method percentage takes basis_points of the original salary (2500 is 25%), and the caller's percentage rules can't add up to more than 10000 (100%). Priority 1 runs first and 10 last; equal priorities run the older rule first.
+        A wallet or beneficiary has at most one rule: a second gets 409 rule_exists, so change the existing rule instead. GET /v1/rules/destination finds it. A user has at most 50 rules. Creating rules doesn't need identity verification; activating them will.
+      operationId: createRule
+      parameters:
+      - description: The new rule
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.CreateRuleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: 'wallet_not_found or beneficiary_not_found: not the caller''s,
+            or deleted'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: rule_exists
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: rule_percentages_over_100 or too_many_rules
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Create a split rule
+      tags:
+      - rules
+  /v1/rules/{id}:
+    get:
+      description: One of the caller's rules. Another user's rule is 404, as a missing
+        one is.
+      operationId: getRule
+      parameters:
+      - description: Rule id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: rule_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get a split rule
+      tags:
+      - rules
+  /v1/rules/destination:
+    get:
+      description: 'For a rule form opened from a wallet or beneficiary: confirms
+        the destination is the caller''s and returns its name so the form starts with
+        it chosen. can_create is false when it already has a rule, which is returned
+        to change instead.'
+      operationId: checkRuleDestination
+      parameters:
+      - description: Destination type
+        enum:
+        - wallet
+        - beneficiary
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: Wallet or beneficiary id
+        format: uuid
+        in: query
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleDestinationCheck'
+        "400":
+          description: invalid_input (see fields)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: wallet_not_found or beneficiary_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Check a destination for a new rule
+      tags:
+      - rules
   /v1/salary-account:
     get:
       description: 'The caller''s dedicated salary account: status (not_started, pending,

@@ -2181,6 +2181,273 @@
                 }
             }
         },
+        "/v1/rules": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's rules in execution order: priority 1 first, then the older rule first within a priority. A destination's name is null once it is deleted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rules"
+                ],
+                "summary": "List split rules",
+                "operationId": "listRules",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RuleListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Saves a draft rule sending part of each salary to one of the caller's wallets or beneficiaries. A draft never executes; it runs only once activated.\nmethod fixed takes amount in kobo (5000000 is ₦50,000.00); method percentage takes basis_points of the original salary (2500 is 25%), and the caller's percentage rules can't add up to more than 10000 (100%). Priority 1 runs first and 10 last; equal priorities run the older rule first.\nA wallet or beneficiary has at most one rule: a second gets 409 rule_exists, so change the existing rule instead. GET /v1/rules/destination finds it. A user has at most 50 rules. Creating rules doesn't need identity verification; activating them will.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rules"
+                ],
+                "summary": "Create a split rule",
+                "operationId": "createRule",
+                "parameters": [
+                    {
+                        "description": "The new rule",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.CreateRuleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RuleResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "wallet_not_found or beneficiary_not_found: not the caller's, or deleted",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "rule_exists",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "rule_percentages_over_100 or too_many_rules",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/rules/destination": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For a rule form opened from a wallet or beneficiary: confirms the destination is the caller's and returns its name so the form starts with it chosen. can_create is false when it already has a rule, which is returned to change instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rules"
+                ],
+                "summary": "Check a destination for a new rule",
+                "operationId": "checkRuleDestination",
+                "parameters": [
+                    {
+                        "enum": [
+                            "wallet",
+                            "beneficiary"
+                        ],
+                        "type": "string",
+                        "description": "Destination type",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Wallet or beneficiary id",
+                        "name": "id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RuleDestinationCheck"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "wallet_not_found or beneficiary_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/rules/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One of the caller's rules. Another user's rule is 404, as a missing one is.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "rules"
+                ],
+                "summary": "Get a split rule",
+                "operationId": "getRule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Rule id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RuleResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "rule_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/salary-account": {
             "get": {
                 "security": [
@@ -3103,6 +3370,64 @@
                 }
             }
         },
+        "contracts.CreateRuleRequest": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Fixed rules only. Kobo: 5000000 is ₦50,000.00.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 5000000
+                },
+                "basis_points": {
+                    "description": "Percentage rules only, in basis points of the original salary:\n2500 is 25%, 10000 is 100%.",
+                    "type": "integer",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "example": 2500
+                },
+                "destination_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70"
+                },
+                "destination_type": {
+                    "enum": [
+                        "wallet",
+                        "beneficiary"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleDestinationType"
+                        }
+                    ],
+                    "example": "wallet"
+                },
+                "method": {
+                    "enum": [
+                        "fixed",
+                        "percentage"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleMethod"
+                        }
+                    ],
+                    "example": "percentage"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Rent"
+                },
+                "priority": {
+                    "description": "1 runs first, 10 last; equal priorities run oldest rule first.",
+                    "type": "integer",
+                    "maximum": 10,
+                    "minimum": 1,
+                    "example": 1
+                }
+            }
+        },
         "contracts.CreateWalletRequest": {
             "type": "object",
             "properties": {
@@ -3567,6 +3892,89 @@
                 }
             }
         },
+        "contracts.RuleDestination": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70"
+                },
+                "name": {
+                    "description": "Null once the wallet or beneficiary is deleted.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "Rent"
+                },
+                "type": {
+                    "enum": [
+                        "wallet",
+                        "beneficiary"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleDestinationType"
+                        }
+                    ],
+                    "example": "wallet"
+                }
+            }
+        },
+        "contracts.RuleDestinationCheck": {
+            "type": "object",
+            "properties": {
+                "can_create": {
+                    "description": "True when a new rule can be made for it.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "destination": {
+                    "$ref": "#/definitions/contracts.RuleDestination"
+                },
+                "rule": {
+                    "description": "The destination's rule, to change instead of making another; null\nwhen there is none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleRef"
+                        }
+                    ],
+                    "x-nullable": true
+                }
+            }
+        },
+        "contracts.RuleDestinationType": {
+            "type": "string",
+            "enum": [
+                "wallet",
+                "beneficiary"
+            ],
+            "x-enum-varnames": [
+                "RuleToWallet",
+                "RuleToBeneficiary"
+            ]
+        },
+        "contracts.RuleListResponse": {
+            "type": "object",
+            "properties": {
+                "rules": {
+                    "description": "In execution order: priority, then oldest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.RuleResponse"
+                    }
+                }
+            }
+        },
+        "contracts.RuleMethod": {
+            "type": "string",
+            "enum": [
+                "fixed",
+                "percentage"
+            ],
+            "x-enum-varnames": [
+                "RuleFixed",
+                "RulePercentage"
+            ]
+        },
         "contracts.RuleRef": {
             "type": "object",
             "properties": {
@@ -3579,6 +3987,84 @@
                     "example": "Monthly salary split"
                 }
             }
+        },
+        "contracts.RuleResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo; null for percentage rules.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 5000000
+                },
+                "basis_points": {
+                    "description": "Basis points (2500 is 25%); null for fixed rules.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 2500
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "destination": {
+                    "$ref": "#/definitions/contracts.RuleDestination"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"
+                },
+                "method": {
+                    "enum": [
+                        "fixed",
+                        "percentage"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleMethod"
+                        }
+                    ],
+                    "example": "percentage"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Rent"
+                },
+                "priority": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "status": {
+                    "enum": [
+                        "draft",
+                        "active",
+                        "paused"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleStatus"
+                        }
+                    ],
+                    "example": "draft"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                }
+            }
+        },
+        "contracts.RuleStatus": {
+            "type": "string",
+            "enum": [
+                "draft",
+                "active",
+                "paused"
+            ],
+            "x-enum-varnames": [
+                "RuleDraft",
+                "RuleActive",
+                "RulePaused"
+            ]
         },
         "contracts.SalaryAccountResponse": {
             "type": "object",
@@ -4194,6 +4680,30 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.ResolveAccountResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_RuleDestinationCheck": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.RuleDestinationCheck"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_RuleListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.RuleListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_RuleResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.RuleResponse"
                 }
             }
         },

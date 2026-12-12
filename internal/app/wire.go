@@ -17,6 +17,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/kyc"
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
+	"github.com/osugodbless/paysplit/internal/modules/rules"
 	"github.com/osugodbless/paysplit/internal/modules/salary"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
 	"github.com/osugodbless/paysplit/internal/modules/webhooks"
@@ -70,6 +71,11 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 
+	splitRules := rules.New(rules.Deps{
+		DB: pool, UoW: uow, Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Auditor: auditor,
+		Clock: clk, IDs: ids, Verifier: accounts.SessionVerifier(), Responder: responder,
+	})
+
 	hashKey, err := hex.DecodeString(kycCfg.IdentityHashKey.Reveal())
 	if err != nil {
 		return wired{}, fmt.Errorf("wire kyc: identity hash key: %w", err)
@@ -105,7 +111,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	}
 
 	return wired{
-		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
+		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run},
 	}, nil
 }
