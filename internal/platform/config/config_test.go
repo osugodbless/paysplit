@@ -325,3 +325,60 @@ func TestMailConfigInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestDojah(t *testing.T) {
+	t.Parallel()
+	const app, key, base = "app_123", "test_sk_abc", "https://sandbox.dojah.io"
+	tests := []struct {
+		name    string
+		vars    map[string]string
+		enabled bool
+		errKeys []string
+	}{
+		{"off when unset", nil, false, nil},
+		{"on when all set", map[string]string{"DOJAH_APP_ID": app, "DOJAH_SECRET_KEY": key, "DOJAH_BASE_URL": base + "/"}, true, nil},
+		{"partial", map[string]string{"DOJAH_SECRET_KEY": key}, false, []string{"DOJAH_APP_ID", "DOJAH_BASE_URL"}},
+		{"http", map[string]string{"DOJAH_APP_ID": app, "DOJAH_SECRET_KEY": key, "DOJAH_BASE_URL": "http://sandbox.dojah.io"}, false, []string{"DOJAH_BASE_URL"}},
+		{"path", map[string]string{"DOJAH_APP_ID": app, "DOJAH_SECRET_KEY": key, "DOJAH_BASE_URL": base + "/api/v1"}, false, []string{"DOJAH_BASE_URL"}},
+		{"space in key", map[string]string{"DOJAH_APP_ID": app, "DOJAH_SECRET_KEY": "a b", "DOJAH_BASE_URL": base}, false, []string{"DOJAH_SECRET_KEY"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := FromEnv(envOf(tt.vars))
+			if len(tt.errKeys) == 0 {
+				if err != nil || cfg.Dojah.Enabled() != tt.enabled {
+					t.Fatalf("enabled = %v, err = %v", cfg != nil && cfg.Dojah.Enabled(), err)
+				}
+				if tt.enabled && (cfg.Dojah.BaseURL != base || cfg.Dojah.AppID != app || cfg.Dojah.SecretKey.Reveal() != key) {
+					t.Errorf("config %+v", cfg.Dojah)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("no error")
+			}
+			for _, k := range tt.errKeys {
+				if !strings.Contains(err.Error(), k) {
+					t.Errorf("error %q lacks %s", err, k)
+				}
+			}
+			if strings.Contains(err.Error(), "a b") || strings.Contains(err.Error(), key) {
+				t.Errorf("error leaks the key: %v", err)
+			}
+		})
+	}
+}
+
+func TestKYCRequireLiveness(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[string]bool{"": false, "false": false, "true": true, "1": true} {
+		cfg, err := FromEnv(envOf(map[string]string{"KYC_REQUIRE_LIVENESS": v}))
+		if err != nil || cfg.KYC.RequireLiveness != want {
+			t.Errorf("%q: %v, %v", v, cfg != nil && cfg.KYC.RequireLiveness, err)
+		}
+	}
+	if _, err := FromEnv(envOf(map[string]string{"KYC_REQUIRE_LIVENESS": "sometimes"})); err == nil {
+		t.Error("accepted sometimes")
+	}
+}

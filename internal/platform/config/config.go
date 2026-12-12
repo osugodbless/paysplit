@@ -60,6 +60,25 @@ type PaystackConfig struct {
 	SecretKey Secret
 }
 
+// DojahConfig configures identity verification through Dojah. It is
+// either fully set or empty; empty turns identity verification off.
+type DojahConfig struct {
+	AppID     string
+	SecretKey Secret
+	// BaseURL is https; the Dojah sandbox in development.
+	BaseURL string
+}
+
+// Enabled reports whether Dojah is configured.
+func (c DojahConfig) Enabled() bool { return c.SecretKey != "" }
+
+// KYCConfig holds verification policy.
+type KYCConfig struct {
+	// RequireLiveness makes approval wait for a liveness check after the
+	// identity lookup. Off, a passed identity lookup approves.
+	RequireLiveness bool
+}
+
 // Mail drivers.
 const (
 	MailDriverLog    = "log"
@@ -81,6 +100,8 @@ type AppConfig struct {
 	DB       DBConfig
 	Log      LogConfig
 	Paystack PaystackConfig
+	Dojah    DojahConfig
+	KYC      KYCConfig
 	Mail     MailConfig
 }
 
@@ -119,7 +140,9 @@ func FromEnv(getenv func(string) string) (*AppConfig, error) {
 		Paystack: PaystackConfig{
 			SecretKey: e.paystackTestKey("PAYSTACK_SECRET_KEY"),
 		},
-		Mail: e.mail(),
+		Dojah: e.dojah(),
+		KYC:   KYCConfig{RequireLiveness: e.boolean("KYC_REQUIRE_LIVENESS", false)},
+		Mail:  e.mail(),
 	}
 
 	if err := errors.Join(e.errs...); err != nil {
@@ -202,6 +225,51 @@ func (e *env) paystackTestKey(key string) Secret {
 		return Secret(v)
 	}
 	return ""
+}
+
+// dojah reads DOJAH_APP_ID, DOJAH_SECRET_KEY and DOJAH_BASE_URL: all set,
+// or all empty to turn identity verification off.
+func (e *env) dojah() DojahConfig {
+	app, key, base := e.get("DOJAH_APP_ID"), e.get("DOJAH_SECRET_KEY"), e.get("DOJAH_BASE_URL")
+	if app == "" && key == "" && base == "" {
+		return DojahConfig{}
+	}
+	bad := func(r rune) bool { return r <= ' ' || r > '~' }
+	ok := true
+	for _, v := range []struct{ name, val string }{{"DOJAH_APP_ID", app}, {"DOJAH_SECRET_KEY", key}, {"DOJAH_BASE_URL", base}} {
+		switch {
+		case v.val == "":
+			e.fail(v.name, ErrMissing, "set DOJAH_APP_ID, DOJAH_SECRET_KEY and DOJAH_BASE_URL together, or none of them")
+			ok = false
+		case strings.ContainsFunc(v.val, bad):
+			e.fail(v.name, ErrInvalid, "contains spaces or control characters")
+			ok = false
+		}
+	}
+	if base != "" {
+		u, err := url.Parse(base)
+		if err != nil || u.Scheme != "https" || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
+			e.fail("DOJAH_BASE_URL", ErrInvalid, fmt.Sprintf("want https://host with no path, got %q", base))
+			ok = false
+		}
+	}
+	if !ok {
+		return DojahConfig{}
+	}
+	return DojahConfig{AppID: app, SecretKey: Secret(key), BaseURL: strings.TrimSuffix(base, "/")}
+}
+
+func (e *env) boolean(key string, def bool) bool {
+	v := e.get(key)
+	if v == "" {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		e.fail(key, ErrInvalid, fmt.Sprintf("want true or false, got %q", v))
+		return def
+	}
+	return b
 }
 
 // mail reads MAIL_DRIVER, and for resend also RESEND_API_KEY and MAIL_FROM.
