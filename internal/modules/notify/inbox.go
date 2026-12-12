@@ -60,7 +60,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, in ListInput) (Pag
 		limit = defaultPageSize
 	}
 	if limit < 1 || limit > maxPageSize {
-		v.AddError("limit", fmt.Sprintf("Limit must be between 1 and %d", maxPageSize))
+		v.AddError("limit", fmt.Sprintf("Limit must be a whole number between 1 and %d", maxPageSize))
 	}
 	var after *position
 	if in.Cursor != "" {

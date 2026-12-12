@@ -7,6 +7,7 @@ import (
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/database"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
 type Deps struct {
@@ -37,3 +38,9 @@ func (m *Module) Notifier() contracts.Notifier { return m.service }
 func (m *Module) Service() *Service { return m.service }
 
 func (m *Module) Worker() *Worker { return m.worker }
+
+// Inbox serves the caller's notifications. The verifier comes from auth,
+// which is built after this module because it sends through it.
+func (m *Module) Inbox(verifier contracts.SessionVerifier, res *httpx.Responder) *Handler {
+	return &Handler{inbox: m.service, verifier: verifier, res: res}
+}

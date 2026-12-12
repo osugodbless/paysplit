@@ -38,6 +38,54 @@ definitions:
         example: Email verified.
         type: string
     type: object
+  contracts.NotificationPage:
+    properties:
+      next_cursor:
+        description: NextCursor fetches the next, older page; null on the last page.
+        example: MTc5NzA2NjAwMDAwMDAwMC4wMTkzZjBhMi03YzFlLTdiNTUtOWQyYS0zZjFjMmI0ZDVlNzA
+        type: string
+        x-nullable: true
+      notifications:
+        items:
+          $ref: '#/definitions/contracts.NotificationResponse'
+        type: array
+      unread_count:
+        description: UnreadCount covers the whole inbox, not just this page.
+        example: 3
+        type: integer
+    type: object
+  contracts.NotificationResponse:
+    properties:
+      body:
+        example: A sign-in token for your PaySplit account was used twice, so we signed
+          that session out.
+        type: string
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70
+        type: string
+      read_at:
+        description: ReadAt is null until the notification is marked read.
+        example: "2026-12-12T09:05:00Z"
+        type: string
+        x-nullable: true
+      title:
+        example: New sign-in to your PaySplit account
+        type: string
+      type:
+        enum:
+        - welcome
+        - verification_result
+        - salary_received
+        - disbursement_receipt
+        - transfer_failed
+        - monthly_summary
+        - security_alert
+        example: security_alert
+        type: string
+    type: object
   contracts.RefreshRequest:
     properties:
       refresh_token:
@@ -138,6 +186,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.MessageResponse'
+    type: object
+  httpx.Envelope-contracts_NotificationPage:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.NotificationPage'
     type: object
   httpx.Envelope-contracts_SignupResponse:
     properties:
@@ -499,6 +552,122 @@ paths:
       summary: Liveness
       tags:
       - health
+  /v1/notifications:
+    get:
+      description: |-
+        The caller's notifications, newest first. Pass next_cursor from a page as cursor to get the next, older page; it is null on the last page. unread_count covers the whole inbox.
+        Email verification codes are sent by email only and never appear here.
+      operationId: listNotifications
+      parameters:
+      - default: 20
+        description: Page size, 1 to 100
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: next_cursor from the previous page
+        in: query
+        name: cursor
+        type: string
+      - default: false
+        description: Only unread notifications
+        in: query
+        name: unread
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_NotificationPage'
+        "400":
+          description: 'invalid_input: limit, cursor or unread (see fields)'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List notifications
+      tags:
+      - notifications
+  /v1/notifications/{id}/read:
+    post:
+      description: Marks one of the caller's notifications read. Marking it again
+        changes nothing and keeps the first read time. Another user's notification
+        is not found.
+      operationId: markNotificationRead
+      parameters:
+      - description: Notification id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: unauthenticated or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: notification_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Mark a notification read
+      tags:
+      - notifications
+  /v1/notifications/read-all:
+    post:
+      description: Marks every unread notification of the caller read.
+      operationId: markAllNotificationsRead
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: unauthenticated or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Mark all notifications read
+      tags:
+      - notifications
   /v1/readyz:
     get:
       description: 200 when the database answers a ping within 2s. The failing check
