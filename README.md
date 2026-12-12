@@ -238,6 +238,20 @@ make test-db-down
 
 Each test calls `dbtest.New(t, migrations)`. That creates a database with a random `paysplit_test_` name, applies the migrations, and drops the database when the test ends, so tests can run in parallel. Without `TEST_DATABASE_URL`, database tests are skipped, which keeps plain `go test` and the pre-commit hook fast. CI sets `REQUIRE_DB_TESTS=1`, so a skip there fails the build. `dbtest` refuses any URL whose host is not on this machine.
 
+## Ledger
+
+Every money movement is a journal in the double-entry ledger (`internal/modules/ledger`, schema `ledger`). Amounts are signed kobo: an entry adds its amount to its account's balance, and a journal's entries sum to zero.
+
+| Account | Owner | Can go negative |
+| --- | --- | --- |
+| User accounts (`salary`, `wallet`, ...) | A user; opened by the module that needs one | No |
+| `external_funding`, `external_payout` | The system, opened on first use | Yes: they mirror money outside PaySplit |
+
+- **Post** takes a reference that names the business event (for example `salary:<payment id>`). Posting it again with the same entries returns the first journal and moves nothing; with different entries it is `409 journal_reference_conflict`. A journal that would take a user account below zero fails whole with `422 insufficient_funds` and leaves the caller's transaction usable.
+- Accounts are locked in id order, so concurrent posts never deadlock or lose an update. Each entry stores the account's balance after it; the account's balance always equals the sum of its entries.
+- **Reverse** posts the opposite of a journal under a new reference, once (`409 journal_already_reversed` after that). History is never edited.
+- The database enforces the rules too: a deferred trigger rejects at commit any journal that doesn't sum to zero or has fewer than two entries; journals and entries can't be updated, deleted or truncated; accounts can't be deleted and only their name and balance change; a user account's balance can't go below zero.
+
 ## Audit log
 
 Sensitive actions are recorded in `audit.audit_logs` through `contracts.Auditor` (the `audit` module): sensitive user operations, and admin access, settings changes and actions.
