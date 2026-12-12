@@ -563,3 +563,76 @@ func TestSessionTimesMatchWhatIsStored(t *testing.T) {
 		t.Errorf("stored access expiry %v, returned %v", accessEnd, next.AccessExpiresAt)
 	}
 }
+
+// slowInsertStore holds a refresh between rotating its session and inserting
+// the next one, the window in which a revoke could miss the new session.
+type slowInsertStore struct{ *store }
+
+func (s slowInsertStore) CreateSession(ctx context.Context, ss *contracts.Session) error {
+	time.Sleep(50 * time.Millisecond)
+	return s.store.CreateSession(ctx, ss)
+}
+
+func TestRevokeDuringRefreshCatchesTheNewSession(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		revoke func(t *testing.T, svc *AuthService, first contracts.TokenPair, p contracts.Principal)
+	}{
+		{"reuse of an older token", func(t *testing.T, svc *AuthService, first contracts.TokenPair, _ contracts.Principal) {
+			if _, err := svc.Refresh(t.Context(), first.RefreshToken); err != contracts.ErrInvalidSession {
+				t.Errorf("reuse = %v", err)
+			}
+		}},
+		{"logout", func(t *testing.T, svc *AuthService, _ contracts.TokenPair, p contracts.Principal) {
+			if err := svc.Logout(t.Context(), p); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"logout-all", func(t *testing.T, svc *AuthService, _ contracts.TokenPair, p contracts.Principal) {
+			if err := svc.LogoutAll(t.Context(), p); err != nil {
+				t.Error(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.New(t, migrations.FS)
+			svc, notifier := dbService(t, pool)
+			if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: sentCode(t, notifier)}); err != nil {
+				t.Fatal(err)
+			}
+			login, err := svc.Login(t.Context(), knownEmail, rightPassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := svc.Refresh(t.Context(), login.Tokens.RefreshToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := svc.VerifyAccessToken(t.Context(), second.AccessToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.store = slowInsertStore{svc.store.(*store)}
+
+			var wg sync.WaitGroup
+			wg.Go(func() { _, _ = svc.Refresh(t.Context(), second.RefreshToken) })
+			time.Sleep(15 * time.Millisecond) // the refresh is now between rotating and inserting
+			wg.Go(func() { tt.revoke(t, svc, login.Tokens, p) })
+			wg.Wait()
+
+			var live int
+			if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM auth.sessions WHERE revoked_at IS NULL AND rotated_at IS NULL`).Scan(&live); err != nil {
+				t.Fatal(err)
+			}
+			if live != 0 {
+				t.Errorf("%d live sessions after the revoke, want 0", live)
+			}
+		})
+	}
+}

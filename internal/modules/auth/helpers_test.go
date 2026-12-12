@@ -196,6 +196,14 @@ func (s *memStore) CreateSession(_ context.Context, ss *contracts.Session) error
 	return nil
 }
 
+func (s *memStore) SessionOwner(ctx context.Context, h []byte) (uuid.UUID, error) {
+	ss, err := s.LockSessionByRefresh(ctx, h)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return ss.UserID, nil
+}
+
 func (s *memStore) LockSessionByRefresh(_ context.Context, h []byte) (*contracts.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

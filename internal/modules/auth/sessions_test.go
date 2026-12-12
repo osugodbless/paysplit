@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/validator"
 	"github.com/osugodbless/paysplit/test/fakes"
@@ -343,5 +345,22 @@ func TestRefreshLosingTheRotationIsInvalidSession(t *testing.T) {
 	}
 	if n := len(e.store.allSessions()); n != 1 {
 		t.Errorf("sessions = %d, want no new session", n)
+	}
+}
+
+// deletedUserStore loses the user between finding a session's owner and
+// locking it, as a concurrent account deletion would.
+type deletedUserStore struct{ *memStore }
+
+func (deletedUserStore) LockUser(context.Context, uuid.UUID) error { return contracts.ErrUserNotFound }
+
+func TestRefreshAfterTheUserIsDeleted(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	pair := e.login(t)
+	e.svc.store = deletedUserStore{e.store}
+	if _, err := e.svc.Refresh(t.Context(), pair.RefreshToken); err != contracts.ErrInvalidSession {
+		t.Errorf("Refresh() = %v, want exactly ErrInvalidSession", err)
 	}
 }

@@ -180,6 +180,19 @@ func (s *store) CreateSession(ctx context.Context, ss *contracts.Session) error 
 	return nil
 }
 
+func (s *store) SessionOwner(ctx context.Context, refreshHash []byte) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT user_id FROM auth.sessions WHERE refresh_hash = $1`, refreshHash).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, contracts.ErrSessionNotFound
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("find session owner: %w", err)
+	}
+	return id, nil
+}
+
 func (s *store) LockSessionByRefresh(ctx context.Context, refreshHash []byte) (*contracts.Session, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
 		SELECT `+sessionColumns+` FROM auth.sessions WHERE refresh_hash = $1 FOR UPDATE`, refreshHash)

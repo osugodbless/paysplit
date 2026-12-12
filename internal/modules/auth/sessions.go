@@ -75,6 +75,10 @@ func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UU
 	}, nil
 }
 
+// Every change to a user's sessions holds the user's row lock first. A
+// revoke then sees every session, even one a concurrent refresh is adding,
+// and concurrent revokes cannot deadlock.
+
 // startSession opens a new login family for the user.
 func (s *AuthService) startSession(ctx context.Context, user *contracts.User) (contracts.TokenPair, error) {
 	familyID, err := s.newID()
@@ -83,6 +87,9 @@ func (s *AuthService) startSession(ctx context.Context, user *contracts.User) (c
 	}
 	var pair contracts.TokenPair
 	err = s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.LockUser(ctx, user.ID); err != nil {
+			return err
+		}
 		now := s.clock.Now()
 		var err error
 		if pair, err = s.issueSession(ctx, user.ID, familyID, now, now.Add(refreshTTL)); err != nil {
@@ -115,8 +122,22 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contrac
 	)
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
 		result = nil
-		sess, err := s.store.LockSessionByRefresh(ctx, hashToken(refreshToken))
+		hash := hashToken(refreshToken)
+		owner, err := s.store.SessionOwner(ctx, hash)
 		if errors.Is(err, contracts.ErrSessionNotFound) {
+			result = contracts.ErrInvalidSession
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		err = s.store.LockUser(ctx, owner)
+		var sess *contracts.Session
+		if err == nil {
+			sess, err = s.store.LockSessionByRefresh(ctx, hash)
+		}
+		if errors.Is(err, contracts.ErrUserNotFound) || errors.Is(err, contracts.ErrSessionNotFound) {
+			// The account was deleted after the lookup.
 			result = contracts.ErrInvalidSession
 			return nil
 		}
@@ -168,6 +189,9 @@ func (s *AuthService) refreshReused(ctx context.Context, sess *contracts.Session
 
 func (s *AuthService) Logout(ctx context.Context, p contracts.Principal) error {
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.LockUser(ctx, p.UserID); err != nil {
+			return err
+		}
 		if err := s.store.RevokeFamily(ctx, p.FamilyID, s.clock.Now()); err != nil {
 			return err
 		}
@@ -184,6 +208,9 @@ func (s *AuthService) Logout(ctx context.Context, p contracts.Principal) error {
 
 func (s *AuthService) LogoutAll(ctx context.Context, p contracts.Principal) error {
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.LockUser(ctx, p.UserID); err != nil {
+			return err
+		}
 		if err := s.store.RevokeUserSessions(ctx, p.UserID, s.clock.Now()); err != nil {
 			return err
 		}

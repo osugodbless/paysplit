@@ -50,6 +50,9 @@ type AuthStore interface {
 	// until the transaction ends, or ErrTokenNotFound.
 	LockLiveToken(ctx context.Context, userID uuid.UUID, purpose TokenPurpose) (*Token, error)
 	CreateSession(ctx context.Context, s *Session) error
+	// SessionOwner returns the user a refresh token hash belongs to, live or
+	// not, without locking, or ErrSessionNotFound.
+	SessionOwner(ctx context.Context, refreshHash []byte) (uuid.UUID, error)
 	// LockSessionByRefresh returns the session the refresh token hash
 	// belongs to, live or not, locked until the transaction ends, or
 	// ErrSessionNotFound.
