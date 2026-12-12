@@ -30,6 +30,16 @@ definitions:
         example: "2026-12-12T09:00:00Z"
         type: string
     type: object
+  contracts.AllocationOutcome:
+    enum:
+    - allocated
+    - skipped_insufficient_funds
+    - skipped_zero_amount
+    type: string
+    x-enum-varnames:
+    - AllocationAllocated
+    - AllocationSkippedInsufficientFunds
+    - AllocationSkippedZeroAmount
   contracts.Bank:
     properties:
       code:
@@ -175,6 +185,16 @@ definitions:
       new_password:
         example: new-horse-battery-staple
         type: string
+    type: object
+  contracts.ChangeRulePriorityRequest:
+    properties:
+      priority:
+        description: 1 runs first, 10 last. Within a priority the older rule runs
+          first.
+        example: 2
+        maximum: 10
+        minimum: 1
+        type: integer
     type: object
   contracts.CreateBeneficiaryRequest:
     properties:
@@ -792,6 +812,68 @@ definitions:
     x-enum-varnames:
     - RuleFixed
     - RulePercentage
+  contracts.RulePreviewLine:
+    properties:
+      amount:
+        description: 'Kobo it would get: all it asks for, or 0 when skipped.'
+        example: 12500000
+        type: integer
+      available:
+        description: Kobo left for this rule after the rules before it.
+        example: 50000000
+        type: integer
+      outcome:
+        allOf:
+        - $ref: '#/definitions/contracts.AllocationOutcome'
+        enum:
+        - allocated
+        - skipped_insufficient_funds
+        - skipped_zero_amount
+        example: allocated
+      requested:
+        description: |-
+          Kobo the rule asks for: its fixed amount, or its share of the whole
+          salary rounded down to the kobo.
+        example: 12500000
+        type: integer
+      rule:
+        $ref: '#/definitions/contracts.RuleResponse'
+    type: object
+  contracts.RulePreviewRequest:
+    properties:
+      amount:
+        description: 'A salary to try the rules on, in kobo: 50000000 is ₦500,000.00.'
+        example: 50000000
+        maximum: 100000000000
+        minimum: 1
+        type: integer
+      include_drafts:
+        description: |-
+          Also try draft rules, as if they were active. Paused rules are always
+          left out.
+        example: true
+        type: boolean
+    type: object
+  contracts.RulePreviewResponse:
+    properties:
+      allocated:
+        description: Kobo the rules would take in total.
+        example: 12500000
+        type: integer
+      amount:
+        description: Kobo.
+        example: 50000000
+        type: integer
+      lines:
+        description: In execution order.
+        items:
+          $ref: '#/definitions/contracts.RulePreviewLine'
+        type: array
+      remaining:
+        description: Kobo that would stay in the salary account.
+        example: 37500000
+        type: integer
+    type: object
   contracts.RuleRef:
     properties:
       id:
@@ -1353,6 +1435,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.RuleListResponse'
+    type: object
+  httpx.Envelope-contracts_RulePreviewResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.RulePreviewResponse'
     type: object
   httpx.Envelope-contracts_RuleResponse:
     properties:
@@ -3298,6 +3385,64 @@ paths:
       summary: Get a split rule
       tags:
       - rules
+  /v1/rules/{id}/priority:
+    patch:
+      consumes:
+      - application/json
+      description: 'Moves one of the caller''s rules to another priority: 1 runs first,
+        10 last. Within a priority the older rule still runs first, so a moved rule
+        doesn''t jump ahead of older rules there. Setting the priority it already
+        has changes nothing. The rule list shows the new order.'
+      operationId: changeRulePriority
+      parameters:
+      - description: Rule id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The new priority
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ChangeRulePriorityRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: rule_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Change a split rule's priority
+      tags:
+      - rules
   /v1/rules/destination:
     get:
       description: 'For a rule form opened from a wallet or beneficiary: confirms
@@ -3350,6 +3495,53 @@ paths:
       security:
       - BearerAuth: []
       summary: Check a destination for a new rule
+      tags:
+      - rules
+  /v1/rules/preview:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Shows what the caller's active rules would do with a salary of amount kobo (50000000 is ₦500,000.00), with the same arithmetic as a real split. Set include_drafts to try draft rules too; paused rules are left out. Nothing is saved and no money moves.
+        Rules run in priority order. Percentages are of the whole salary however much earlier rules took, rounded down to the kobo. A rule gets all it asks for or nothing: one asking for more than is left is skipped_insufficient_funds, and later rules still get their turn. A percentage that rounds to 0 kobo is skipped_zero_amount. What is left stays in the salary account.
+      operationId: previewRules
+      parameters:
+      - description: The salary to try
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.RulePreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RulePreviewResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Preview split rules on a salary
       tags:
       - rules
   /v1/salary-account:
