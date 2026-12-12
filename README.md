@@ -212,6 +212,16 @@ err := notifier.Notify(ctx, contracts.Notification{
   - `log`: logs a masked recipient and the subject instead of sending. Use it locally.
   - `resend`: sends plain text through the Resend API, with the outbox id as the idempotency key so a retried send isn't delivered twice. A 400 response fails the email; a bad key, rate limit or server error is retried, so fixing the key lets queued emails go out.
 
+### Inbox
+
+A signed-in user reads their notifications with a bearer access token. Every route works only on the caller's own notifications.
+
+- `GET /v1/notifications`: newest first, 20 per page by default (`limit` 1 to 100). Pass a page's `next_cursor` as `cursor` for the next, older page; `next_cursor` is null on the last page. `unread=true` lists only unread ones. `unread_count` covers the whole inbox.
+- `POST /v1/notifications/{id}/read`: 204. Marking it again keeps the first read time. An unknown id, a malformed one and another user's all get 404 `notification_not_found`.
+- `POST /v1/notifications/read-all`: 204.
+- Email verification notices hold a one-time code, so they are sent by email only and never appear in the inbox.
+- The cursor is opaque. Pages are ordered by creation time and then id, so no notification is skipped or repeated when several share a timestamp.
+
 ## Container
 
 ```sh
