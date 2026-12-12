@@ -44,6 +44,8 @@ type AuthService struct {
 	newID    contracts.IDGenerator
 	newCode  func() (string, error)
 	newToken func() (string, error)
+	// onboardingChecks report the steps other modules own.
+	onboardingChecks []contracts.OnboardingCheck
 }
 
 // SignUp creates the account and emails a verification code. For a taken email

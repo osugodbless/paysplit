@@ -1,0 +1,165 @@
+package auth
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/validator"
+)
+
+// onboardingOrder lists the steps in the order users complete them.
+var onboardingOrder = []string{contracts.StepEmail, contracts.StepProfile, contracts.StepKYC, contracts.StepSalaryAccount}
+
+// Profile returns the caller's profile and how far onboarding has got.
+func (s *AuthService) Profile(ctx context.Context, p contracts.Principal) (*contracts.Profile, error) {
+	user, err := s.store.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("profile: %w", err)
+	}
+	progress, err := s.onboarding(ctx, user)
+	if err != nil {
+		return nil, fmt.Errorf("profile: %w", err)
+	}
+	return &contracts.Profile{User: *user, Onboarding: progress}, nil
+}
+
+// UpdateProfile changes the fields that are set. Country and phone are
+// checked together: a new country needs a phone valid there, and a new
+// phone is checked against the new or current country.
+func (s *AuthService) UpdateProfile(ctx context.Context, p contracts.Principal, in contracts.UpdateProfileInput) (*contracts.Profile, error) {
+	if in.FirstName == nil && in.LastName == nil && in.Country == nil && in.Phone == nil {
+		return nil, validator.NewValidatorError(map[string]string{"body": "Send at least one of first_name, last_name, country or phone"})
+	}
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.LockUser(ctx, p.UserID); err != nil {
+			return err
+		}
+		user, err := s.store.GetUserByID(ctx, p.UserID)
+		if err != nil {
+			return err
+		}
+		next, changed, err := applyProfile(user, in)
+		if err != nil {
+			return err
+		}
+		if len(changed) == 0 {
+			return nil
+		}
+		next.At = s.clock.Now().UTC()
+		if err := s.store.UpdateProfile(ctx, user.ID, next); err != nil {
+			return err
+		}
+		return s.auditor.Record(ctx, contracts.AuditEvent{
+			ActorType: contracts.ActorUser, ActorID: user.ID, Action: "auth.profile_updated",
+			EntityType: "user", EntityID: user.ID,
+			Metadata: map[string]string{"fields": strings.Join(changed, ",")},
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("update profile: %w", err)
+	}
+	return s.Profile(ctx, p)
+}
+
+// applyProfile validates in against the current user and returns the new
+// state and the names of the fields that change.
+func applyProfile(user *contracts.User, in contracts.UpdateProfileInput) (contracts.ProfileUpdate, []string, error) {
+	next := contracts.ProfileUpdate{FirstName: user.FirstName, LastName: user.LastName, Country: user.Country, Phone: user.Phone}
+	v := validator.NewValidator()
+	if in.FirstName != nil {
+		next.FirstName = strings.TrimSpace(*in.FirstName)
+		checkName(v, "first_name", "First name", next.FirstName)
+	}
+	if in.LastName != nil {
+		next.LastName = strings.TrimSpace(*in.LastName)
+		checkName(v, "last_name", "Last name", next.LastName)
+	}
+	if in.Country != nil {
+		next.Country = strings.ToUpper(strings.TrimSpace(*in.Country))
+		switch _, ok := countries[next.Country]; {
+		case next.Country == "":
+			v.AddError("country", "Country is required")
+		case !ok:
+			v.AddError("country", "PaySplit isn't available in this country yet")
+		case next.Country != user.Country && in.Phone == nil:
+			v.AddError("phone", "Enter a phone number for the new country")
+		}
+	}
+	if in.Phone != nil {
+		_, countryErr := v.Errors["country"]
+		switch {
+		case strings.TrimSpace(*in.Phone) == "":
+			v.AddError("phone", "Phone number is required")
+		case next.Country == "":
+			v.AddError("country", "Choose a country before adding a phone number")
+		case countryErr:
+		default:
+			phone, ok := normalizePhone(next.Country, *in.Phone)
+			if ok {
+				next.Phone = phone
+			} else {
+				v.AddError("phone", "Enter a valid mobile number for this country, such as 0803 123 4567")
+			}
+		}
+	}
+	if !v.Valid() {
+		return next, nil, validator.NewValidatorError(v.Errors)
+	}
+	var changed []string
+	for _, f := range []struct {
+		name     string
+		old, new string
+	}{
+		{"first_name", user.FirstName, next.FirstName}, {"last_name", user.LastName, next.LastName},
+		{"country", user.Country, next.Country}, {"phone", user.Phone, next.Phone},
+	} {
+		if f.old != f.new {
+			changed = append(changed, f.name)
+		}
+	}
+	return next, changed, nil
+}
+
+func (s *AuthService) onboarding(ctx context.Context, user *contracts.User) (contracts.OnboardingProgress, error) {
+	done := map[string]bool{
+		contracts.StepEmail:   user.EmailVerifiedAt != nil,
+		contracts.StepProfile: user.Country != "" && user.Phone != "",
+	}
+	for _, c := range s.onboardingChecks {
+		ok, err := c.StepDone(ctx, user.ID)
+		if err != nil {
+			return contracts.OnboardingProgress{}, fmt.Errorf("onboarding step %s: %w", c.Step(), err)
+		}
+		done[c.Step()] = ok
+	}
+	progress := contracts.OnboardingProgress{Steps: make([]contracts.OnboardingStep, 0, len(onboardingOrder)), Complete: true}
+	for _, name := range onboardingOrder {
+		progress.Steps = append(progress.Steps, contracts.OnboardingStep{Name: name, Done: done[name]})
+		if !done[name] && progress.Complete {
+			progress.NextStep, progress.Complete = name, false
+		}
+	}
+	return progress, nil
+}
+
+// AddOnboardingCheck lets a module that owns an onboarding step report it.
+// Call it while wiring, before serving.
+func (s *AuthService) AddOnboardingCheck(c contracts.OnboardingCheck) error {
+	if !slices.Contains(onboardingOrder, c.Step()) || c.Step() == contracts.StepEmail || c.Step() == contracts.StepProfile {
+		return fmt.Errorf("auth: no onboarding step %q to check", c.Step())
+	}
+	s.onboardingChecks = append(s.onboardingChecks, c)
+	return nil
+}
+
+func profileResponse(p *contracts.Profile) contracts.ProfileResponse {
+	u := p.User
+	return contracts.ProfileResponse{
+		ID: u.ID, FirstName: u.FirstName, LastName: u.LastName, Email: u.Email,
+		EmailVerified: u.EmailVerifiedAt != nil, Role: u.Role, Country: u.Country,
+		Phone: maskPhone(u.Phone), CreatedAt: u.CreatedAt, Onboarding: p.Onboarding,
+	}
+}

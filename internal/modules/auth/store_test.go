@@ -779,3 +779,40 @@ func TestConcurrentWrongPasswordsAreAllCounted(t *testing.T) {
 		t.Errorf("failures %d, locked until %v; want %d, none", failures, until, maxLoginFailures-1)
 	}
 }
+
+func TestStoreUpdateProfile(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	s := &store{db: pool}
+	u := dbUser(knownEmail)
+	if err := s.CreateUser(t.Context(), u); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.GetUserByID(t.Context(), u.ID); err != nil || got.Country != "" || got.Phone != "" {
+		t.Fatalf("new user profile: %+v, %v", got, err)
+	}
+	at := start.Add(time.Hour)
+	if err := s.UpdateProfile(t.Context(), u.ID, contracts.ProfileUpdate{
+		FirstName: "Augusta", LastName: "King", Country: "NG", Phone: "+2348031234567", At: at}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetUserByEmail(t.Context(), knownEmail)
+	if err != nil || got.FirstName != "Augusta" || got.LastName != "King" || got.Country != "NG" ||
+		got.Phone != "+2348031234567" || !got.UpdatedAt.Equal(at) {
+		t.Errorf("after update: %+v, %v", got, err)
+	}
+	if err := s.UpdateProfile(t.Context(), uuid.Must(uuid.NewV7()), contracts.ProfileUpdate{FirstName: "A", LastName: "B", At: at}); !errors.Is(err, contracts.ErrUserNotFound) {
+		t.Errorf("unknown user: %v", err)
+	}
+	// The database refuses a half-set profile and malformed values.
+	for _, bad := range []contracts.ProfileUpdate{
+		{FirstName: "A", LastName: "B", Country: "NG", At: at},
+		{FirstName: "A", LastName: "B", Phone: "+2348031234567", At: at},
+		{FirstName: "A", LastName: "B", Country: "ng", Phone: "+2348031234567", At: at},
+		{FirstName: "A", LastName: "B", Country: "NG", Phone: "08031234567", At: at},
+	} {
+		if err := s.UpdateProfile(t.Context(), u.ID, bad); err == nil {
+			t.Errorf("UpdateProfile(%+v) = nil", bad)
+		}
+	}
+}

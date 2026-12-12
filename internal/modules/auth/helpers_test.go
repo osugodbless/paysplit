@@ -520,9 +520,14 @@ func (e *env) post(t *testing.T, path, body string) *httptest.ResponseRecorder {
 // postWith sends authorization as the Authorization header when it is set.
 func (e *env) postWith(t *testing.T, path, body, authorization string) *httptest.ResponseRecorder {
 	t.Helper()
+	return e.send(t, http.MethodPost, path, body, authorization)
+}
+
+func (e *env) send(t *testing.T, method, path, body, authorization string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	NewHandler(e.svc, e.svc, httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))).RegisterAuthRoutes(mux)
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
@@ -530,4 +535,19 @@ func (e *env) postWith(t *testing.T, path, body, authorization string) *httptest
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
+}
+
+func (s *memStore) UpdateProfile(_ context.Context, id uuid.UUID, p contracts.ProfileUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, u := range s.users {
+		if u.ID == id {
+			u.FirstName, u.LastName, u.Country, u.Phone, u.UpdatedAt = p.FirstName, p.LastName, p.Country, p.Phone, p.At
+			return nil
+		}
+	}
+	return contracts.ErrUserNotFound
 }

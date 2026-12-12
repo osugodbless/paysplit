@@ -21,6 +21,9 @@ type store struct {
 
 const userColumns = `id, first_name, last_name, email, password_hash, email_verified_at, created_at, updated_at, role`
 
+// userSelect reads userColumns plus the profile, in contracts.User order.
+const userSelect = userColumns + `, COALESCE(country, ''), COALESCE(phone, '')`
+
 // CreateUser uses ON CONFLICT so a taken email doesn't abort the
 // surrounding transaction.
 func (s *store) CreateUser(ctx context.Context, u *contracts.User) error {
@@ -49,7 +52,7 @@ func (s *store) GetUserByID(ctx context.Context, id uuid.UUID) (*contracts.User,
 // getUser looks up by column, which is always a constant from this file.
 func (s *store) getUser(ctx context.Context, column string, value any) (*contracts.User, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx,
-		`SELECT `+userColumns+` FROM auth.users WHERE `+column+` = $1`, value)
+		`SELECT `+userSelect+` FROM auth.users WHERE `+column+` = $1`, value)
 	if err != nil {
 		return nil, fmt.Errorf("get user by %s: %w", column, err)
 	}
@@ -326,4 +329,18 @@ func (s *store) SessionHistory(ctx context.Context, userID uuid.UUID, userAgent 
 		return false, false, fmt.Errorf("read session history: %w", err)
 	}
 	return anySession, known, nil
+}
+
+func (s *store) UpdateProfile(ctx context.Context, userID uuid.UUID, u contracts.ProfileUpdate) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.users
+		SET first_name = $2, last_name = $3, country = NULLIF($4, ''), phone = NULLIF($5, ''), updated_at = $6
+		WHERE id = $1`, userID, u.FirstName, u.LastName, u.Country, u.Phone, u.At)
+	if err != nil {
+		return fmt.Errorf("update profile: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrUserNotFound
+	}
+	return nil
 }

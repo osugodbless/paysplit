@@ -59,3 +59,8 @@ func (d *directory) ContactEmail(ctx context.Context, userID uuid.UUID) (string,
 	}
 	return user.Email, nil
 }
+
+// AddOnboardingCheck reports an onboarding step another module owns.
+func (m *Module) AddOnboardingCheck(c contracts.OnboardingCheck) error {
+	return m.service.AddOnboardingCheck(c)
+}

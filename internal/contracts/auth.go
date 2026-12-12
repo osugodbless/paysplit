@@ -36,6 +36,10 @@ type AuthService interface {
 	// ChangePassword checks the current password, sets the new one and ends
 	// the user's other logins.
 	ChangePassword(ctx context.Context, p Principal, in ChangePasswordInput) error
+	// Profile returns the caller's profile and onboarding progress.
+	Profile(ctx context.Context, p Principal) (*Profile, error)
+	// UpdateProfile changes the fields that are set and returns the result.
+	UpdateProfile(ctx context.Context, p Principal, in UpdateProfileInput) (*Profile, error)
 }
 
 type AuthStore interface {
@@ -76,6 +80,8 @@ type AuthStore interface {
 	// token hash, with the user's current role, or ErrSessionNotFound.
 	PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (Principal, error)
 
+	// UpdateProfile writes the user's names, country and phone.
+	UpdateProfile(ctx context.Context, userID uuid.UUID, u ProfileUpdate) error
 	// SetPassword stores a new password hash and clears any login lockout.
 	SetPassword(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error
 	// LoginFailures returns the consecutive failed logins and the lockout end.
@@ -209,4 +215,8 @@ type User struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Role            Role
+	// Country (ISO 3166-1 alpha-2) and Phone (E.164) are empty until the
+	// profile is set up, and set together.
+	Country string
+	Phone   string
 }
