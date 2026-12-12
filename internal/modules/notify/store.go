@@ -72,6 +72,40 @@ func (s *store) upsertPreference(ctx context.Context, userID uuid.UUID, t contra
 
 // claimDue takes up to limit due rows, counts the attempt and pushes them
 // to leaseUntil. SKIP LOCKED lets several workers claim without overlap.
+func (s *store) listNotifications(ctx context.Context, userID uuid.UUID, after *position, unreadOnly bool, limit int) ([]Entry, error) {
+	var at *time.Time
+	var id uuid.UUID
+	if after != nil {
+		at, id = &after.CreatedAt, after.ID
+	}
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT id, type, title, body, created_at, read_at FROM notify.notifications
+		WHERE user_id = $1 AND type <> $2
+		  AND (NOT $3::bool OR read_at IS NULL)
+		  AND ($4::timestamptz IS NULL OR (created_at, id) < ($4, $5::uuid))
+		ORDER BY created_at DESC, id DESC
+		LIMIT $6`, userID, notInInbox, unreadOnly, at, id, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list notifications: %w", err)
+	}
+	entries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Entry])
+	if err != nil {
+		return nil, fmt.Errorf("list notifications: %w", err)
+	}
+	return entries, nil
+}
+
+func (s *store) unreadCount(ctx context.Context, userID uuid.UUID) (int, error) {
+	var n int
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT count(*) FROM notify.notifications
+		WHERE user_id = $1 AND read_at IS NULL AND type <> $2`, userID, notInInbox).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count unread notifications: %w", err)
+	}
+	return n, nil
+}
+
 func (s *store) claimDue(ctx context.Context, now, leaseUntil time.Time, limit int) ([]claimed, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
 		UPDATE notify.email_outbox o
