@@ -70,8 +70,6 @@ func (s *store) upsertPreference(ctx context.Context, userID uuid.UUID, t contra
 	return nil
 }
 
-// claimDue takes up to limit due rows, counts the attempt and pushes them
-// to leaseUntil. SKIP LOCKED lets several workers claim without overlap.
 func (s *store) listNotifications(ctx context.Context, userID uuid.UUID, after *position, unreadOnly bool, limit int) ([]Entry, error) {
 	var at *time.Time
 	var id uuid.UUID
@@ -126,6 +124,8 @@ func (s *store) markAllRead(ctx context.Context, userID uuid.UUID, now time.Time
 	return nil
 }
 
+// claimDue takes up to limit due rows, counts the attempt and pushes them
+// to leaseUntil. SKIP LOCKED lets several workers claim without overlap.
 func (s *store) claimDue(ctx context.Context, now, leaseUntil time.Time, limit int) ([]claimed, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
 		UPDATE notify.email_outbox o
