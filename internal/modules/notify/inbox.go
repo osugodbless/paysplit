@@ -17,9 +17,13 @@ import (
 const (
 	defaultPageSize = 20
 	maxPageSize     = 100
-	// notInInbox carries one-time codes, so it is delivered by email only.
-	notInInbox = contracts.NotifyEmailVerification
 )
+
+// notInInbox are the types that carry one-time codes, so they are
+// delivered by email only.
+func notInInbox() []string {
+	return []string{string(contracts.NotifyEmailVerification), string(contracts.NotifyPasswordReset)}
+}
 
 // Entry is one notification as its owner sees it.
 type Entry struct {

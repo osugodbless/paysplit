@@ -108,6 +108,7 @@ func TestMandatoryNoticesCannotBeSwitchedOff(t *testing.T) {
 	for _, typ := range []contracts.NotificationType{
 		contracts.NotifyWelcome, contracts.NotifyVerificationResult,
 		contracts.NotifyTransferFailed, contracts.NotifySecurityAlert, contracts.NotifyEmailVerification,
+		contracts.NotifyPasswordReset,
 	} {
 		if err := e.m.Service().SetEmailPreference(t.Context(), ada, typ, false); !errors.Is(err, contracts.ErrBusinessRule) {
 			t.Errorf("%s: err = %v, want ErrBusinessRule", typ, err)

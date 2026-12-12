@@ -43,6 +43,10 @@ var templateText = map[contracts.NotificationType]message{
 		"Security alert",
 		"{{.message}}",
 	},
+	contracts.NotifyPasswordReset: {
+		"Your PaySplit password reset code",
+		"Your code is {{.code}}. It expires in {{.minutes}} minutes. If you didn't ask to reset your password, ignore this email: your password is unchanged.",
+	},
 	contracts.NotifyEmailVerification: {
 		"Your PaySplit verification code",
 		"Your code is {{.code}}. It expires in {{.minutes}} minutes. If you didn't create a PaySplit account, ignore this email.",

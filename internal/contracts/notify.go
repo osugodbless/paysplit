@@ -19,6 +19,7 @@ const (
 	NotifyMonthlySummary      NotificationType = "monthly_summary"
 	NotifySecurityAlert       NotificationType = "security_alert"
 	NotifyEmailVerification   NotificationType = "email_verification"
+	NotifyPasswordReset       NotificationType = "password_reset"
 )
 
 // Notification is one event to tell a user about.

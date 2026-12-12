@@ -69,6 +69,7 @@ func TestListPagesNewestFirst(t *testing.T) {
 	n4 := e.seed(t, ada, contracts.NotifyTransferFailed, start.Add(2*time.Minute), true)
 	n5 := e.seed(t, ada, contracts.NotifySalaryReceived, start.Add(3*time.Minute), false)
 	e.seed(t, ada, contracts.NotifyEmailVerification, start.Add(4*time.Minute), false)
+	e.seed(t, ada, contracts.NotifyPasswordReset, start.Add(4*time.Minute), false)
 	e.seed(t, grace, contracts.NotifyWelcome, start.Add(5*time.Minute), false)
 
 	first, err := e.m.Service().List(t.Context(), ada, ListInput{Limit: 2})
@@ -76,7 +77,7 @@ func TestListPagesNewestFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	if first.Unread != 3 {
-		t.Errorf("unread = %d, want 3 (not the verification code, not grace's)", first.Unread)
+		t.Errorf("unread = %d, want 3 (no one-time codes, not grace's)", first.Unread)
 	}
 	got := e.listAll(t, ada, ListInput{Limit: 2})
 	want := [][]uuid.UUID{{n5, n4}, {n3, n2}, {n1}}
@@ -202,6 +203,7 @@ func TestMarkRead(t *testing.T) {
 	mine := e.seed(t, ada, contracts.NotifySecurityAlert, start, false)
 	theirs := e.seed(t, grace, contracts.NotifySecurityAlert, start, false)
 	code := e.seed(t, ada, contracts.NotifyEmailVerification, start, false)
+	reset := e.seed(t, ada, contracts.NotifyPasswordReset, start, false)
 	svc := e.m.Service()
 
 	e.clock.Advance(time.Minute)
@@ -216,7 +218,7 @@ func TestMarkRead(t *testing.T) {
 	if len(p.Entries) != 1 || p.Entries[0].ReadAt == nil || !p.Entries[0].ReadAt.Equal(start.Add(time.Minute)) || p.Unread != 0 {
 		t.Errorf("after marking: %+v, want the first read time kept", p)
 	}
-	for name, id := range map[string]uuid.UUID{"another user's": theirs, "a verification code": code, "unknown": uuid.Must(uuid.NewV7())} {
+	for name, id := range map[string]uuid.UUID{"another user's": theirs, "a verification code": code, "a reset code": reset, "unknown": uuid.Must(uuid.NewV7())} {
 		if err := svc.MarkRead(t.Context(), ada, id); err != contracts.ErrNotificationNotFound {
 			t.Errorf("%s = %v, want ErrNotificationNotFound", name, err)
 		}
