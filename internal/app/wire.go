@@ -88,8 +88,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 
 	salaries := salary.New(salary.Deps{
 		DB: pool, UoW: uow, Ledger: books, Payments: payments, Eligibility: verification.Eligibility(),
-		Profiles: accounts.Profiles(), Auditor: auditor, Clock: clk, Verifier: accounts.SessionVerifier(),
-		Responder: responder, Log: logger,
+		Profiles: accounts.Profiles(), Auditor: auditor, Notifier: notifications.Notifier(), Clock: clk, IDs: ids,
+		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})
 	verification.AddApprovalListener(salaries.ApprovalListener())
 	if err := accounts.AddOnboardingCheck(salaries.OnboardingCheck()); err != nil {
@@ -100,6 +100,9 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		DB: pool, Verifiers: map[string]contracts.WebhookVerifier{webhooks.ProviderPaystack: paystackHooks},
 		Clock: clk, IDs: ids, Responder: responder, Log: logger,
 	})
+	if err := hooks.Handle(webhooks.ProviderPaystack, salary.PayinEvent, salaries.PayinHandler()); err != nil {
+		return wired{}, fmt.Errorf("wire salary pay-ins: %w", err)
+	}
 
 	return wired{
 		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
