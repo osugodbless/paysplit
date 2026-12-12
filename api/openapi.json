@@ -1207,6 +1207,50 @@
                 }
             }
         },
+        "/v1/kyc/status": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's identity verification status, which checks have passed, the next step to take and what they may do. Statuses: not_started, in_progress, pending_review, action_required, approved, rejected, reverification_required. next_step is null once approved. Only approved users may run splits, receive salary or send transfers; eligibility carries the per-transaction and daily limits in kobo (100000000 is ₦1,000,000.00). The BVN or NIN shows only its last four digits.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "kyc"
+                ],
+                "summary": "Get verification status",
+                "operationId": "getKYCStatus",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_KYCStatusResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/me": {
             "get": {
                 "security": [
@@ -2252,12 +2296,123 @@
                 }
             }
         },
+        "contracts.EligibilityStatus": {
+            "type": "object",
+            "properties": {
+                "can_use_financial_actions": {
+                    "description": "Whether the user may run splits, receive salary and send transfers.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "daily_limit": {
+                    "description": "Kobo: 500000000 is ₦5,000,000.00.",
+                    "type": "integer",
+                    "example": 500000000
+                },
+                "per_transaction_limit": {
+                    "description": "Kobo: 100000000 is ₦1,000,000.00.",
+                    "type": "integer",
+                    "example": 100000000
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.KYCStatus"
+                        }
+                    ],
+                    "example": "approved"
+                },
+                "tier": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
         "contracts.ForgotPasswordRequest": {
             "type": "object",
             "properties": {
                 "email": {
                     "type": "string",
                     "example": "ada@example.com"
+                }
+            }
+        },
+        "contracts.KYCNextStep": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "complete_liveness"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "Take a selfie to finish verifying your identity"
+                }
+            }
+        },
+        "contracts.KYCStatus": {
+            "type": "string",
+            "enum": [
+                "not_started",
+                "in_progress",
+                "pending_review",
+                "action_required",
+                "approved",
+                "rejected",
+                "reverification_required"
+            ],
+            "x-enum-varnames": [
+                "KYCNotStarted",
+                "KYCInProgress",
+                "KYCPendingReview",
+                "KYCActionRequired",
+                "KYCApproved",
+                "KYCRejected",
+                "KYCReverificationRequired"
+            ]
+        },
+        "contracts.KYCStatusResponse": {
+            "type": "object",
+            "properties": {
+                "eligibility": {
+                    "$ref": "#/definitions/contracts.EligibilityStatus"
+                },
+                "identifier": {
+                    "description": "Only the last four digits, e.g. *******1234.",
+                    "type": "string",
+                    "example": "*******1234"
+                },
+                "identity_verified": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "liveness_verified": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "method": {
+                    "description": "bvn or nin, null before verification starts.",
+                    "type": "string",
+                    "example": "bvn"
+                },
+                "next_step": {
+                    "$ref": "#/definitions/contracts.KYCNextStep"
+                },
+                "reason": {
+                    "type": "string",
+                    "example": ""
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.KYCStatus"
+                        }
+                    ],
+                    "example": "in_progress"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
                 }
             }
         },
@@ -3020,6 +3175,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.BeneficiaryResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_KYCStatusResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.KYCStatusResponse"
                 }
             }
         },

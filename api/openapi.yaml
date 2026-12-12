@@ -205,10 +205,90 @@ definitions:
         minimum: 1
         type: integer
     type: object
+  contracts.EligibilityStatus:
+    properties:
+      can_use_financial_actions:
+        description: Whether the user may run splits, receive salary and send transfers.
+        example: true
+        type: boolean
+      daily_limit:
+        description: 'Kobo: 500000000 is ₦5,000,000.00.'
+        example: 500000000
+        type: integer
+      per_transaction_limit:
+        description: 'Kobo: 100000000 is ₦1,000,000.00.'
+        example: 100000000
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.KYCStatus'
+        example: approved
+      tier:
+        example: 1
+        type: integer
+    type: object
   contracts.ForgotPasswordRequest:
     properties:
       email:
         example: ada@example.com
+        type: string
+    type: object
+  contracts.KYCNextStep:
+    properties:
+      code:
+        example: complete_liveness
+        type: string
+      message:
+        example: Take a selfie to finish verifying your identity
+        type: string
+    type: object
+  contracts.KYCStatus:
+    enum:
+    - not_started
+    - in_progress
+    - pending_review
+    - action_required
+    - approved
+    - rejected
+    - reverification_required
+    type: string
+    x-enum-varnames:
+    - KYCNotStarted
+    - KYCInProgress
+    - KYCPendingReview
+    - KYCActionRequired
+    - KYCApproved
+    - KYCRejected
+    - KYCReverificationRequired
+  contracts.KYCStatusResponse:
+    properties:
+      eligibility:
+        $ref: '#/definitions/contracts.EligibilityStatus'
+      identifier:
+        description: Only the last four digits, e.g. *******1234.
+        example: '*******1234'
+        type: string
+      identity_verified:
+        example: true
+        type: boolean
+      liveness_verified:
+        example: false
+        type: boolean
+      method:
+        description: bvn or nin, null before verification starts.
+        example: bvn
+        type: string
+      next_step:
+        $ref: '#/definitions/contracts.KYCNextStep'
+      reason:
+        example: ""
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.KYCStatus'
+        example: in_progress
+      updated_at:
+        example: "2026-12-12T09:00:00Z"
         type: string
     type: object
   contracts.LoginRequest:
@@ -773,6 +853,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.BeneficiaryResponse'
+    type: object
+  httpx.Envelope-contracts_KYCStatusResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.KYCStatusResponse'
     type: object
   httpx.Envelope-contracts_LoginResponse:
     properties:
@@ -1719,6 +1804,40 @@ paths:
       summary: Liveness
       tags:
       - health
+  /v1/kyc/status:
+    get:
+      description: 'The caller''s identity verification status, which checks have
+        passed, the next step to take and what they may do. Statuses: not_started,
+        in_progress, pending_review, action_required, approved, rejected, reverification_required.
+        next_step is null once approved. Only approved users may run splits, receive
+        salary or send transfers; eligibility carries the per-transaction and daily
+        limits in kobo (100000000 is ₦1,000,000.00). The BVN or NIN shows only its
+        last four digits.'
+      operationId: getKYCStatus
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_KYCStatusResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get verification status
+      tags:
+      - kyc
   /v1/me:
     get:
       description: |-

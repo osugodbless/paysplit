@@ -12,6 +12,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/auth"
 	"github.com/osugodbless/paysplit/internal/modules/beneficiary"
 	"github.com/osugodbless/paysplit/internal/modules/idempotency"
+	"github.com/osugodbless/paysplit/internal/modules/kyc"
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
@@ -63,8 +64,12 @@ func wire(mail config.MailConfig, payments contracts.PaymentProvider, pool *pgxp
 		Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 
+	verification := kyc.New(kyc.Deps{
+		DB: pool, UoW: uow, Auditor: auditor, Clock: clk, Verifier: accounts.SessionVerifier(), Responder: responder,
+	})
+
 	return wired{
-		modules: []Module{accounts, wallets, beneficiaries, notifications.Inbox(accounts.SessionVerifier(), responder)},
+		modules: []Module{accounts, verification, wallets, beneficiaries, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run},
 	}
 }
