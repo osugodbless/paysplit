@@ -20,6 +20,10 @@ type Service struct {
 	clock   contracts.Clock
 	// requireLiveness makes approval wait for a liveness check.
 	requireLiveness bool
+	identity        contracts.IdentityVerifier
+	profiles        contracts.ProfileSource
+	hashKey         []byte
+	ids             func() (uuid.UUID, error)
 }
 
 var _ contracts.KYC = (*Service)(nil)

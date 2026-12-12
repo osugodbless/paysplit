@@ -25,6 +25,12 @@ type Deps struct {
 	// RequireLiveness makes approval wait for a liveness check after the
 	// identity check. Off, a passed identity check approves.
 	RequireLiveness bool
+	// Profiles gives the names checked against a BVN or NIN.
+	Profiles contracts.ProfileSource
+	// IdentityHashKey keys the hash of verified identities. Empty turns
+	// identity submission off.
+	IdentityHashKey []byte
+	IDs             func() (uuid.UUID, error)
 }
 
 type Module struct {
@@ -34,7 +40,8 @@ type Module struct {
 }
 
 func New(d Deps) *Module {
-	s := &Service{store: &store{db: d.DB}, uow: d.UoW, auditor: d.Auditor, clock: d.Clock, requireLiveness: d.RequireLiveness}
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, auditor: d.Auditor, clock: d.Clock, requireLiveness: d.RequireLiveness,
+		identity: d.Identity, profiles: d.Profiles, hashKey: d.IdentityHashKey, ids: d.IDs}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}, identity: d.Identity}
 }
 
@@ -50,6 +57,7 @@ func (m *Module) Eligibility() contracts.Eligibility { return m.service }
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/kyc/status", authed(http.HandlerFunc(m.handler.handleStatus)))
+	mux.Handle("POST /v1/kyc/identity", authed(http.HandlerFunc(m.handler.handleIdentity)))
 }
 
 // OnboardingCheck reports the kyc onboarding step, done once approved.

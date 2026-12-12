@@ -21,8 +21,10 @@ type profile struct {
 	ProviderRef string
 	Reason      string
 	ApprovedAt  *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// IdentityHash is the keyed hash of the verified BVN or NIN.
+	IdentityHash []byte
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type event int
