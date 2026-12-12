@@ -57,6 +57,8 @@ func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UU
 	if err != nil {
 		return contracts.TokenPair{}, fmt.Errorf("generate session id: %w", err)
 	}
+	// Return the times exactly as PostgreSQL stores them, in UTC.
+	now, familyEnd = now.Truncate(time.Microsecond).UTC(), familyEnd.Truncate(time.Microsecond).UTC()
 	accessEnd := now.Add(accessTTL)
 	if accessEnd.After(familyEnd) {
 		accessEnd = familyEnd

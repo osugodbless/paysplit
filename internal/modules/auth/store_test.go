@@ -530,3 +530,36 @@ func TestConcurrentRefreshesOfOneTokenRotateOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionTimesMatchWhatIsStored(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	svc, notifier := dbService(t, pool)
+	if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: sentCode(t, notifier)}); err != nil {
+		t.Fatal(err)
+	}
+	// PostgreSQL keeps microseconds; the clock has nanoseconds to lose.
+	svc.clock = fakes.NewClock(start.Add(1500 * time.Nanosecond))
+	login, err := svc.Login(t.Context(), knownEmail, rightPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := svc.Refresh(t.Context(), login.Tokens.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.RefreshExpiresAt != login.Tokens.RefreshExpiresAt || next.AccessExpiresAt.Location() != time.UTC {
+		t.Errorf("login says the login ends at %v, refresh says %v", login.Tokens.RefreshExpiresAt, next.RefreshExpiresAt)
+	}
+	var accessEnd time.Time
+	if err := pool.QueryRow(t.Context(), `SELECT access_expires_at FROM auth.sessions WHERE access_hash = $1`,
+		hashToken(next.AccessToken)).Scan(&accessEnd); err != nil {
+		t.Fatal(err)
+	}
+	if !accessEnd.Equal(next.AccessExpiresAt) {
+		t.Errorf("stored access expiry %v, returned %v", accessEnd, next.AccessExpiresAt)
+	}
+}
