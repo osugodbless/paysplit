@@ -146,7 +146,7 @@ curl -X POST localhost:8080/v1/auth/logout -H 'Authorization: Bearer <access_tok
 
 #### Rate limits
 
-The public auth routes are limited per client IP and per email in the JSON body, and the beneficiary routes that always call Paystack are limited per client IP. Each limit is a token bucket: a burst, then one more request per interval.
+The public auth routes are limited per client IP and per email in the JSON body, and the routes that always call Paystack or the identity provider are limited per client IP. Each limit is a token bucket: a burst, then one more request per interval.
 
 | Route | Per IP | Per email |
 | --- | --- | --- |
@@ -158,6 +158,7 @@ The public auth routes are limited per client IP and per email in the JSON body,
 | `POST /v1/auth/password/reset` | 10, then 1 per 6 s | 5, then 1 per 3 min |
 | `POST /v1/beneficiaries/resolve` | 20, then 1 per 3 s | |
 | `POST /v1/beneficiaries` | 10, then 1 per 6 s | |
+| `POST /v1/kyc/identity` | 10, then 1 per 6 s | |
 
 - Over a limit: `429 too_many_requests` with a `Retry-After` header in seconds.
 - The email is matched case-insensitively, so one account can't be targeted from many IPs.
@@ -206,7 +207,22 @@ curl -X PATCH localhost:8080/v1/me -H 'Authorization: Bearer <access_token>' \
 
 ```sh
 curl localhost:8080/v1/kyc/status -H 'Authorization: Bearer <access_token>'
+
+# Set the country first (PATCH /v1/me), then submit a BVN or NIN.
+curl -X POST localhost:8080/v1/kyc/identity -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' -d '{"method":"bvn","number":"22222222222"}'
+# 200 with the new status: approved (or in_progress, waiting for liveness) on a match,
+# action_required with a reason to show when the names or number don't match
 ```
+
+Identity submission (`POST /v1/kyc/identity`):
+
+- The number is checked against the first and last name on the user's profile by the provider for their country (Nigeria, through Dojah). Without a country it answers `422 profile_incomplete`; another country is `422 unsupported_country`.
+- The full number is sent to the provider and nowhere else: it is not stored, logged, audited or returned. PaySplit keeps the last four digits and, once verified, an HMAC-SHA512 of `method:number` keyed with `KYC_IDENTITY_HASH_KEY`.
+- That hash is unique, so a BVN or NIN verified on one account is refused on another with `409 identity_in_use`, before the provider is asked. A failed check reserves nothing.
+- Each user gets five checks the provider answers per 24 hours (`422 kyc_attempts_exceeded` after that). Checks the provider couldn't answer (`422 verification_unavailable`) don't count. The limit is checked and an attempt reserved under the user's lock, so parallel submissions can't get past it. Every attempt is kept in `kyc.identity_attempts` with its outcome.
+- An approved user can't submit again (`409 kyc_transition_not_allowed`).
+- Dojah's sandbox reports a name match on its test BVN `22222222222` whatever names are sent, and matches only the first name on its test NIN `70123456789`.
 
 - Statuses: `not_started`, `in_progress`, `pending_review`, `action_required`, `approved`, `rejected`, `reverification_required`. The response says which checks have passed (`identity_verified`, `liveness_verified`), gives `next_step` (`code` and a `message` to show; `null` once approved) and the user's `eligibility`.
 - Only `approved` users may take restricted financial actions (running splits, receiving salary, sending transfers). Every such action calls `contracts.Eligibility.RequireFinancial` on the server, which returns `403 kyc_required` otherwise. Configuration (wallets, beneficiaries, draft rules) stays open.
