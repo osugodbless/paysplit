@@ -3,7 +3,7 @@
     "_postman_id": "83415d2c-d2fd-4ebf-b056-d85d331b7339",
     "name": "PaySplit API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.\nEvery body is a JSON envelope: {\"data\": ...} on success, {\"error\": {...}} on failure. Money is integer kobo.\n\nGenerated from api/openapi.json. Set baseUrl in the local or production environment. Fake data only."
+    "description": "Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.\nEvery body is a JSON envelope: {\"data\": ...} on success, {\"error\": {...}} on failure. Money is integer kobo.\n\nGenerated from api/openapi.json. Set baseUrl in the local or production environment. Log in saves accessToken and refreshToken for the requests that need them. Fake data only."
   },
   "item": [
     {
@@ -32,6 +32,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
                   "pm.test('body is an envelope with exactly one key', () => {",
                   "  const keys = Object.keys(pm.response.json());",
                   "  pm.expect(keys).to.have.lengthOf(1);",
@@ -43,6 +46,7 @@
                   "    pm.expect(e.code).to.be.a('string');",
                   "    pm.expect(e.message).to.be.a('string');",
                   "  });",
+                  "}",
                   "}",
                   "pm.test('status is documented', () => pm.expect([200]).to.include(pm.response.code));"
                 ]
@@ -102,6 +106,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
                   "pm.test('body is an envelope with exactly one key', () => {",
                   "  const keys = Object.keys(pm.response.json());",
                   "  pm.expect(keys).to.have.lengthOf(1);",
@@ -113,6 +120,7 @@
                   "    pm.expect(e.code).to.be.a('string');",
                   "    pm.expect(e.message).to.be.a('string');",
                   "  });",
+                  "}",
                   "}",
                   "pm.test('status is documented', () => pm.expect([200, 503]).to.include(pm.response.code));"
                 ]
@@ -219,6 +227,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
                   "pm.test('body is an envelope with exactly one key', () => {",
                   "  const keys = Object.keys(pm.response.json());",
                   "  pm.expect(keys).to.have.lengthOf(1);",
@@ -230,6 +241,7 @@
                   "    pm.expect(e.code).to.be.a('string');",
                   "    pm.expect(e.message).to.be.a('string');",
                   "  });",
+                  "}",
                   "}",
                   "pm.test('status is documented', () => pm.expect([202, 400, 415, 500, 503]).to.include(pm.response.code));"
                 ]
@@ -361,6 +373,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
                   "pm.test('body is an envelope with exactly one key', () => {",
                   "  const keys = Object.keys(pm.response.json());",
                   "  pm.expect(keys).to.have.lengthOf(1);",
@@ -372,6 +387,7 @@
                   "    pm.expect(e.code).to.be.a('string');",
                   "    pm.expect(e.message).to.be.a('string');",
                   "  });",
+                  "}",
                   "}",
                   "pm.test('status is documented', () => pm.expect([200, 400, 415, 500, 503]).to.include(pm.response.code));"
                 ]
@@ -503,6 +519,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
                   "pm.test('body is an envelope with exactly one key', () => {",
                   "  const keys = Object.keys(pm.response.json());",
                   "  pm.expect(keys).to.have.lengthOf(1);",
@@ -514,6 +533,7 @@
                   "    pm.expect(e.code).to.be.a('string');",
                   "    pm.expect(e.message).to.be.a('string');",
                   "  });",
+                  "}",
                   "}",
                   "pm.test('status is documented', () => pm.expect([202, 400, 415, 500, 503]).to.include(pm.response.code));"
                 ]
@@ -618,12 +638,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/v1/login",
+              "raw": "{{baseUrl}}/v1/auth/login",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
+                "auth",
                 "login"
               ]
             },
@@ -636,7 +657,7 @@
                 }
               }
             },
-            "description": "Checks an email and password. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified."
+            "description": "Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.\nSend the access token as \"Authorization: Bearer <token>\". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started."
           },
           "event": [
             {
@@ -644,6 +665,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
                   "pm.test('body is an envelope with exactly one key', () => {",
                   "  const keys = Object.keys(pm.response.json());",
                   "  pm.expect(keys).to.have.lengthOf(1);",
@@ -656,7 +680,13 @@
                   "    pm.expect(e.message).to.be.a('string');",
                   "  });",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 415, 500, 503]).to.include(pm.response.code));"
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 415, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set('accessToken', d.access_token);",
+                  "  pm.collectionVariables.set('refreshToken', d.refresh_token);",
+                  "}"
                 ]
               }
             }
@@ -673,12 +703,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/v1/login",
+                  "raw": "{{baseUrl}}/v1/auth/login",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "v1",
+                    "auth",
                     "login"
                   ]
                 },
@@ -701,7 +732,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-000000000001\",\n    \"email\": \"ada@example.com\",\n    \"created_at\": \"2026-12-11T09:00:00Z\"\n  }\n}"
+              "body": "{\n  \"data\": {\n    \"access_token\": \"Zt8bQ1wE3rT5yU7iO9pA2sD4fG6hJ8kL0zX2cV4bN6m\",\n    \"refresh_token\": \"q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r\",\n    \"token_type\": \"Bearer\",\n    \"access_expires_at\": \"2026-12-12T09:15:00Z\",\n    \"refresh_expires_at\": \"2027-01-11T09:00:00Z\",\n    \"user\": {\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-000000000001\",\n      \"first_name\": \"Ada\",\n      \"last_name\": \"Lovelace\",\n      \"email\": \"ada@example.com\",\n      \"role\": \"user\",\n      \"created_at\": \"2026-12-11T09:00:00Z\"\n    }\n  }\n}"
             },
             {
               "name": "401 invalid_credentials",
@@ -714,12 +745,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/v1/login",
+                  "raw": "{{baseUrl}}/v1/auth/login",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "v1",
+                    "auth",
                     "login"
                   ]
                 },
@@ -745,6 +777,415 @@
               "body": "{\n  \"error\": {\n    \"code\": \"invalid_credentials\",\n    \"message\": \"invalid email or password\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
             }
           ]
+        },
+        {
+          "name": "Refresh the session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Swaps a refresh token for a new access and refresh token. Each refresh token works once.\nUsing a refresh token a second time signs out its whole login and emails the owner a security alert, so a client must store the new pair before using it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 415, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set('accessToken', d.access_token);",
+                  "  pm.collectionVariables.set('refreshToken', d.refresh_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/auth/refresh",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "auth",
+                    "refresh"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"access_token\": \"Zt8bQ1wE3rT5yU7iO9pA2sD4fG6hJ8kL0zX2cV4bN6m\",\n    \"refresh_token\": \"q3J9yX0m6l2W4cH8bVtZ1pA5sD7fG9hJ0kL2nM4oP6r\",\n    \"token_type\": \"Bearer\",\n    \"access_expires_at\": \"2026-12-12T09:25:00Z\",\n    \"refresh_expires_at\": \"2027-01-11T09:00:00Z\"\n  }\n}"
+            },
+            {
+              "name": "401 invalid_session",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/auth/refresh",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "auth",
+                    "refresh"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_session\",\n    \"message\": \"the session is invalid or has expired; log in again\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Log out",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Ends the caller's login: the current session and every refresh of it. Other logins stay signed in."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([204, 401, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "204 success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/auth/logout",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "auth",
+                    "logout"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "401 invalid_session",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/auth/logout",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "auth",
+                    "logout"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_session\",\n    \"message\": \"the session is invalid or has expired; log in again\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Log out everywhere",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/logout-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "logout-all"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Ends every session the caller's account has, on every device."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([204, 401, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "204 success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/auth/logout-all",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "auth",
+                    "logout-all"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "401 invalid_session",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/auth/logout-all",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "auth",
+                    "logout-all"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_session\",\n    \"message\": \"the session is invalid or has expired; log in again\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
         }
       ]
     }
@@ -753,6 +1194,14 @@
     {
       "key": "baseUrl",
       "value": "http://localhost:8080"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
     }
   ]
 }
