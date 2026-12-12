@@ -382,3 +382,22 @@ func TestKYCRequireLiveness(t *testing.T) {
 		t.Error("accepted sometimes")
 	}
 }
+
+func TestWebhookSecret(t *testing.T) {
+	t.Parallel()
+	cfg, err := FromEnv(envOf(nil))
+	if err != nil || cfg.Paystack.WebhookSecret != "" {
+		t.Fatalf("unset: %v", err)
+	}
+	cfg, err = FromEnv(envOf(map[string]string{"PAYSTACK_WEBHOOK_SECRET": " whsec_abc123 "}))
+	if err != nil || cfg.Paystack.WebhookSecret.Reveal() != "whsec_abc123" {
+		t.Fatalf("set: %v", err)
+	}
+	for _, bad := range []string{"whsec_", "sk_test_abc", "whsec_a b"} {
+		_, err := FromEnv(envOf(map[string]string{"PAYSTACK_WEBHOOK_SECRET": bad}))
+		if err == nil || !strings.Contains(err.Error(), "PAYSTACK_WEBHOOK_SECRET") ||
+			bad != "whsec_" && strings.Contains(err.Error(), bad) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}

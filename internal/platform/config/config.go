@@ -58,6 +58,8 @@ type LogConfig struct {
 type PaystackConfig struct {
 	// SecretKey is always a test key (sk_test_...); Load refuses anything else.
 	SecretKey Secret
+	// WebhookSecret (whsec_...) signs webhooks. Empty refuses every webhook.
+	WebhookSecret Secret
 }
 
 // DojahConfig configures identity verification through Dojah. It is
@@ -138,7 +140,8 @@ func FromEnv(getenv func(string) string) (*AppConfig, error) {
 			Level: e.level("LOG_LEVEL", slog.LevelInfo),
 		},
 		Paystack: PaystackConfig{
-			SecretKey: e.paystackTestKey("PAYSTACK_SECRET_KEY"),
+			SecretKey:     e.paystackTestKey("PAYSTACK_SECRET_KEY"),
+			WebhookSecret: e.webhookSecret("PAYSTACK_WEBHOOK_SECRET"),
 		},
 		Dojah: e.dojah(),
 		KYC:   KYCConfig{RequireLiveness: e.boolean("KYC_REQUIRE_LIVENESS", false)},
@@ -225,6 +228,20 @@ func (e *env) paystackTestKey(key string) Secret {
 		return Secret(v)
 	}
 	return ""
+}
+
+// webhookSecret reads an optional Paystack webhook signing secret.
+func (e *env) webhookSecret(key string) Secret {
+	v := e.get(key)
+	if v == "" {
+		return ""
+	}
+	if !strings.HasPrefix(v, "whsec_") || len(v) == len("whsec_") ||
+		strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		e.fail(key, ErrInvalid, "want a Paystack webhook secret starting with whsec_")
+		return ""
+	}
+	return Secret(v)
 }
 
 // dojah reads DOJAH_APP_ID, DOJAH_SECRET_KEY and DOJAH_BASE_URL: all set,
