@@ -90,10 +90,27 @@ curl -X POST localhost:8080/v1/auth/signup -H 'Content-Type: application/json' -
 # 202 {"data":{"message":"Check your email to continue."}}
 ```
 
-- **Same answer for every valid request:** a new email and a registered one (in any letter case) both get that `202` and take about as long, so the endpoint doesn't reveal which emails have accounts. A new email creates the account and queues a welcome notice. A registered one creates nothing; its owner gets a security alert, at most once a day.
+- **Same answer for every valid request:** a new email and a registered one (in any letter case) both get that `202` and take about as long, so the endpoint doesn't reveal which emails have accounts. A new email creates the account and emails a 6-digit verification code. A registered one creates nothing; its owner gets a security alert, at most once a day.
 - **Passwords:** 8 characters to 72 bytes (bcrypt reads no more), not one of about 2,000 common passwords (`internal/modules/auth/common_passwords.txt`), and not the email or the part before `@`. Hashed with bcrypt at cost 12.
 - **Errors:** invalid fields return `400 invalid_input`, with a message per field in `fields`. Every problem is reported at once.
-- **Login:** `POST /v1/login` (email, password) returns the user; an unknown email and a wrong password get the same `401 invalid_credentials`. Sessions come later.
+- **Login:** `POST /v1/login` (email, password) returns the user; an unknown email and a wrong password get the same `401 invalid_credentials`. A correct password on an unverified email gets `403 email_not_verified`. Sessions come later.
+
+#### Email verification
+
+```sh
+curl -X POST localhost:8080/v1/auth/verify-email -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com", "code": "042917"}'
+# 200 {"data":{"message":"Email verified."}}
+
+curl -X POST localhost:8080/v1/auth/resend-verification -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com"}'
+# 202 {"data":{"message":"If this email needs verifying, a new code is on its way."}}
+```
+
+- **Codes:** 6 random digits, stored only as a SHA-256 hash in `auth.tokens`. A code expires 15 minutes after it is sent, works once, and is burned by the fifth wrong try. Verifying queues the welcome email.
+- **No enumeration:** an unknown email and a wrong, expired, used or burned code all get the same `400 invalid_verification_code`. Resend answers the same `202` for unknown, verified and unverified emails.
+- **Resend limits:** a new code replaces the old one, at most once a minute and 10 times a day per account, which caps guessing at 50 tries a day. Per-IP rate limits come later.
+- **With the log mailer** (`MAIL_DRIVER=log`), the code is in `notify.notifications`: `SELECT body FROM notify.notifications WHERE type = 'email_verification' ORDER BY created_at DESC LIMIT 1;`
 
 ### Middleware
 

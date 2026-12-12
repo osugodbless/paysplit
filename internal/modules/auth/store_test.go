@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -89,7 +90,7 @@ func dbService(t *testing.T, pool *pgxpool.Pool) (*AuthService, *fakes.Notifier)
 	n := &fakes.Notifier{}
 	return &AuthService{
 		store: &store{db: pool}, uow: database.NewUnitOfWork(pool), hasher: ph, notifier: n,
-		auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), newID: uuid.NewV7,
+		auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), newID: uuid.NewV7, newCode: randomCode,
 	}, n
 }
 
@@ -121,16 +122,239 @@ func TestConcurrentSignUpsCreateOneAccount(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM auth.users`).Scan(&users); err != nil || users != 1 {
 		t.Errorf("users = %d, %v; want 1", users, err)
 	}
-	var welcome, alerts int
+	var codes, alerts int
 	for _, note := range notifier.Sent() {
 		switch note.Type {
-		case contracts.NotifyWelcome:
-			welcome++
+		case contracts.NotifyEmailVerification:
+			codes++
 		case contracts.NotifySecurityAlert:
 			alerts++
 		}
 	}
-	if welcome != 1 || alerts != 1 {
-		t.Errorf("welcome %d, alerts %d; want 1 and 1", welcome, alerts)
+	if codes != 1 || alerts != 1 {
+		t.Errorf("verification codes %d, alerts %d; want 1 and 1", codes, alerts)
+	}
+}
+
+func dbToken(userID uuid.UUID, at time.Time) *contracts.Token {
+	id := uuid.Must(uuid.NewV7())
+	return &contracts.Token{
+		ID: id, UserID: userID, Purpose: contracts.TokenEmailVerification,
+		CodeHash: append(id[:], id[:]...), ExpiresAt: at.Add(15 * time.Minute), CreatedAt: at,
+	}
+}
+
+func TestStoreTokens(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	s := &store{db: pool}
+	u := dbUser(knownEmail)
+	if err := s.CreateUser(t.Context(), u); err != nil {
+		t.Fatal(err)
+	}
+	first := dbToken(u.ID, start)
+	if err := s.InsertToken(t.Context(), first); err != nil {
+		t.Fatal(err)
+	}
+
+	err := database.NewUnitOfWork(pool).Do(t.Context(), func(ctx context.Context) error {
+		if err := s.InsertToken(ctx, dbToken(u.ID, start)); !errors.Is(err, contracts.ErrLiveTokenExists) {
+			t.Errorf("second live token = %v, want ErrLiveTokenExists", err)
+		}
+		// The conflict must not abort the transaction.
+		got, err := s.LockLiveToken(ctx, u.ID, contracts.TokenEmailVerification)
+		if err != nil {
+			return err
+		}
+		if got.ID != first.ID || string(got.CodeHash) != string(first.CodeHash) || got.Attempts != 0 ||
+			!got.ExpiresAt.Equal(first.ExpiresAt) || got.ConsumedAt != nil {
+			t.Errorf("live token = %+v", got)
+		}
+		got.Attempts = 3
+		return s.UpdateToken(ctx, got)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	later := start.Add(time.Minute)
+	if err := s.ConsumeLiveTokens(t.Context(), u.ID, contracts.TokenEmailVerification, later); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LockLiveToken(t.Context(), u.ID, contracts.TokenEmailVerification); !errors.Is(err, contracts.ErrTokenNotFound) {
+		t.Errorf("after consume: %v, want ErrTokenNotFound", err)
+	}
+	second := dbToken(u.ID, later)
+	if err := s.InsertToken(t.Context(), second); err != nil {
+		t.Errorf("new token after consume: %v", err)
+	}
+
+	n, latest, err := s.RecentTokens(t.Context(), u.ID, contracts.TokenEmailVerification, start)
+	if err != nil || n != 2 || !latest.Equal(later) {
+		t.Errorf("RecentTokens(since start) = %d, %v, %v; want 2 and %v", n, latest, err, later)
+	}
+	if n, _, err := s.RecentTokens(t.Context(), u.ID, contracts.TokenEmailVerification, later.Add(time.Second)); err != nil || n != 0 {
+		t.Errorf("RecentTokens(none) = %d, %v", n, err)
+	}
+	if err := s.UpdateToken(t.Context(), dbToken(u.ID, start)); !errors.Is(err, contracts.ErrTokenNotFound) {
+		t.Errorf("update unknown token = %v", err)
+	}
+
+	// A bad hash length or an expiry before creation is refused.
+	bad := dbToken(uuid.Must(uuid.NewV7()), start)
+	bad.UserID = u.ID
+	bad.CodeHash = []byte("short")
+	if err := s.InsertToken(t.Context(), bad); err == nil || errors.Is(err, contracts.ErrLiveTokenExists) {
+		t.Errorf("short hash: %v, want a check violation", err)
+	}
+}
+
+func TestStoreMarkEmailVerifiedKeepsFirstTime(t *testing.T) {
+	t.Parallel()
+	s := &store{db: dbtest.New(t, migrations.FS)}
+	u := dbUser(knownEmail)
+	if err := s.CreateUser(t.Context(), u); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{start.Add(time.Minute), start.Add(time.Hour)} {
+		if err := s.MarkEmailVerified(t.Context(), u.ID, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := s.GetUserByID(t.Context(), u.ID)
+	if got.EmailVerifiedAt == nil || !got.EmailVerifiedAt.Equal(start.Add(time.Minute)) || !got.UpdatedAt.Equal(start.Add(time.Hour)) {
+		t.Errorf("user = %+v, want the first verification time kept", got)
+	}
+	if err := s.MarkEmailVerified(t.Context(), uuid.Must(uuid.NewV7()), start); !errors.Is(err, contracts.ErrUserNotFound) {
+		t.Errorf("unknown user = %v", err)
+	}
+}
+
+// sentCode returns the code in the newest verification notice.
+func sentCode(t *testing.T, n *fakes.Notifier) string {
+	t.Helper()
+	notes := n.Sent()
+	for i := len(notes) - 1; i >= 0; i-- {
+		if notes[i].Type == contracts.NotifyEmailVerification {
+			return notes[i].Data["code"]
+		}
+	}
+	t.Fatal("no verification code was sent")
+	return ""
+}
+
+func wrongCode(right string) string {
+	if right == "000000" {
+		return "000001"
+	}
+	return "000000"
+}
+
+func TestVerifyEmailAgainstDatabase(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	svc, notifier := dbService(t, pool)
+	if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	code := sentCode(t, notifier)
+
+	// A wrong guess fails the call but its attempt is saved.
+	in := contracts.VerifyEmailInput{Email: knownEmail, Code: wrongCode(code)}
+	if err := svc.VerifyEmail(t.Context(), in); err != contracts.ErrInvalidVerificationCode {
+		t.Fatalf("wrong code = %v", err)
+	}
+	var attempts int
+	if err := pool.QueryRow(t.Context(), `SELECT attempts FROM auth.tokens`).Scan(&attempts); err != nil || attempts != 1 {
+		t.Fatalf("attempts = %d, %v; want 1 saved despite the error", attempts, err)
+	}
+
+	in.Code = code
+	if err := svc.VerifyEmail(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Login(t.Context(), knownEmail, rightPassword); err != nil {
+		t.Errorf("login after verify = %v", err)
+	}
+}
+
+// pausingClock sleeps in Now, which VerifyEmail and ResendVerification call
+// between their read and their write, so unlocked requests would overlap.
+type pausingClock struct{ contracts.Clock }
+
+func (c pausingClock) Now() time.Time {
+	time.Sleep(20 * time.Millisecond)
+	return c.Clock.Now()
+}
+
+func TestConcurrentWrongGuessesBurnTheCodeOnce(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	svc, notifier := dbService(t, pool)
+	if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	code := sentCode(t, notifier)
+	svc.clock = pausingClock{svc.clock}
+
+	const n = 12
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			errs[i] = svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: wrongCode(code)})
+		})
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != contracts.ErrInvalidVerificationCode {
+			t.Errorf("guess %d = %v", i, err)
+		}
+	}
+	var attempts int
+	var consumed bool
+	if err := pool.QueryRow(t.Context(), `SELECT attempts, consumed_at IS NOT NULL FROM auth.tokens`).Scan(&attempts, &consumed); err != nil ||
+		attempts != maxCodeAttempts || !consumed {
+		t.Errorf("attempts %d, consumed %v, %v; want %d and burned", attempts, consumed, err, maxCodeAttempts)
+	}
+	if err := svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: code}); err != contracts.ErrInvalidVerificationCode {
+		t.Errorf("right code after burn = %v", err)
+	}
+}
+
+func TestConcurrentResendsIssueOneCode(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	svc, notifier := dbService(t, pool)
+	if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	svc.clock.(*fakes.Clock).Advance(resendCooldown)
+	svc.clock = pausingClock{svc.clock}
+
+	const n = 8
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { errs[i] = svc.ResendVerification(t.Context(), knownEmail) })
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("resend %d = %v", i, err)
+		}
+	}
+	var total, live int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE consumed_at IS NULL) FROM auth.tokens`).Scan(&total, &live); err != nil {
+		t.Fatal(err)
+	}
+	codes := 0
+	for _, note := range notifier.Sent() {
+		if note.Type == contracts.NotifyEmailVerification {
+			codes++
+		}
+	}
+	if live != 1 || total != 2 || codes != 2 {
+		t.Errorf("tokens %d (live %d), codes sent %d; want 2, 1 and 2 (signup plus one resend)", total, live, codes)
 	}
 }

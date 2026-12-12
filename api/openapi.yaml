@@ -9,6 +9,18 @@ definitions:
         example: correct-horse-battery
         type: string
     type: object
+  contracts.MessageResponse:
+    properties:
+      message:
+        example: Email verified.
+        type: string
+    type: object
+  contracts.ResendVerificationRequest:
+    properties:
+      email:
+        example: ada@example.com
+        type: string
+    type: object
   contracts.SignupRequest:
     properties:
       confirm_password:
@@ -44,6 +56,21 @@ definitions:
       id:
         example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
         type: string
+    type: object
+  contracts.VerifyEmailRequest:
+    properties:
+      code:
+        description: Code is the six digits from the verification email.
+        example: "042917"
+        type: string
+      email:
+        example: ada@example.com
+        type: string
+    type: object
+  httpx.Envelope-contracts_MessageResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.MessageResponse'
     type: object
   httpx.Envelope-contracts_SignupResponse:
     properties:
@@ -120,13 +147,54 @@ info:
   title: PaySplit API
   version: "1.0"
 paths:
+  /v1/auth/resend-verification:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts or are verified.
+        An unverified account gets a new code, which replaces the old one, at most once a minute and 10 times a day.
+      operationId: resendVerification
+      parameters:
+      - description: Email
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ResendVerificationRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_MessageResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Resend the verification code
+      tags:
+      - auth
   /v1/auth/signup:
     post:
       consumes:
       - application/json
       description: |-
         Every valid request gets the same 202, whether or not the email is registered, so the endpoint doesn't reveal which emails have accounts.
-        A new email creates the account and queues a welcome email. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
+        A new email creates the account and emails a 6-digit verification code that expires in 15 minutes. A registered one (any letter case) creates nothing and sends its owner a security alert, at most once a day.
         Passwords: 8 characters to 72 bytes, not a common password, not the email or the part before @.
       operationId: signUp
       parameters:
@@ -162,6 +230,47 @@ paths:
       summary: Register an account
       tags:
       - auth
+  /v1/auth/verify-email:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Checks the 6-digit code from the verification email. A code expires 15 minutes after it is sent, works once, and is burned after 5 wrong tries; resending replaces it.
+        An unknown email and a wrong, expired, used or burned code all get the same 400 invalid_verification_code. Success queues the welcome email.
+      operationId: verifyEmail
+      parameters:
+      - description: Email and code
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.VerifyEmailRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_MessageResponse'
+        "400":
+          description: invalid_verification_code, invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Verify an email address
+      tags:
+      - auth
   /v1/healthz:
     get:
       description: 200 whenever the process can serve HTTP. Never checks the database.
@@ -181,7 +290,7 @@ paths:
       consumes:
       - application/json
       description: Checks an email and password. An unknown email and a wrong password
-        get the same 401.
+        get the same 401. A correct password on an unverified email gets 403 email_not_verified.
       operationId: logIn
       parameters:
       - description: Credentials
@@ -203,6 +312,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: invalid_credentials
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: email_not_verified
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":

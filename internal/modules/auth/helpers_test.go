@@ -25,15 +25,17 @@ const (
 	rightPassword = "correct-horse-battery"
 	wrongPassword = "wrong-horse-battery"
 	unknownEmail  = "nobody@example.com"
+	firstCode     = "123456"
 )
 
 var start = time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
 
 // memStore is an in-memory contracts.AuthStore keyed by email.
 type memStore struct {
-	mu    sync.Mutex
-	users map[string]*contracts.User
-	err   error // returned by every call when set
+	mu     sync.Mutex
+	users  map[string]*contracts.User
+	tokens []*contracts.Token
+	err    error // returned by every call when set
 	// lostOwner makes GetUserByEmail miss, as if a taken email's row vanished.
 	lostOwner bool
 }
@@ -79,6 +81,126 @@ func (s *memStore) GetUserByID(_ context.Context, id uuid.UUID) (*contracts.User
 		}
 	}
 	return nil, contracts.ErrUserNotFound
+}
+
+func (s *memStore) LockUser(_ context.Context, _ uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+func (s *memStore) MarkEmailVerified(_ context.Context, id uuid.UUID, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, u := range s.users {
+		if u.ID == id {
+			if u.EmailVerifiedAt == nil {
+				u.EmailVerifiedAt = &at
+			}
+			u.UpdatedAt = at
+			return nil
+		}
+	}
+	return contracts.ErrUserNotFound
+}
+
+func (s *memStore) InsertToken(_ context.Context, t *contracts.Token) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if s.live(t.UserID, t.Purpose) != nil {
+		return contracts.ErrLiveTokenExists
+	}
+	c := *t
+	s.tokens = append(s.tokens, &c)
+	return nil
+}
+
+func (s *memStore) ConsumeLiveTokens(_ context.Context, userID uuid.UUID, p contracts.TokenPurpose, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if t := s.live(userID, p); t != nil {
+		t.ConsumedAt = &at
+	}
+	return nil
+}
+
+func (s *memStore) LockLiveToken(_ context.Context, userID uuid.UUID, p contracts.TokenPurpose) (*contracts.Token, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return nil, s.err
+	}
+	t := s.live(userID, p)
+	if t == nil {
+		return nil, contracts.ErrTokenNotFound
+	}
+	c := *t
+	return &c, nil
+}
+
+func (s *memStore) UpdateToken(_ context.Context, t *contracts.Token) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, have := range s.tokens {
+		if have.ID == t.ID {
+			have.Attempts, have.ConsumedAt = t.Attempts, t.ConsumedAt
+			return nil
+		}
+	}
+	return contracts.ErrTokenNotFound
+}
+
+func (s *memStore) RecentTokens(_ context.Context, userID uuid.UUID, p contracts.TokenPurpose, since time.Time) (int, time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return 0, time.Time{}, s.err
+	}
+	var (
+		n      int
+		latest time.Time
+	)
+	for _, t := range s.tokens {
+		if t.UserID == userID && t.Purpose == p && !t.CreatedAt.Before(since) {
+			n++
+			if t.CreatedAt.After(latest) {
+				latest = t.CreatedAt
+			}
+		}
+	}
+	return n, latest, nil
+}
+
+func (s *memStore) live(userID uuid.UUID, p contracts.TokenPurpose) *contracts.Token {
+	for _, t := range s.tokens {
+		if t.UserID == userID && t.Purpose == p && t.ConsumedAt == nil {
+			return t
+		}
+	}
+	return nil
+}
+
+// allTokens returns copies of every token, oldest first.
+func (s *memStore) allTokens() []contracts.Token {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]contracts.Token, len(s.tokens))
+	for i, t := range s.tokens {
+		out[i] = *t
+	}
+	return out
 }
 
 func (s *memStore) count() int {
@@ -129,6 +251,7 @@ type env struct {
 	notifier *fakes.Notifier
 	auditor  *fakes.Auditor
 	clock    *fakes.Clock
+	codes    []string // handed out in order; then "123456"
 }
 
 func newEnv(t *testing.T) *env {
@@ -143,9 +266,18 @@ func newEnv(t *testing.T) *env {
 	}
 	e.svc = &AuthService{
 		store: e.store, uow: e.uow, hasher: e.hasher, notifier: e.notifier,
-		auditor: e.auditor, clock: e.clock, newID: fakes.SequentialIDs(),
+		auditor: e.auditor, clock: e.clock, newID: fakes.SequentialIDs(), newCode: e.nextCode,
 	}
 	return e
+}
+
+func (e *env) nextCode() (string, error) {
+	if len(e.codes) == 0 {
+		return firstCode, nil
+	}
+	c := e.codes[0]
+	e.codes = e.codes[1:]
+	return c, nil
 }
 
 func validSignUp() contracts.SignUpInput {
@@ -159,6 +291,23 @@ func validSignUp() contracts.SignUpInput {
 func (e *env) withUser(t *testing.T) *contracts.User {
 	t.Helper()
 	if err := e.svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	*e.notifier = fakes.Notifier{}
+	*e.auditor = fakes.Auditor{}
+	u, err := e.store.GetUserByEmail(t.Context(), knownEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// withVerifiedUser signs up knownEmail, verifies it and forgets the notices
+// and events that made.
+func (e *env) withVerifiedUser(t *testing.T) *contracts.User {
+	t.Helper()
+	e.withUser(t)
+	if err := e.svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: firstCode}); err != nil {
 		t.Fatal(err)
 	}
 	*e.notifier = fakes.Notifier{}

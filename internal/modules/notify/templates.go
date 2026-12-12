@@ -43,6 +43,10 @@ var templateText = map[contracts.NotificationType]message{
 		"Security alert",
 		"{{.message}}",
 	},
+	contracts.NotifyEmailVerification: {
+		"Your PaySplit verification code",
+		"Your code is {{.code}}. It expires in {{.minutes}} minutes. If you didn't create a PaySplit account, ignore this email.",
+	},
 }
 
 type compiled struct{ title, body *template.Template }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -60,4 +61,106 @@ func (s *store) getUser(ctx context.Context, column string, value any) (*contrac
 		return nil, fmt.Errorf("get user by %s: %w", column, err)
 	}
 	return &u, nil
+}
+
+func (s *store) MarkEmailVerified(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.users
+		SET email_verified_at = COALESCE(email_verified_at, $2), updated_at = $2
+		WHERE id = $1`, userID, at)
+	if err != nil {
+		return fmt.Errorf("mark email verified: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrUserNotFound
+	}
+	return nil
+}
+
+const tokenColumns = `id, user_id, purpose, code_hash, attempts, expires_at, created_at, consumed_at` //nolint:gosec // column names
+
+// InsertToken uses ON CONFLICT so a concurrent issue doesn't abort the
+// surrounding transaction.
+func (s *store) InsertToken(ctx context.Context, t *contracts.Token) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO auth.tokens (`+tokenColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (user_id, purpose) WHERE consumed_at IS NULL DO NOTHING`,
+		t.ID, t.UserID, t.Purpose, t.CodeHash, t.Attempts, t.ExpiresAt, t.CreatedAt, t.ConsumedAt)
+	if err != nil {
+		return fmt.Errorf("insert token: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrLiveTokenExists
+	}
+	return nil
+}
+
+func (s *store) ConsumeLiveTokens(ctx context.Context, userID uuid.UUID, purpose contracts.TokenPurpose, at time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.tokens SET consumed_at = $3
+		WHERE user_id = $1 AND purpose = $2 AND consumed_at IS NULL`, userID, purpose, at)
+	if err != nil {
+		return fmt.Errorf("consume live tokens: %w", err)
+	}
+	return nil
+}
+
+func (s *store) LockLiveToken(ctx context.Context, userID uuid.UUID, purpose contracts.TokenPurpose) (*contracts.Token, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT `+tokenColumns+` FROM auth.tokens
+		WHERE user_id = $1 AND purpose = $2 AND consumed_at IS NULL
+		FOR UPDATE`, userID, purpose)
+	if err != nil {
+		return nil, fmt.Errorf("lock live token: %w", err)
+	}
+	t, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[contracts.Token])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, contracts.ErrTokenNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock live token: %w", err)
+	}
+	return &t, nil
+}
+
+func (s *store) UpdateToken(ctx context.Context, t *contracts.Token) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.tokens SET attempts = $2, consumed_at = $3 WHERE id = $1`,
+		t.ID, t.Attempts, t.ConsumedAt)
+	if err != nil {
+		return fmt.Errorf("update token: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrTokenNotFound
+	}
+	return nil
+}
+
+func (s *store) RecentTokens(ctx context.Context, userID uuid.UUID, purpose contracts.TokenPurpose, since time.Time) (int, time.Time, error) {
+	var (
+		n      int
+		latest *time.Time
+	)
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT count(*), max(created_at) FROM auth.tokens
+		WHERE user_id = $1 AND purpose = $2 AND created_at >= $3`, userID, purpose, since).Scan(&n, &latest)
+	if err != nil {
+		return 0, time.Time{}, fmt.Errorf("recent tokens: %w", err)
+	}
+	if latest == nil {
+		return 0, time.Time{}, nil
+	}
+	return n, *latest, nil
+}
+
+func (s *store) LockUser(ctx context.Context, id uuid.UUID) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE`, id)
+	if err != nil {
+		return fmt.Errorf("lock user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrUserNotFound
+	}
+	return nil
 }

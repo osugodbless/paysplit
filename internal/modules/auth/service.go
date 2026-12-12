@@ -39,9 +39,10 @@ type AuthService struct {
 	auditor  contracts.Auditor
 	clock    contracts.Clock
 	newID    contracts.IDGenerator
+	newCode  func() (string, error)
 }
 
-// SignUp creates the account and queues a welcome notice. For a taken email
+// SignUp creates the account and emails a verification code. For a taken email
 // it creates nothing and tells the owner instead. Both paths hash the
 // password, so they take about as long.
 func (s *AuthService) SignUp(ctx context.Context, in contracts.SignUpInput) error {
@@ -80,9 +81,7 @@ func (s *AuthService) SignUp(ctx context.Context, in contracts.SignUpInput) erro
 		}); err != nil {
 			return fmt.Errorf("sign up: %w", err)
 		}
-		if err := s.notifier.Notify(ctx, contracts.Notification{
-			UserID: id, Type: contracts.NotifyWelcome, EventKey: "signup",
-		}); err != nil {
+		if _, err := s.issueCode(ctx, id, now); err != nil {
 			return fmt.Errorf("sign up: %w", err)
 		}
 		return nil
@@ -177,6 +176,9 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*contr
 	}
 	if !ok {
 		return nil, contracts.ErrInvalidCredentials
+	}
+	if user.EmailVerifiedAt == nil {
+		return nil, contracts.ErrEmailNotVerified
 	}
 	return user, nil
 }
