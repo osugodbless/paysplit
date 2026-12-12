@@ -30,7 +30,7 @@ type Deps struct {
 	// IdentityHashKey keys the hash of verified identities. Empty turns
 	// identity submission off.
 	IdentityHashKey []byte
-	IDs             func() (uuid.UUID, error)
+	IDs             contracts.IDGenerator
 }
 
 type Module struct {

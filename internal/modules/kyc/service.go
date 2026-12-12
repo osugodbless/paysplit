@@ -23,7 +23,7 @@ type Service struct {
 	identity        contracts.IdentityVerifier
 	profiles        contracts.ProfileSource
 	hashKey         []byte
-	ids             func() (uuid.UUID, error)
+	ids             contracts.IDGenerator
 }
 
 var _ contracts.KYC = (*Service)(nil)
