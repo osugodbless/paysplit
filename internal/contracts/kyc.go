@@ -86,7 +86,27 @@ type KYCStatusResponse struct {
 	UpdatedAt        *time.Time        `json:"updated_at" example:"2026-12-12T09:00:00Z"`
 }
 
+// KYCIdentityRequest submits a BVN or NIN. The names checked against it are
+// the ones on the user's profile.
+type KYCIdentityRequest struct {
+	// bvn or nin.
+	Method string `json:"method" example:"bvn" enums:"bvn,nin"`
+	// 11 digits. Only the last four are kept.
+	Number string `json:"number" example:"22222222222"`
+}
+
+// ProfileSource gives the KYC module the user's names and country.
+type ProfileSource interface {
+	Profile(ctx context.Context, p Principal) (*Profile, error)
+}
+
 var (
+	ErrIdentityInUse = NewError(ErrConflict, "identity_in_use",
+		"this BVN or NIN is already verified on another account")
+	ErrKYCAttemptsExceeded = NewError(ErrBusinessRule, "kyc_attempts_exceeded",
+		"too many identity checks; try again in 24 hours")
+	ErrProfileIncomplete = NewError(ErrBusinessRule, "profile_incomplete",
+		"set your country and phone number on your profile first")
 	ErrKYCRequired = NewError(ErrForbidden, "kyc_required",
 		"verify your identity before doing this; see GET /v1/kyc/status for the next step")
 	ErrKYCTransitionNotAllowed = NewError(ErrConflict, "kyc_transition_not_allowed",
