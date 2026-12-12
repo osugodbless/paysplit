@@ -130,3 +130,18 @@ func (s *store) list(ctx context.Context, userID uuid.UUID) ([]rule, error) {
 	}
 	return out, nil
 }
+
+// active returns the user's live active rules in execution order.
+func (s *store) active(ctx context.Context, userID uuid.UUID) ([]rule, error) {
+	rs, err := s.list(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := rs[:0]
+	for _, r := range rs {
+		if r.Status == contracts.RuleActive {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}

@@ -33,6 +33,9 @@ func New(d Deps) *Module {
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 
+// Reader lets other modules read a user's rules.
+func (m *Module) Reader() contracts.RuleReader { return m.service }
+
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
 	mux.Handle("POST /v1/rules", authed(http.HandlerFunc(m.handler.handleCreate)))

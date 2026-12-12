@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/database"
@@ -83,12 +84,14 @@ type env struct {
 	benefs  *destinations
 	auditor *fakes.Auditor
 	mux     *http.ServeMux
+	pool    *pgxpool.Pool
+	svc     *Service
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	e := &env{t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{},
+	e := &env{pool: pool, t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{},
 		wallets: &destinations{kind: contracts.RuleToWallet, by: map[uuid.UUID]struct {
 			owner uuid.UUID
 			name  string
@@ -100,6 +103,7 @@ func newEnv(t *testing.T) *env {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Wallets: wallets{e.wallets}, Beneficiaries: beneficiaries{e.benefs},
 		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log)})
+	e.svc = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
 	return e
@@ -508,5 +512,31 @@ func TestNeedsSignIn(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s: %d", path, rec.Code)
 		}
+	}
+}
+
+func TestActiveRules(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u := uuid.Must(uuid.NewV7())
+	w1, w2, b := e.add(e.wallets, u, "One"), e.add(e.wallets, u, "Two"), e.add(e.benefs, u, "Mum")
+	draft, _ := e.create(u, fixed(contracts.RuleToWallet, w1, 100, 1))
+	late, _ := e.create(u, fixed(contracts.RuleToWallet, w2, 100, 4))
+	first, _ := e.create(u, percent(contracts.RuleToBeneficiary, b, 500, 2))
+	e.create(uuid.Must(uuid.NewV7()), fixed(contracts.RuleToWallet, e.add(e.wallets, u, "X"), 100, 1))
+	if got, err := e.svc.ActiveRules(t.Context(), u); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("drafts only: %v %v", got, err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE rules.split_rules SET status = 'active' WHERE id = ANY($1)`,
+		[]uuid.UUID{late.ID, first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE rules.split_rules SET status = 'paused' WHERE id = $1`, draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.svc.ActiveRules(t.Context(), u)
+	if err != nil || len(got) != 2 || got[0].ID != first.ID || got[1].ID != late.ID || got[0].Status != contracts.RuleActive ||
+		*got[0].Destination.Name != "Mum" {
+		t.Errorf("active: %+v %v", got, err)
 	}
 }
