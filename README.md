@@ -93,7 +93,6 @@ curl -X POST localhost:8080/v1/auth/signup -H 'Content-Type: application/json' -
 - **Same answer for every valid request:** a new email and a registered one (in any letter case) both get that `202` and take about as long, so the endpoint doesn't reveal which emails have accounts. A new email creates the account and emails a 6-digit verification code. A registered one creates nothing; its owner gets a security alert, at most once a day.
 - **Passwords:** 8 characters to 72 bytes (bcrypt reads no more), not one of about 2,000 common passwords (`internal/modules/auth/common_passwords.txt`), and not the email or the part before `@`. Hashed with bcrypt at cost 12.
 - **Errors:** invalid fields return `400 invalid_input`, with a message per field in `fields`. Every problem is reported at once.
-- **Login:** `POST /v1/login` (email, password) returns the user; an unknown email and a wrong password get the same `401 invalid_credentials`. A correct password on an unverified email gets `403 email_not_verified`. Sessions come later.
 
 #### Email verification
 
@@ -111,6 +110,30 @@ curl -X POST localhost:8080/v1/auth/resend-verification -H 'Content-Type: applic
 - **No enumeration:** an unknown email and a wrong, expired, used or burned code all get the same `400 invalid_verification_code`. Resend answers the same `202` for unknown, verified and unverified emails.
 - **Resend limits:** a new code replaces the old one, at most once a minute and 10 times a day per account, which caps guessing at 50 tries a day. Per-IP rate limits come later.
 - **With the log mailer** (`MAIL_DRIVER=log`), the code is in `notify.notifications`: `SELECT body FROM notify.notifications WHERE type = 'email_verification' ORDER BY created_at DESC LIMIT 1;`
+
+#### Sessions
+
+```sh
+curl -X POST localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com", "password": "correct-horse-battery"}'
+# 200 {"data":{"access_token":"…","refresh_token":"…","token_type":"Bearer",
+#   "access_expires_at":"…","refresh_expires_at":"…","user":{"id":"…","role":"user",…}}}
+
+curl -X POST localhost:8080/v1/auth/refresh -H 'Content-Type: application/json' \
+  -d '{"refresh_token": "<refresh_token>"}'
+# 200 a new access and refresh token
+
+curl -X POST localhost:8080/v1/auth/logout -H 'Authorization: Bearer <access_token>'
+# 204; logout-all is the same call on /v1/auth/logout-all
+```
+
+- **Login:** an unknown email and a wrong password get the same `401 invalid_credentials`. A correct password on an unverified email gets `403 email_not_verified`.
+- **Tokens:** 32 random bytes each, base64url. Only their SHA-256 hashes are stored, in `auth.sessions`. Every protected request looks its access token up, so a logout takes effect at once, and the role is read from the user at that moment.
+- **Lifetimes:** an access token lasts 15 minutes. A login lasts 30 days from the moment it started; refreshing never extends it.
+- **Refresh rotation:** each refresh token works once. Using one a second time revokes every session of that login, writes `auth.refresh_token_reused` to the audit log and emails the owner a security alert. Store the new pair before using it.
+- **Logout:** `logout` ends the caller's login and leaves other devices signed in; `logout-all` ends every session of the account.
+- **Errors:** no or malformed `Authorization` header: `401 unauthenticated`. Unknown, expired, used or revoked token: `401 invalid_session`. Both send a `WWW-Authenticate: Bearer` challenge.
+- **Protecting a route:** wrap the handler in `httpx.RequireAuth(verifier, responder)` and read the caller with `httpx.PrincipalFrom(r.Context())`. The verifier is the auth module's `SessionVerifier()`. Take the user id from the principal, never from the request.
 
 ### Middleware
 

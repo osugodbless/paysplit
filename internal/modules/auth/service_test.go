@@ -25,7 +25,7 @@ func TestSignUpCreatesAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.FirstName != "Ada" || u.LastName != "Lovelace" || u.EmailVerifiedAt != nil ||
+	if u.FirstName != "Ada" || u.LastName != "Lovelace" || u.EmailVerifiedAt != nil || u.Role != contracts.RoleUser ||
 		!u.CreatedAt.Equal(start) || !u.UpdatedAt.Equal(start) || u.ID == uuid.Nil {
 		t.Errorf("user = %+v", u)
 	}
@@ -239,9 +239,9 @@ func TestLogin(t *testing.T) {
 	e := newEnv(t)
 	owner := e.withVerifiedUser(t)
 
-	user, err := e.svc.Login(t.Context(), "  ADA@Example.com ", rightPassword)
-	if err != nil || user.ID != owner.ID {
-		t.Errorf("Login(right password) = %+v, %v", user, err)
+	got, err := e.svc.Login(t.Context(), "  ADA@Example.com ", rightPassword)
+	if err != nil || got.User.ID != owner.ID || got.Tokens.AccessToken == "" || got.Tokens.RefreshToken == "" {
+		t.Fatalf("Login(right password) = %+v, %v", got, err)
 	}
 	if _, err := e.svc.Login(t.Context(), " ", ""); !errors.Is(err, contracts.ErrInvalidInput) {
 		t.Errorf("Login(blank) = %v, want ErrInvalidInput", err)

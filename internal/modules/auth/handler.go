@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
@@ -18,12 +19,13 @@ const (
 // Handler serves the auth routes. Every response is in the httpx envelope;
 // errors are mapped to status codes by httpx.Responder.Error.
 type Handler struct {
-	service contracts.AuthService
-	res     *httpx.Responder
+	service  contracts.AuthService
+	verifier contracts.SessionVerifier
+	res      *httpx.Responder
 }
 
-func NewHandler(service contracts.AuthService, res *httpx.Responder) *Handler {
-	return &Handler{service: service, res: res}
+func NewHandler(service contracts.AuthService, verifier contracts.SessionVerifier, res *httpx.Responder) *Handler {
+	return &Handler{service: service, verifier: verifier, res: res}
 }
 
 // handleSignUp godoc
@@ -115,11 +117,17 @@ func (h *Handler) handleResendVerification(w http.ResponseWriter, r *http.Reques
 	h.res.Data(w, r, http.StatusAccepted, contracts.MessageResponse{Message: resendAccepted})
 }
 
-func toUserResponse(user *contracts.User) *contracts.UserResponse {
-	return &contracts.UserResponse{
-		ID:        user.ID.String(),
-		Email:     user.Email,
-		CreatedAt: user.CreatedAt,
+func toUserResponse(user *contracts.User) contracts.UserResponse {
+	return contracts.UserResponse{
+		ID: user.ID.String(), FirstName: user.FirstName, LastName: user.LastName,
+		Email: user.Email, Role: user.Role, CreatedAt: user.CreatedAt,
+	}
+}
+
+func toTokenResponse(p contracts.TokenPair) contracts.TokenResponse {
+	return contracts.TokenResponse{
+		AccessToken: p.AccessToken, RefreshToken: p.RefreshToken, TokenType: "Bearer",
+		AccessExpiresAt: p.AccessExpiresAt, RefreshExpiresAt: p.RefreshExpiresAt,
 	}
 }
 
@@ -127,31 +135,112 @@ func toUserResponse(user *contracts.User) *contracts.UserResponse {
 //
 //	@Summary		Log in
 //	@ID				logIn
-//	@Description	Checks an email and password. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
+//	@Description	Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
+//	@Description	Send the access token as "Authorization: Bearer <token>". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
 //	@Param			body	body		contracts.LoginRequest	true	"Credentials"
-//	@Success		200		{object}	httpx.Envelope[contracts.UserResponse]
+//	@Success		200		{object}	httpx.Envelope[contracts.LoginResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"invalid_credentials"
 //	@Failure		403		{object}	httpx.ErrorEnvelope	"email_not_verified"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
-//	@Router			/v1/login [post]
+//	@Router			/v1/auth/login [post]
 func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var u contracts.LoginRequest
-	if err := httpx.DecodeJSON(w, r, &u); err != nil {
+	var req contracts.LoginRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
-
-	user, err := h.service.Login(r.Context(), u.Email, u.Password)
+	got, err := h.service.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
+	h.res.Data(w, r, http.StatusOK, contracts.LoginResponse{
+		TokenResponse: toTokenResponse(got.Tokens), User: toUserResponse(got.User),
+	})
+}
 
-	h.res.Data(w, r, http.StatusOK, toUserResponse(user))
+// handleRefresh godoc
+//
+//	@Summary		Refresh a session
+//	@ID				refreshSession
+//	@Description	Swaps a refresh token for a new access and refresh token. Each refresh token works once.
+//	@Description	Using a refresh token a second time signs out its whole login and emails the owner a security alert, so a client must store the new pair before using it.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.RefreshRequest	true	"Refresh token"
+//	@Success		200		{object}	httpx.Envelope[contracts.TokenResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"invalid_session: unknown, used, expired or revoked"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/refresh [post]
+func (h *Handler) handleRefresh(w http.ResponseWriter, r *http.Request) {
+	var req contracts.RefreshRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	pair, err := h.service.Refresh(r.Context(), req.RefreshToken)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	h.res.Data(w, r, http.StatusOK, toTokenResponse(pair))
+}
+
+// handleLogout godoc
+//
+//	@Summary		Log out
+//	@ID				logOut
+//	@Description	Ends the caller's login: the current session and every refresh of it. Other logins stay signed in.
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		204
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/logout [post]
+func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
+	h.endSessions(w, r, h.service.Logout)
+}
+
+// handleLogoutAll godoc
+//
+//	@Summary		Log out everywhere
+//	@ID				logOutAll
+//	@Description	Ends every session the caller's account has, on every device.
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		204
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/logout-all [post]
+func (h *Handler) handleLogoutAll(w http.ResponseWriter, r *http.Request) {
+	h.endSessions(w, r, h.service.LogoutAll)
+}
+
+func (h *Handler) endSessions(w http.ResponseWriter, r *http.Request, end func(context.Context, contracts.Principal) error) {
+	p, ok := httpx.PrincipalFrom(r.Context())
+	if !ok {
+		h.res.Error(w, r, contracts.ErrUnauthenticated)
+		return
+	}
+	if err := end(r.Context(), p); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

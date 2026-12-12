@@ -40,6 +40,7 @@ type AuthService struct {
 	clock    contracts.Clock
 	newID    contracts.IDGenerator
 	newCode  func() (string, error)
+	newToken func() (string, error)
 }
 
 // SignUp creates the account and emails a verification code. For a taken email
@@ -64,7 +65,7 @@ func (s *AuthService) SignUp(ctx context.Context, in contracts.SignUpInput) erro
 	now := s.clock.Now()
 	user := &contracts.User{
 		ID: id, FirstName: in.FirstName, LastName: in.LastName, Email: in.Email,
-		PasswordHash: hash, CreatedAt: now, UpdatedAt: now,
+		PasswordHash: hash, CreatedAt: now, UpdatedAt: now, Role: contracts.RoleUser,
 	}
 
 	return s.uow.Do(ctx, func(ctx context.Context) error {
@@ -150,7 +151,7 @@ func checkName(v *validator.Validator, field, label, name string) {
 	}
 }
 
-func (s *AuthService) Login(ctx context.Context, email, password string) (*contracts.User, error) {
+func (s *AuthService) Login(ctx context.Context, email, password string) (*contracts.LoginResult, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 
 	v := validator.NewValidator()
@@ -180,5 +181,9 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*contr
 	if user.EmailVerifiedAt == nil {
 		return nil, contracts.ErrEmailNotVerified
 	}
-	return user, nil
+	pair, err := s.startSession(ctx, user)
+	if err != nil {
+		return nil, fmt.Errorf("login: %w", err)
+	}
+	return &contracts.LoginResult{User: user, Tokens: pair}, nil
 }

@@ -17,8 +17,16 @@ type AuthService interface {
 	// ResendVerification returns nil whether or not the email belongs to an
 	// unverified account.
 	ResendVerification(ctx context.Context, email string) error
-	// Login returns ErrEmailNotVerified only after the password checks out.
-	Login(ctx context.Context, email, password string) (*User, error)
+	// Login starts a session. It returns ErrEmailNotVerified only after the
+	// password checks out.
+	Login(ctx context.Context, email, password string) (*LoginResult, error)
+	// Refresh swaps a refresh token for a new pair. A refresh token used a
+	// second time revokes its whole family.
+	Refresh(ctx context.Context, refreshToken string) (TokenPair, error)
+	// Logout ends the caller's login: its session and every refresh of it.
+	Logout(ctx context.Context, p Principal) error
+	// LogoutAll ends every session the caller's user has.
+	LogoutAll(ctx context.Context, p Principal) error
 }
 
 type AuthStore interface {
@@ -41,6 +49,21 @@ type AuthStore interface {
 	// LockLiveToken returns the user's live token for the purpose, locked
 	// until the transaction ends, or ErrTokenNotFound.
 	LockLiveToken(ctx context.Context, userID uuid.UUID, purpose TokenPurpose) (*Token, error)
+	CreateSession(ctx context.Context, s *Session) error
+	// SessionOwner returns the user a refresh token hash belongs to, live or
+	// not, without locking, or ErrSessionNotFound.
+	SessionOwner(ctx context.Context, refreshHash []byte) (uuid.UUID, error)
+	// LockSessionByRefresh returns the session the refresh token hash
+	// belongs to, live or not, locked until the transaction ends, or
+	// ErrSessionNotFound.
+	LockSessionByRefresh(ctx context.Context, refreshHash []byte) (*Session, error)
+	MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Time) error
+	RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error
+	RevokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error
+	// PrincipalByAccess returns the caller for a live, unexpired access
+	// token hash, with the user's current role, or ErrSessionNotFound.
+	PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (Principal, error)
+
 	// UpdateToken saves the attempt count and consumed time.
 	UpdateToken(ctx context.Context, t *Token) error
 	// RecentTokens counts the user's tokens for the purpose created at or
@@ -112,7 +135,10 @@ type LoginRequest struct {
 
 type UserResponse struct {
 	ID        string    `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"`
+	FirstName string    `json:"first_name" example:"Ada"`
+	LastName  string    `json:"last_name" example:"Lovelace"`
 	Email     string    `json:"email" example:"ada@example.com"`
+	Role      Role      `json:"role" example:"user" enums:"user,admin" swaggertype:"string"`
 	CreatedAt time.Time `json:"created_at" example:"2026-12-11T09:00:00Z"`
 }
 
@@ -125,4 +151,5 @@ type User struct {
 	EmailVerifiedAt *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Role            Role
 }

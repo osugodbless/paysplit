@@ -19,16 +19,16 @@ type store struct {
 	db database.Querier
 }
 
-const userColumns = `id, first_name, last_name, email, password_hash, email_verified_at, created_at, updated_at`
+const userColumns = `id, first_name, last_name, email, password_hash, email_verified_at, created_at, updated_at, role`
 
 // CreateUser uses ON CONFLICT so a taken email doesn't abort the
 // surrounding transaction.
 func (s *store) CreateUser(ctx context.Context, u *contracts.User) error {
 	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO auth.users (`+userColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (email) DO NOTHING`,
-		u.ID, u.FirstName, u.LastName, u.Email, u.PasswordHash, u.EmailVerifiedAt, u.CreatedAt, u.UpdatedAt)
+		u.ID, u.FirstName, u.LastName, u.Email, u.PasswordHash, u.EmailVerifiedAt, u.CreatedAt, u.UpdatedAt, u.Role)
 	if err != nil {
 		return fmt.Errorf("create user: %w", err)
 	}
@@ -163,4 +163,94 @@ func (s *store) LockUser(ctx context.Context, id uuid.UUID) error {
 		return contracts.ErrUserNotFound
 	}
 	return nil
+}
+
+const sessionColumns = `id, family_id, user_id, access_hash, refresh_hash, access_expires_at,
+	refresh_expires_at, created_at, rotated_at, revoked_at`
+
+func (s *store) CreateSession(ctx context.Context, ss *contracts.Session) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO auth.sessions (`+sessionColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		ss.ID, ss.FamilyID, ss.UserID, ss.AccessHash, ss.RefreshHash, ss.AccessExpiresAt,
+		ss.RefreshExpiresAt, ss.CreatedAt, ss.RotatedAt, ss.RevokedAt)
+	if err != nil {
+		return fmt.Errorf("create session: %w", err)
+	}
+	return nil
+}
+
+func (s *store) SessionOwner(ctx context.Context, refreshHash []byte) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT user_id FROM auth.sessions WHERE refresh_hash = $1`, refreshHash).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, contracts.ErrSessionNotFound
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("find session owner: %w", err)
+	}
+	return id, nil
+}
+
+func (s *store) LockSessionByRefresh(ctx context.Context, refreshHash []byte) (*contracts.Session, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT `+sessionColumns+` FROM auth.sessions WHERE refresh_hash = $1 FOR UPDATE`, refreshHash)
+	if err != nil {
+		return nil, fmt.Errorf("lock session: %w", err)
+	}
+	ss, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[contracts.Session])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, contracts.ErrSessionNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock session: %w", err)
+	}
+	return &ss, nil
+}
+
+func (s *store) MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.sessions SET rotated_at = $2 WHERE id = $1 AND rotated_at IS NULL`, id, at)
+	if err != nil {
+		return fmt.Errorf("rotate session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrSessionNotFound
+	}
+	return nil
+}
+
+func (s *store) RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.sessions SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL`, familyID, at)
+	if err != nil {
+		return fmt.Errorf("revoke session family: %w", err)
+	}
+	return nil
+}
+
+func (s *store) RevokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL`, userID, at)
+	if err != nil {
+		return fmt.Errorf("revoke user sessions: %w", err)
+	}
+	return nil
+}
+
+func (s *store) PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (contracts.Principal, error) {
+	var p contracts.Principal
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT s.user_id, s.id, s.family_id, u.role
+		FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id
+		WHERE s.access_hash = $1 AND s.rotated_at IS NULL AND s.revoked_at IS NULL
+		  AND s.access_expires_at > $2`, accessHash, now).Scan(&p.UserID, &p.SessionID, &p.FamilyID, &p.Role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return contracts.Principal{}, contracts.ErrSessionNotFound
+	}
+	if err != nil {
+		return contracts.Principal{}, fmt.Errorf("find session: %w", err)
+	}
+	return p, nil
 }

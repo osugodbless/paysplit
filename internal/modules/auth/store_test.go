@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ import (
 func dbUser(email string) *contracts.User {
 	return &contracts.User{
 		ID: uuid.Must(uuid.NewV7()), FirstName: "Ada", LastName: "Lovelace", Email: email,
-		PasswordHash: "$2a$04$hash", CreatedAt: start, UpdatedAt: start,
+		PasswordHash: "$2a$04$hash", CreatedAt: start, UpdatedAt: start, Role: contracts.RoleUser,
 	}
 }
 
@@ -39,7 +40,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	} {
 		got, err := get()
 		if err != nil || got.ID != want.ID || got.FirstName != "Ada" || got.LastName != "Lovelace" ||
-			got.PasswordHash != want.PasswordHash || got.EmailVerifiedAt != nil ||
+			got.PasswordHash != want.PasswordHash || got.EmailVerifiedAt != nil || got.Role != contracts.RoleUser ||
 			!got.CreatedAt.Equal(start) || !got.UpdatedAt.Equal(start) {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
@@ -90,7 +91,7 @@ func dbService(t *testing.T, pool *pgxpool.Pool) (*AuthService, *fakes.Notifier)
 	n := &fakes.Notifier{}
 	return &AuthService{
 		store: &store{db: pool}, uow: database.NewUnitOfWork(pool), hasher: ph, notifier: n,
-		auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), newID: uuid.NewV7, newCode: randomCode,
+		auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), newID: uuid.NewV7, newCode: randomCode, newToken: randomToken,
 	}, n
 }
 
@@ -356,5 +357,282 @@ func TestConcurrentResendsIssueOneCode(t *testing.T) {
 	}
 	if live != 1 || total != 2 || codes != 2 {
 		t.Errorf("tokens %d (live %d), codes sent %d; want 2, 1 and 2 (signup plus one resend)", total, live, codes)
+	}
+}
+
+// sessionFixture stores a user and returns a maker of sessions in one family.
+func sessionFixture(t *testing.T) (*store, *pgxpool.Pool, *contracts.User, func(access, refresh string) *contracts.Session) {
+	t.Helper()
+	pool := dbtest.New(t, migrations.FS)
+	s := &store{db: pool}
+	u := dbUser(knownEmail)
+	if err := s.CreateUser(t.Context(), u); err != nil {
+		t.Fatal(err)
+	}
+	family := uuid.Must(uuid.NewV7())
+	return s, pool, u, func(access, refresh string) *contracts.Session {
+		return &contracts.Session{
+			ID: uuid.Must(uuid.NewV7()), FamilyID: family, UserID: u.ID,
+			AccessHash: hashToken(access), RefreshHash: hashToken(refresh),
+			AccessExpiresAt: start.Add(accessTTL), RefreshExpiresAt: start.Add(refreshTTL), CreatedAt: start,
+		}
+	}
+}
+
+func TestStoreSessions(t *testing.T) {
+	t.Parallel()
+	s, pool, u, newSession := sessionFixture(t)
+	a := newSession("a1", "r1")
+	if err := s.CreateSession(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := s.PrincipalByAccess(t.Context(), hashToken("a1"), start)
+	if err != nil || p.UserID != u.ID || p.SessionID != a.ID || p.FamilyID != a.FamilyID || p.Role != contracts.RoleUser {
+		t.Errorf("principal = %+v, %v", p, err)
+	}
+	// The role is read from the user at check time.
+	if _, err := pool.Exec(t.Context(), `UPDATE auth.users SET role = 'admin' WHERE id = $1`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.PrincipalByAccess(t.Context(), hashToken("a1"), start); p.Role != contracts.RoleAdmin {
+		t.Errorf("role = %q, want admin", p.Role)
+	}
+	if _, err := s.PrincipalByAccess(t.Context(), hashToken("a1"), start.Add(accessTTL)); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("expired access = %v", err)
+	}
+
+	// Hashes are unique and the expiry order is enforced.
+	dup := newSession("a1", "r3")
+	if err := s.CreateSession(t.Context(), dup); err == nil {
+		t.Error("stored a duplicate access hash")
+	}
+	bad := newSession("a4", "r4")
+	bad.AccessExpiresAt = bad.RefreshExpiresAt.Add(time.Second)
+	if err := s.CreateSession(t.Context(), bad); err == nil {
+		t.Error("stored an access token that outlives its login")
+	}
+}
+
+func TestStoreRefreshRotation(t *testing.T) {
+	t.Parallel()
+	s, _, _, newSession := sessionFixture(t)
+	a := newSession("a1", "r1")
+	if err := s.CreateSession(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LockSessionByRefresh(t.Context(), hashToken("r1"))
+	if err != nil || got.ID != a.ID || !got.RefreshExpiresAt.Equal(a.RefreshExpiresAt) || got.RotatedAt != nil {
+		t.Errorf("lock = %+v, %v", got, err)
+	}
+	if err := s.MarkSessionRotated(t.Context(), a.ID, start); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkSessionRotated(t.Context(), a.ID, start); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("rotate twice = %v", err)
+	}
+	if _, err := s.PrincipalByAccess(t.Context(), hashToken("a1"), start); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("rotated access = %v", err)
+	}
+
+	b := newSession("a2", "r2")
+	if err := s.CreateSession(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RevokeFamily(t.Context(), a.FamilyID, start); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PrincipalByAccess(t.Context(), hashToken("a2"), start); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("revoked access = %v", err)
+	}
+	if _, err := s.LockSessionByRefresh(t.Context(), hashToken("nope")); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("unknown refresh = %v", err)
+	}
+}
+
+func TestStoreRevokeUserSessions(t *testing.T) {
+	t.Parallel()
+	s, _, u, newSession := sessionFixture(t)
+	other := dbUser("grace@example.com")
+	if err := s.CreateUser(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	first, second, theirs := newSession("a1", "r1"), newSession("a2", "r2"), newSession("a3", "r3")
+	second.FamilyID = uuid.Must(uuid.NewV7())
+	theirs.FamilyID, theirs.UserID = uuid.Must(uuid.NewV7()), other.ID
+	for _, ss := range []*contracts.Session{first, second, theirs} {
+		if err := s.CreateSession(t.Context(), ss); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.RevokeUserSessions(t.Context(), u.ID, start); err != nil {
+		t.Fatal(err)
+	}
+	for _, access := range []string{"a1", "a2"} {
+		if _, err := s.PrincipalByAccess(t.Context(), hashToken(access), start); !errors.Is(err, contracts.ErrSessionNotFound) {
+			t.Errorf("%s after revoking the user = %v", access, err)
+		}
+	}
+	if p, err := s.PrincipalByAccess(t.Context(), hashToken("a3"), start); err != nil || p.UserID != other.ID {
+		t.Errorf("another user's session = %+v, %v", p, err)
+	}
+}
+
+func TestConcurrentRefreshesOfOneTokenRotateOnce(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{2, 6} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.New(t, migrations.FS)
+			svc, notifier := dbService(t, pool)
+			if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: sentCode(t, notifier)}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := svc.Login(t.Context(), knownEmail, rightPassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.clock = pausingClock{svc.clock}
+
+			errs := make([]error, n)
+			var wg sync.WaitGroup
+			for i := range n {
+				wg.Go(func() { _, errs[i] = svc.Refresh(t.Context(), got.Tokens.RefreshToken) })
+			}
+			wg.Wait()
+			ok := 0
+			for i, err := range errs {
+				switch err {
+				case nil:
+					ok++
+				case contracts.ErrInvalidSession:
+				default:
+					t.Errorf("refresh %d = %v", i, err)
+				}
+			}
+			// One rotation wins. The next call waits for it, sees a reuse and
+			// revokes the family; any later call finds it revoked.
+			var rows, live, reuses int
+			if err := pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL) FROM auth.sessions`).Scan(&rows, &live); err != nil {
+				t.Fatal(err)
+			}
+			for _, ev := range svc.auditor.(*fakes.Auditor).Events() {
+				if ev.Action == "auth.refresh_token_reused" {
+					reuses++
+				}
+			}
+			if ok != 1 || rows != 2 || live != 0 || reuses != 1 {
+				t.Errorf("successes %d, sessions %d, live %d, reuses %d; want 1, 2, 0 and 1", ok, rows, live, reuses)
+			}
+		})
+	}
+}
+
+func TestSessionTimesMatchWhatIsStored(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	svc, notifier := dbService(t, pool)
+	if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: sentCode(t, notifier)}); err != nil {
+		t.Fatal(err)
+	}
+	// PostgreSQL keeps microseconds; the clock has nanoseconds to lose.
+	svc.clock = fakes.NewClock(start.Add(1500 * time.Nanosecond))
+	login, err := svc.Login(t.Context(), knownEmail, rightPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := svc.Refresh(t.Context(), login.Tokens.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.RefreshExpiresAt != login.Tokens.RefreshExpiresAt || next.AccessExpiresAt.Location() != time.UTC {
+		t.Errorf("login says the login ends at %v, refresh says %v", login.Tokens.RefreshExpiresAt, next.RefreshExpiresAt)
+	}
+	var accessEnd time.Time
+	if err := pool.QueryRow(t.Context(), `SELECT access_expires_at FROM auth.sessions WHERE access_hash = $1`,
+		hashToken(next.AccessToken)).Scan(&accessEnd); err != nil {
+		t.Fatal(err)
+	}
+	if !accessEnd.Equal(next.AccessExpiresAt) {
+		t.Errorf("stored access expiry %v, returned %v", accessEnd, next.AccessExpiresAt)
+	}
+}
+
+// slowInsertStore holds a refresh between rotating its session and inserting
+// the next one, the window in which a revoke could miss the new session.
+type slowInsertStore struct{ *store }
+
+func (s slowInsertStore) CreateSession(ctx context.Context, ss *contracts.Session) error {
+	time.Sleep(50 * time.Millisecond)
+	return s.store.CreateSession(ctx, ss)
+}
+
+func TestRevokeDuringRefreshCatchesTheNewSession(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		revoke func(t *testing.T, svc *AuthService, first contracts.TokenPair, p contracts.Principal)
+	}{
+		{"reuse of an older token", func(t *testing.T, svc *AuthService, first contracts.TokenPair, _ contracts.Principal) {
+			if _, err := svc.Refresh(t.Context(), first.RefreshToken); err != contracts.ErrInvalidSession {
+				t.Errorf("reuse = %v", err)
+			}
+		}},
+		{"logout", func(t *testing.T, svc *AuthService, _ contracts.TokenPair, p contracts.Principal) {
+			if err := svc.Logout(t.Context(), p); err != nil {
+				t.Error(err)
+			}
+		}},
+		{"logout-all", func(t *testing.T, svc *AuthService, _ contracts.TokenPair, p contracts.Principal) {
+			if err := svc.LogoutAll(t.Context(), p); err != nil {
+				t.Error(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pool := dbtest.New(t, migrations.FS)
+			svc, notifier := dbService(t, pool)
+			if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.VerifyEmail(t.Context(), contracts.VerifyEmailInput{Email: knownEmail, Code: sentCode(t, notifier)}); err != nil {
+				t.Fatal(err)
+			}
+			login, err := svc.Login(t.Context(), knownEmail, rightPassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := svc.Refresh(t.Context(), login.Tokens.RefreshToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := svc.VerifyAccessToken(t.Context(), second.AccessToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc.store = slowInsertStore{svc.store.(*store)}
+
+			var wg sync.WaitGroup
+			wg.Go(func() { _, _ = svc.Refresh(t.Context(), second.RefreshToken) })
+			time.Sleep(15 * time.Millisecond) // the refresh is now between rotating and inserting
+			wg.Go(func() { tt.revoke(t, svc, login.Tokens, p) })
+			wg.Wait()
+
+			var live int
+			if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM auth.sessions WHERE revoked_at IS NULL AND rotated_at IS NULL`).Scan(&live); err != nil {
+				t.Fatal(err)
+			}
+			if live != 0 {
+				t.Errorf("%d live sessions after the revoke, want 0", live)
+			}
+		})
 	}
 }

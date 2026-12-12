@@ -121,6 +121,7 @@ var (
 	ErrUserAlreadyExists  = NewError(ErrConflict, "email_already_in_use", "email already in use")
 	ErrInvalidCredentials = NewError(ErrUnauthenticated, "invalid_credentials", "invalid email or password")
 	ErrEmailNotVerified   = NewError(ErrForbidden, "email_not_verified", "verify your email to continue")
+	ErrInvalidSession     = NewError(ErrUnauthenticated, "invalid_session", "the session is invalid or has expired; log in again")
 
 	// Verification failures share one error, so they can't be told apart.
 	ErrInvalidVerificationCode = NewError(ErrInvalidInput, "invalid_verification_code",
@@ -129,4 +130,5 @@ var (
 	// The token errors are for stores and never reach a client.
 	ErrTokenNotFound   = NewError(ErrNotFound, "token_not_found", "token not found")
 	ErrLiveTokenExists = NewError(ErrConflict, "live_token_exists", "a live token already exists")
+	ErrSessionNotFound = NewError(ErrNotFound, "session_not_found", "session not found")
 )

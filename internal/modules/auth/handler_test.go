@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
@@ -92,10 +93,12 @@ func TestHandleSignUpErrors(t *testing.T) {
 	}
 }
 
-func TestOldSignupRouteIsGone(t *testing.T) {
+func TestOldRoutesAreGone(t *testing.T) {
 	t.Parallel()
-	if rec := newEnv(t).post(t, "/v1/users", signupBody); rec.Code != http.StatusNotFound {
-		t.Errorf("POST /v1/users = %d, want 404", rec.Code)
+	for _, path := range []string{"/v1/users", "/v1/login"} {
+		if rec := newEnv(t).post(t, path, signupBody); rec.Code != http.StatusNotFound {
+			t.Errorf("POST %s = %d, want 404", path, rec.Code)
+		}
 	}
 }
 
@@ -104,13 +107,16 @@ func TestHandleLogin(t *testing.T) {
 	e := newEnv(t)
 	owner := e.withVerifiedUser(t)
 	login := func(email, password string) (int, []byte) {
-		rec := e.post(t, "/v1/login", `{"email":"`+email+`","password":"`+password+`"}`)
+		rec := e.post(t, "/v1/auth/login", `{"email":"`+email+`","password":"`+password+`"}`)
 		return rec.Code, rec.Body.Bytes()
 	}
 
 	status, body := login(knownEmail, rightPassword)
-	var user contracts.UserResponse
-	if err := json.Unmarshal(decode(t, body).Data, &user); status != http.StatusOK || err != nil || user.ID != owner.ID.String() {
+	var got contracts.LoginResponse
+	if err := json.Unmarshal(decode(t, body).Data, &got); status != http.StatusOK || err != nil ||
+		got.User.ID != owner.ID.String() || got.User.Role != contracts.RoleUser || got.User.FirstName != "Ada" ||
+		got.TokenType != "Bearer" || got.AccessToken == "" || got.RefreshToken == "" ||
+		!got.AccessExpiresAt.Equal(start.Add(15*time.Minute)) || !got.RefreshExpiresAt.Equal(start.Add(30*24*time.Hour)) {
 		t.Errorf("right password: %d %s", status, body)
 	}
 
@@ -182,8 +188,93 @@ func TestHandleLoginUnverified(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.withUser(t)
-	rec := e.post(t, "/v1/login", `{"email":"ada@example.com","password":"correct-horse-battery"}`)
+	rec := e.post(t, "/v1/auth/login", `{"email":"ada@example.com","password":"correct-horse-battery"}`)
 	if rec.Code != http.StatusForbidden || decode(t, rec.Body.Bytes()).Error.Code != "email_not_verified" {
 		t.Errorf("login unverified: %d %s, want 403 email_not_verified", rec.Code, rec.Body)
+	}
+}
+
+func loginTokens(t *testing.T, e *env) contracts.LoginResponse {
+	t.Helper()
+	rec := e.post(t, "/v1/auth/login", `{"email":"ada@example.com","password":"correct-horse-battery"}`)
+	var got contracts.LoginResponse
+	if err := json.Unmarshal(decode(t, rec.Body.Bytes()).Data, &got); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("login: %d %s", rec.Code, rec.Body)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Error("login response may be cached")
+	}
+	return got
+}
+
+func TestHandleProtectedRoutesNeedABearerToken(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	tok := loginTokens(t, e)
+	tests := []struct {
+		name, header, wantCode, wantChallenge string
+	}{
+		{"no header", "", "unauthenticated", "Bearer"},
+		{"basic scheme", "Basic YWRhOnB3", "unauthenticated", "Bearer"},
+		{"no token", "Bearer ", "unauthenticated", "Bearer"},
+		{"two tokens", "Bearer a b", "unauthenticated", "Bearer"},
+		{"unknown token", "Bearer tok-999", "invalid_session", `Bearer error="invalid_token"`},
+		{"refresh token", "Bearer " + tok.RefreshToken, "invalid_session", `Bearer error="invalid_token"`},
+	}
+	for _, path := range []string{"/v1/auth/logout", "/v1/auth/logout-all"} {
+		for _, tt := range tests {
+			rec := e.postWith(t, path, "", tt.header)
+			if rec.Code != http.StatusUnauthorized || decode(t, rec.Body.Bytes()).Error.Code != tt.wantCode ||
+				rec.Header().Get("WWW-Authenticate") != tt.wantChallenge {
+				t.Errorf("%s %s: %d %v %s", path, tt.name, rec.Code, rec.Header(), rec.Body)
+			}
+		}
+	}
+	// A lowercase scheme is accepted.
+	if rec := e.postWith(t, "/v1/auth/logout", "", "bearer "+tok.AccessToken); rec.Code != http.StatusNoContent {
+		t.Errorf("lowercase scheme: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestHandleRefresh(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	first := loginTokens(t, e)
+
+	rec := e.post(t, "/v1/auth/refresh", `{"refresh_token":"`+first.RefreshToken+`"}`)
+	var next contracts.TokenResponse
+	if err := json.Unmarshal(decode(t, rec.Body.Bytes()).Data, &next); rec.Code != http.StatusOK || err != nil ||
+		next.TokenType != "Bearer" || next.RefreshToken == first.RefreshToken || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("refresh: %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	if again := e.post(t, "/v1/auth/refresh", `{"refresh_token":"`+first.RefreshToken+`"}`); again.Code != http.StatusUnauthorized ||
+		decode(t, again.Body.Bytes()).Error.Code != "invalid_session" {
+		t.Errorf("reused refresh: %d %s", again.Code, again.Body)
+	}
+	if blank := e.post(t, "/v1/auth/refresh", `{}`); blank.Code != http.StatusBadRequest {
+		t.Errorf("blank refresh: %d", blank.Code)
+	}
+}
+
+func TestHandleLogout(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	fresh := loginTokens(t, e)
+	if out := e.postWith(t, "/v1/auth/logout", "", "Bearer "+fresh.AccessToken); out.Code != http.StatusNoContent || out.Body.Len() != 0 {
+		t.Fatalf("logout: %d %s", out.Code, out.Body)
+	}
+	if again := e.postWith(t, "/v1/auth/logout", "", "Bearer "+fresh.AccessToken); again.Code != http.StatusUnauthorized {
+		t.Errorf("logout with a revoked token: %d", again.Code)
+	}
+
+	a, b := loginTokens(t, e), loginTokens(t, e)
+	if out := e.postWith(t, "/v1/auth/logout-all", "", "Bearer "+a.AccessToken); out.Code != http.StatusNoContent {
+		t.Fatalf("logout-all: %d %s", out.Code, out.Body)
+	}
+	if rec := e.postWith(t, "/v1/auth/logout", "", "Bearer "+b.AccessToken); rec.Code != http.StatusUnauthorized {
+		t.Errorf("other login after logout-all: %d", rec.Code)
 	}
 }
