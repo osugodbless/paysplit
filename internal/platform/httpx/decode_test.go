@@ -94,3 +94,30 @@ func TestDecodeJSONNonPointerIsInternal(t *testing.T) {
 		t.Errorf("ErrorStatus = %d, want 500", got)
 	}
 }
+
+func TestReadBody(t *testing.T) {
+	t.Parallel()
+	exact := strings.Repeat("a", MaxBodyBytes)
+	for _, tt := range []struct {
+		name, body string
+		tooLarge   bool
+	}{
+		{"keeps bytes exactly", " {\"a\": 1}\n", false},
+		{"empty", "", false},
+		{"at the limit", exact, false},
+		{"over the limit", exact + "a", true},
+	} {
+		rec := httptest.NewRecorder()
+		got, err := ReadBody(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(tt.body)))
+		var be *bodyError
+		if tt.tooLarge {
+			if !errors.As(err, &be) || be.status != http.StatusRequestEntityTooLarge || !errors.Is(err, contracts.ErrInvalidInput) {
+				t.Errorf("%s: %v", tt.name, err)
+			}
+			continue
+		}
+		if err != nil || string(got) != tt.body {
+			t.Errorf("%s: %d bytes, %v", tt.name, len(got), err)
+		}
+	}
+}

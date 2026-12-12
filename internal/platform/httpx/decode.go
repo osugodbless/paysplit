@@ -100,3 +100,18 @@ func decodeError(err error) error {
 		return malformed("body could not be decoded")
 	}
 }
+
+// ReadBody returns the raw request body, for handlers that must see the
+// exact bytes, such as webhook signature checks. It has DecodeJSON's size
+// limit (413 body_too_large) and requires no Content-Type.
+func ReadBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	var maxBytes *http.MaxBytesError
+	switch {
+	case errors.As(err, &maxBytes):
+		return nil, decodeError(err)
+	case err != nil:
+		return nil, fmt.Errorf("read body: %w", err)
+	}
+	return body, nil
+}
