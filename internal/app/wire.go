@@ -74,7 +74,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		return wired{}, fmt.Errorf("wire kyc: identity hash key: %w", err)
 	}
 	verification := kyc.New(kyc.Deps{
-		DB: pool, UoW: uow, Auditor: auditor, Clock: clk, IDs: ids, Verifier: accounts.SessionVerifier(), Responder: responder,
+		DB: pool, UoW: uow, Auditor: auditor, Notifier: notifications.Notifier(), Clock: clk, IDs: ids,
+		Verifier: accounts.SessionVerifier(), Responder: responder,
 		Identity:        kyc.NewRouter(map[string]contracts.VerificationProvider{"NG": identity}),
 		Profiles:        accounts.Profiles(),
 		IdentityHashKey: hashKey,
