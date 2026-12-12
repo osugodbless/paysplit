@@ -1538,14 +1538,6 @@ paths:
           description: account_not_resolved
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
-        "429":
-          description: too_many_requests
-          headers:
-            Retry-After:
-              description: Seconds to wait before trying again
-              type: integer
-          schema:
-            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error (the payment provider failed)
           schema:

@@ -1171,18 +1171,6 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
-                    "429": {
-                        "description": "too_many_requests",
-                        "schema": {
-                            "$ref": "#/definitions/httpx.ErrorEnvelope"
-                        },
-                        "headers": {
-                            "Retry-After": {
-                                "type": "integer",
-                                "description": "Seconds to wait before trying again"
-                            }
-                        }
-                    },
                     "500": {
                         "description": "internal_error (the payment provider failed)",
                         "schema": {

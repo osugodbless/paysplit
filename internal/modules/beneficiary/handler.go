@@ -198,8 +198,6 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"beneficiary_exists"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved"
-//	@Failure		429		{object}	httpx.ErrorEnvelope	"too_many_requests"
-//	@Header			429		{integer}	Retry-After			"Seconds to wait before trying again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/beneficiaries/{id} [patch]

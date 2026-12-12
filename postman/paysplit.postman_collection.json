@@ -3974,7 +3974,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 404, 409, 415, 422, 429, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 404, 409, 415, 422, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
