@@ -193,6 +193,30 @@ Every route, health checks included, is under `/v1/`. The API refuses to start i
 - Admin can view users, salary transactions, Wallets, Beneficiaries, split rules and execution outcomes
 - Admin can initiate salary pay-ins to verified users' salary accounts
 
+### Test Salary Pay-ins
+
+Admins can send a test salary payment to a customer, to run the real pay-in flow end to end. Paystack test mode only; no real money moves.
+
+```sh
+# Review the user: verification, salary account, active split rules.
+curl localhost:8080/v1/admin/users/<user_id>/payin-eligibility -H 'Authorization: Bearer <admin_access_token>'
+
+# ₦500,000.00 to their salary account.
+curl -X POST localhost:8080/v1/admin/payins -H 'Authorization: Bearer <admin_access_token>' \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"user_id": "<user_id>", "amount": 50000000}'
+
+# Follow it until it is confirmed.
+curl localhost:8080/v1/admin/payins/<payin_id> -H 'Authorization: Bearer <admin_access_token>'
+```
+
+- Only for a user who passed identity verification and has an active salary account (`422 payin_kyc_required` or `payin_no_salary_account`). The review endpoint says which, before anything is sent.
+- The pay-in is a Paystack test bank charge for the user's Paystack customer, the owner of their salary account. Amount is kobo, ₦100.00 to ₦10,000,000.00.
+- It starts `processing`. It becomes `confirmed` only after Paystack's `charge.success` reaches `POST /v1/webhooks/paystack`, the payment is verified with Paystack and the salary account records the income, the same path as a real salary. The webhook URL set on the Paystack dashboard must reach this server.
+- A charge Paystack refuses or declines is `failed`, with a reason. Opening a `processing` pay-in checks it with Paystack first.
+- `split` is `null` until split runs exist for the income.
+- Every pay-in is audited (`payin.initiated`, then `salary.received` once confirmed). At most 10 starts a minute per IP.
+
 ### Idempotency
 
 Every POST that moves money takes an `Idempotency-Key` header (1 to 255 visible ASCII characters, new for each operation).
