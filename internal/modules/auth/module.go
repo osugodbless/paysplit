@@ -39,6 +39,9 @@ func New(d Deps) *Module {
 // SessionVerifier checks access tokens, for other modules' protected routes.
 func (m *Module) SessionVerifier() contracts.SessionVerifier { return m.service }
 
+// Profiles gives other modules the signed-in user's profile.
+func (m *Module) Profiles() contracts.ProfileSource { return m.service }
+
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	m.httpHandler.RegisterAuthRoutes(mux)
 }
