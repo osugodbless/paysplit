@@ -1971,6 +1971,145 @@
       ]
     },
     {
+      "name": "KYC",
+      "item": [
+        {
+          "name": "Get verification status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/kyc/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "kyc",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The caller's identity verification status, which checks have passed, the next step to take and what they may do. Statuses: not_started, in_progress, pending_review, action_required, approved, rejected, reverification_required. next_step is null once approved. Only approved users may run splits, receive salary or send transfers; eligibility carries the per-transaction and daily limits in kobo (100000000 is \u20a61,000,000.00). The BVN or NIN shows only its last four digits."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/kyc/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "kyc",
+                    "status"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"status\": \"in_progress\",\n    \"method\": \"bvn\",\n    \"identifier\": \"*******1234\",\n    \"identity_verified\": true,\n    \"liveness_verified\": false,\n    \"reason\": \"\",\n    \"next_step\": {\n      \"code\": \"complete_liveness\",\n      \"message\": \"Take a selfie to finish verifying your identity.\"\n    },\n    \"eligibility\": {\n      \"status\": \"in_progress\",\n      \"tier\": 0,\n      \"can_use_financial_actions\": false,\n      \"per_transaction_limit\": 0,\n      \"daily_limit\": 0\n    },\n    \"updated_at\": \"2026-12-12T09:00:00Z\"\n  }\n}"
+            },
+            {
+              "name": "401 invalid_session",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/kyc/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "kyc",
+                    "status"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_session\",\n    \"message\": \"the session is invalid or has expired; log in again\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Wallets",
       "item": [
         {
