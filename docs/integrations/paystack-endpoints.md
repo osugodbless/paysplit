@@ -17,3 +17,25 @@ Every response is `{"status": bool, "message": string, "data": ...}`. On failure
 - `GET /bank`: `data` is a list of banks (`name`, `code`, `type`, `active`, `is_deleted`, `supports_transfer`, `currency`, ...). With `use_cursor=true`, `meta.next` is the cursor for the next page and is `null` on the last.
 - `GET /bank/resolve`: `data` is `{"account_number", "account_name"}`.
 - `POST /transferrecipient`: `data` holds `recipient_code`, `name`, `active`, `currency` and `details` (`account_number`, `account_name`, `bank_code`, `bank_name`).
+
+## Webhooks
+
+Paystack posts events to `POST /v1/webhooks/paystack`. The scheme and event names come from the snippet source the Paystack MCP points to: [verifying-signature](https://github.com/PaystackOSS/doc-code-snippets/tree/main/src/doc/payments/webhooks/verifying-signature) and the [event payloads](https://github.com/PaystackOSS/doc-code-snippets/tree/main/src/doc/payments/webhooks/events). Recorded 2026-12-12.
+
+- Header `paystack-signature: t=<unix seconds>,v1=<key id>:<hex>`. There may be several `v1` entries (one per active secret).
+- The signature is HMAC-SHA512, keyed with the endpoint's webhook secret (`whsec_...`, `PAYSTACK_WEBHOOK_SECRET`), over `t`, a `.`, and the raw body bytes. It is 128 hex characters and is compared in constant time.
+- `t` must be within 300 seconds of now, so a captured request can't be replayed later.
+- The body is `{"event": "<name>", "data": {...}}`. Answer 200 quickly; Paystack retries anything else.
+
+Events PaySplit expects (handlers are registered by the modules that own them):
+
+| Event | Meaning |
+| --- | --- |
+| `charge.success` | A payment arrived, including a transfer into a dedicated account |
+| `dedicatedaccount.assign.success` | A dedicated account was assigned to a customer |
+| `dedicatedaccount.assign.failed` | Assigning a dedicated account failed |
+| `transfer.success` | A transfer reached the recipient |
+| `transfer.failed` | A transfer failed |
+| `transfer.reversed` | A transfer was reversed |
+
+An event with no handler is stored and marked ignored.
