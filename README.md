@@ -159,6 +159,7 @@ The public auth routes are limited per client IP and per email in the JSON body,
 | `POST /v1/beneficiaries/resolve` | 20, then 1 per 3 s | |
 | `POST /v1/beneficiaries` | 10, then 1 per 6 s | |
 | `POST /v1/kyc/identity` | 10, then 1 per 6 s | |
+| `POST /v1/salary-account` | 10, then 1 per 6 s | |
 
 - Over a limit: `429 too_many_requests` with a `Retry-After` header in seconds.
 - The email is matched case-insensitively, so one account can't be targeted from many IPs.
@@ -232,6 +233,22 @@ Identity submission (`POST /v1/kyc/identity`):
 - The user is told each result with a `verification_result` notice in the inbox and an email (which can't be turned off): approved, needs your attention (with the reason, after every failed check), in review, unsuccessful, and needed again. Moving to `in_progress` sends nothing. The notice is written in the transaction that changes the status, so a change and its notice commit together, and it is keyed by the status and the time of the change, so a repeated provider callback is told once.
 - Limits per tier live in `kyc.tier_limits`, in kobo: tier 0 (unverified) moves nothing; tier 1 (approved) up to ₦1,000,000 per transaction and ₦5,000,000 per day.
 - An approved user's onboarding `kyc` step counts as done.
+
+### Salary account
+
+```sh
+curl localhost:8080/v1/salary-account -H 'Authorization: Bearer <access_token>'
+# 200 {"data":{"status":"active","account_number":"1238602326","account_name":"TEST-MANAGED-ACCOUNT",
+#   "bank_name":"Test Bank","balance":0,"reason":"","next_step":null,...}}
+
+curl -X POST localhost:8080/v1/salary-account -H 'Authorization: Bearer <access_token>'   # retry after a failure
+```
+
+- Each approved user gets a dedicated virtual account at Paystack, where their employer pays their salary. PaySplit opens it by itself as soon as identity verification is approved (`internal/modules/salary`, through `contracts.KYCApprovalListener`); `POST /v1/salary-account` opens it on demand or retries a failure. It needs a phone number on the profile (`422 profile_incomplete`) and an approved user (`403 kyc_required`).
+- Statuses: `not_started`, `pending` (an attempt is under way), `active` and `failed` (with a `reason` and `next_step` `retry`). The account number, name and bank show only once active; `balance` is the salary ledger account's balance in kobo.
+- Opening is safe to repeat: Paystack returns the same customer for the same email and the same account for the same customer, an active account is returned as it is, and an attempt under way (up to two minutes) is not started again, so concurrent requests reach Paystack once. A provider failure is answered 200 with status `failed`, not as an error.
+- The salary ledger account opens in the same transaction that marks the account active. The onboarding `salary_account` step is done once active.
+- In test mode Paystack only offers its Test Bank, whose account numbers are pooled and may repeat across users, so pay-ins are matched to users by the Paystack customer code. See [docs/integrations/paystack-endpoints.md](docs/integrations/paystack-endpoints.md#dedicated-accounts-in-test-mode).
 
 ### Wallets
 
