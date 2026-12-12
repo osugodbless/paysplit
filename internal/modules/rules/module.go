@@ -44,6 +44,12 @@ func (m *Module) WalletGuard() contracts.WalletGuard { return m.service }
 // BeneficiaryGuard blocks deleting a beneficiary an active rule pays.
 func (m *Module) BeneficiaryGuard() contracts.BeneficiaryGuard { return m.service }
 
+// WalletRules finds the rule linked to a wallet, for its detail view.
+func (m *Module) WalletRules() contracts.WalletRuleSource { return m.service }
+
+// BeneficiaryRules finds the rule linked to a beneficiary, for its detail view.
+func (m *Module) BeneficiaryRules() contracts.BeneficiaryRuleSource { return m.service }
+
 // Reader lets other modules read a user's rules.
 func (m *Module) Reader() contracts.RuleReader { return m.service }
 

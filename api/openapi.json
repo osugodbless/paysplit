@@ -5029,13 +5029,54 @@
         "contracts.RuleRef": {
             "type": "object",
             "properties": {
+                "amount": {
+                    "description": "Kobo; null for percentage rules.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 5000000
+                },
+                "basis_points": {
+                    "description": "Basis points (2500 is 25%); null for fixed rules.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 2500
+                },
                 "id": {
                     "type": "string",
                     "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"
                 },
+                "method": {
+                    "enum": [
+                        "fixed",
+                        "percentage"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleMethod"
+                        }
+                    ],
+                    "example": "percentage"
+                },
                 "name": {
                     "type": "string",
                     "example": "Monthly salary split"
+                },
+                "priority": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "status": {
+                    "enum": [
+                        "draft",
+                        "active",
+                        "paused"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleStatus"
+                        }
+                    ],
+                    "example": "active"
                 }
             }
         },
