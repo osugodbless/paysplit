@@ -144,3 +144,49 @@ func TestWiredModulesAreVersioned(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A typo in a rate limit pattern would silently limit nothing.
+func TestRateLimitsNameRealRoutes(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
+	res := httpx.NewResponder(log)
+	mux := http.NewServeMux()
+	api := httpx.NewPrefixedMux(mux, httpx.APIPrefix)
+	register(api, config.ServerConfig{}, res, nil, wire(config.MailConfig{}, nil, res, log, nil).modules)
+	for _, rt := range rateLimits() {
+		method, path, _ := strings.Cut(rt.Pattern, " ")
+		req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
+		if _, pattern := mux.Handler(req); pattern != rt.Pattern {
+			t.Errorf("rate limit %q matches route %q", rt.Pattern, pattern)
+		}
+	}
+}
+
+func TestLoginIsRateLimited(t *testing.T) {
+	t.Parallel()
+	log := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
+	res := httpx.NewResponder(log)
+	h, err := routes(config.ServerConfig{}, log, res, nil, wire(config.MailConfig{}, nil, res, log, nil).modules...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func() *httptest.ResponseRecorder {
+		// A malformed body fails before any database call.
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/auth/login", strings.NewReader("{"))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = "192.0.2.7:4000"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	for i := range 20 {
+		if rec := send(); rec.Code != http.StatusBadRequest {
+			t.Fatalf("request %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	rec := send()
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" ||
+		!strings.Contains(rec.Body.String(), `"rate_limited"`) || rec.Header().Get("X-Request-Id") == "" {
+		t.Errorf("21st login: %d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+}

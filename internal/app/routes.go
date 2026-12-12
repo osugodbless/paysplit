@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/internal/platform/ratelimit"
 )
 
 const (
@@ -35,6 +37,7 @@ type Module interface {
 //   - Recover: turns a panic anywhere below into a 500 envelope
 //   - SecurityHeaders, CORS: on every response, including errors
 //   - Timeout: the deadline the handlers run under
+//   - rate limits: after ClientInfo, which gives the client IP
 //   - Router: envelope 404 and 405 for requests that match no route
 func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, ready map[string]func(context.Context) error, modules ...Module) (http.Handler, error) {
 	mux := http.NewServeMux()
@@ -44,6 +47,10 @@ func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, rea
 		return nil, err
 	}
 
+	limit, err := ratelimit.Middleware(res, clock.System{}, rateLimits()...)
+	if err != nil {
+		return nil, err
+	}
 	return httpx.Chain(httpx.Router(mux, res),
 		httpx.RequestID,
 		httpx.ClientInfo,
@@ -52,6 +59,7 @@ func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, rea
 		httpx.SecurityHeaders,
 		httpx.CORS(cfg.CORSAllowedOrigins),
 		httpx.Timeout(requestTimeout),
+		limit,
 	), nil
 }
 
