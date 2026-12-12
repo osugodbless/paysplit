@@ -140,7 +140,7 @@ curl -X POST localhost:8080/v1/auth/logout -H 'Authorization: Bearer <access_tok
 
 #### Rate limits
 
-The public auth routes are limited per client IP and per email in the JSON body, with a token bucket: a burst, then one more request per interval.
+The public auth routes are limited per client IP and per email in the JSON body, and the beneficiary routes that always call Paystack are limited per client IP. Each limit is a token bucket: a burst, then one more request per interval.
 
 | Route | Per IP | Per email |
 | --- | --- | --- |
@@ -150,6 +150,8 @@ The public auth routes are limited per client IP and per email in the JSON body,
 | `POST /v1/auth/resend-verification` | 10, then 1 per 6 s | 3, then 1 per 5 min |
 | `POST /v1/auth/password/forgot` | 10, then 1 per 6 s | 3, then 1 per 5 min |
 | `POST /v1/auth/password/reset` | 10, then 1 per 6 s | 5, then 1 per 3 min |
+| `POST /v1/beneficiaries/resolve` | 20, then 1 per 3 s | |
+| `POST /v1/beneficiaries` | 10, then 1 per 6 s | |
 
 - Over a limit: `429 too_many_requests` with a `Retry-After` header in seconds.
 - The email is matched case-insensitively, so one account can't be targeted from many IPs.
@@ -219,6 +221,29 @@ curl -X DELETE localhost:8080/v1/wallets/<id> -H 'Authorization: Bearer <access_
   - `pending_amount` and `split_rule` come from the modules that hold pending transfers and split rules; until those exist they are `0` and `null`.
   - `recent_activity` is the 10 newest ledger entries. `GET /v1/wallets/{id}/activity?limit=20&before=<next_before>` pages through all of them, newest first.
 - Another user's wallet, a deleted one and a malformed id are all `404 wallet_not_found`. Every change is audited (`wallet.created`, `wallet.updated` with field names, `wallet.deleted`).
+
+### Beneficiaries
+
+```sh
+curl localhost:8080/v1/banks -H 'Authorization: Bearer <access_token>'
+
+# Show the user the bank's name for the account before saving.
+curl -X POST localhost:8080/v1/beneficiaries/resolve -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' -d '{"bank_code": "058", "account_number": "0123456789"}'
+
+curl -X POST localhost:8080/v1/beneficiaries -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Mum", "category": "family", "bank_code": "058", "account_number": "0123456789", "narration": "Monthly upkeep"}'
+```
+
+- Categories (`GET /v1/beneficiaries/categories`): family, personal, rent, utilities, education, bills, other.
+- `bank_code` must be a bank from `GET /v1/banks` (`400`, field `bank_code`), and `account_number` must be 10 digits.
+- Create looks the account up with the bank. It saves the bank's `account_name`, not anything the client sends, and registers the account as a Paystack transfer recipient. An account the bank can't find is `422 account_not_resolved`. No money moves.
+- One live beneficiary per bank account (`409 beneficiary_exists`), at most 100 per user (`422 beneficiary_limit_reached`).
+- `PATCH` changes only the fields sent. A new `bank_code` or `account_number` is looked up again and registered as a new recipient before it is saved; a failed lookup changes nothing.
+- Account numbers come back masked (`******6789`) in every response and audit record.
+- Delete hides the beneficiary but keeps the row, so past transfers still show who they went to. A beneficiary with an active split rule or a pending transfer can't be deleted (`422 beneficiary_in_use`).
+- A Paystack failure (bad key, outage) is a `500`.
 
 ### Middleware
 
