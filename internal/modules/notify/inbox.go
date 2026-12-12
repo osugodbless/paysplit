@@ -45,6 +45,10 @@ type Page struct {
 	Unread     int
 }
 
+// maxCursorMicros is 10000-01-01T00:00:00Z in Unix microseconds: past any
+// stored time and inside the range PostgreSQL accepts.
+const maxCursorMicros = 253402300800000000
+
 // position is where a page ends: entries sort by creation time, then id,
 // both descending.
 type position struct {
@@ -133,5 +137,13 @@ func decodeCursor(c string) (*position, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &position{CreatedAt: time.UnixMicro(n).UTC(), ID: uid}, nil
+	if n < 0 || n > maxCursorMicros {
+		return nil, fmt.Errorf("cursor time out of range")
+	}
+	p := position{CreatedAt: time.UnixMicro(n).UTC(), ID: uid}
+	// Only cursors this server wrote are accepted, byte for byte.
+	if encodeCursor(p) != c {
+		return nil, fmt.Errorf("cursor is not canonical")
+	}
+	return &p, nil
 }

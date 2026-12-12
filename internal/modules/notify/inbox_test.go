@@ -147,6 +147,15 @@ func TestListRejects(t *testing.T) {
 		{"cursor without separator", ListInput{Cursor: encodeRaw("123")}, "cursor"},
 		{"cursor with a bad time", ListInput{Cursor: encodeRaw("abc." + uuid.NewString())}, "cursor"},
 		{"cursor with a bad id", ListInput{Cursor: encodeRaw("123.nope")}, "cursor"},
+		{"cursor before 1970", ListInput{Cursor: encodeRaw("-210866803200000001." + grace.String())}, "cursor"},
+		{"cursor at the lowest int64", ListInput{Cursor: encodeRaw("-9223372036854775808." + grace.String())}, "cursor"},
+		{"cursor after year 9999", ListInput{Cursor: encodeRaw("253402300800000001." + grace.String())}, "cursor"},
+		{"cursor with a plus sign", ListInput{Cursor: encodeRaw("+5." + grace.String())}, "cursor"},
+		{"cursor with a leading zero", ListInput{Cursor: encodeRaw("05." + grace.String())}, "cursor"},
+		{"cursor with a braced id", ListInput{Cursor: encodeRaw("5.{" + grace.String() + "}")}, "cursor"},
+		{"cursor with an urn id", ListInput{Cursor: encodeRaw("5.urn:uuid:" + grace.String())}, "cursor"},
+		{"cursor with an undashed id", ListInput{Cursor: encodeRaw("5.0193f0a27c1e7b559d2a00000000067a")}, "cursor"},
+		{"cursor with an uppercase id", ListInput{Cursor: encodeRaw("5.0193F0A2-7C1E-7B55-9D2A-00000000067A")}, "cursor"},
 		{"cursor with padding", ListInput{Cursor: encodeCursor(position{CreatedAt: start, ID: grace}) + "="}, "cursor"},
 	}
 	for _, tt := range tests {
@@ -166,6 +175,14 @@ func TestListRejects(t *testing.T) {
 
 func TestCursorRoundTrip(t *testing.T) {
 	t.Parallel()
+	if want := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC).UnixMicro(); maxCursorMicros != want {
+		t.Errorf("maxCursorMicros = %d, want %d", maxCursorMicros, want)
+	}
+	for _, edge := range []time.Time{time.UnixMicro(0).UTC(), time.UnixMicro(maxCursorMicros).UTC()} {
+		if _, err := decodeCursor(encodeCursor(position{CreatedAt: edge, ID: grace})); err != nil {
+			t.Errorf("cursor at %v rejected: %v", edge, err)
+		}
+	}
 	p := position{CreatedAt: time.Date(2026, 12, 12, 9, 0, 0, 123456000, time.UTC), ID: grace}
 	c := encodeCursor(p)
 	if strings.ContainsAny(c, "+/=") {
