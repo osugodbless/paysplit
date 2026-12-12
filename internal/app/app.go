@@ -13,10 +13,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/crypto"
 	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/internal/providers/paystack"
 	"github.com/osugodbless/paysplit/migrations"
 )
 
@@ -51,8 +53,13 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 		pool.Close()
 		return nil, err
 	}
+	payments, err := paystack.New(cfg.Paystack.SecretKey.Reveal(), clock.System{})
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 	responder := httpx.NewResponder(logger)
-	w := wire(cfg.Mail, pool, responder, logger, hasher)
+	w := wire(cfg.Mail, payments, pool, responder, logger, hasher)
 	ready := map[string]func(context.Context) error{"database": pool.Ping}
 	handler, err := routes(cfg.Server, logger, responder, ready, w.modules...)
 	if err != nil {

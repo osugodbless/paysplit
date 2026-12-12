@@ -1,5 +1,77 @@
 basePath: /
 definitions:
+  contracts.Bank:
+    properties:
+      code:
+        example: "058"
+        type: string
+      name:
+        example: Guaranty Trust Bank
+        type: string
+    type: object
+  contracts.BankListResponse:
+    properties:
+      banks:
+        items:
+          $ref: '#/definitions/contracts.Bank'
+        type: array
+    type: object
+  contracts.BeneficiaryCategoriesResponse:
+    properties:
+      categories:
+        example:
+        - family
+        - personal
+        - rent
+        - utilities
+        - education
+        - bills
+        - other
+        items:
+          type: string
+        type: array
+    type: object
+  contracts.BeneficiaryListResponse:
+    properties:
+      beneficiaries:
+        items:
+          $ref: '#/definitions/contracts.BeneficiaryResponse'
+        type: array
+    type: object
+  contracts.BeneficiaryResponse:
+    properties:
+      account_name:
+        example: ADA LOVELACE
+        type: string
+      account_number:
+        description: Only the last four digits are shown.
+        example: '******6789'
+        type: string
+      bank_code:
+        example: "058"
+        type: string
+      bank_name:
+        example: Guaranty Trust Bank
+        type: string
+      category:
+        example: family
+        type: string
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1
+        type: string
+      name:
+        example: Mum
+        type: string
+      narration:
+        example: Monthly upkeep
+        type: string
+      updated_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+    type: object
   contracts.ChangePasswordRequest:
     properties:
       confirm_password:
@@ -10,6 +82,37 @@ definitions:
         type: string
       new_password:
         example: new-horse-battery-staple
+        type: string
+    type: object
+  contracts.CreateBeneficiaryRequest:
+    properties:
+      account_number:
+        example: "0123456789"
+        maxLength: 10
+        minLength: 10
+        type: string
+      bank_code:
+        example: "058"
+        type: string
+      category:
+        enum:
+        - family
+        - personal
+        - rent
+        - utilities
+        - education
+        - bills
+        - other
+        example: family
+        type: string
+      name:
+        example: Mum
+        maxLength: 60
+        type: string
+      narration:
+        description: Optional transfer narration.
+        example: Monthly upkeep
+        maxLength: 100
         type: string
     type: object
   contracts.CreateWalletRequest:
@@ -235,6 +338,33 @@ definitions:
         example: new-horse-battery-staple
         type: string
     type: object
+  contracts.ResolveAccountRequest:
+    properties:
+      account_number:
+        example: "0123456789"
+        maxLength: 10
+        minLength: 10
+        type: string
+      bank_code:
+        example: "058"
+        type: string
+    type: object
+  contracts.ResolveAccountResponse:
+    properties:
+      account_name:
+        example: ADA LOVELACE
+        type: string
+      account_number:
+        description: Only the last four digits are shown.
+        example: '******6789'
+        type: string
+      bank_code:
+        example: "058"
+        type: string
+      bank_name:
+        example: Guaranty Trust Bank
+        type: string
+    type: object
   contracts.SignupRequest:
     properties:
       confirm_password:
@@ -293,6 +423,25 @@ definitions:
         type: string
       token_type:
         example: Bearer
+        type: string
+    type: object
+  contracts.UpdateBeneficiaryRequest:
+    properties:
+      account_number:
+        example: "0123456789"
+        type: string
+      bank_code:
+        example: "044"
+        type: string
+      category:
+        example: family
+        type: string
+      name:
+        example: Mum
+        type: string
+      narration:
+        description: An empty string removes the narration.
+        example: Monthly upkeep
         type: string
     type: object
   contracts.UpdateProfileRequest:
@@ -538,6 +687,26 @@ definitions:
         example: Monthly salary split
         type: string
     type: object
+  httpx.Envelope-contracts_BankListResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.BankListResponse'
+    type: object
+  httpx.Envelope-contracts_BeneficiaryCategoriesResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.BeneficiaryCategoriesResponse'
+    type: object
+  httpx.Envelope-contracts_BeneficiaryListResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.BeneficiaryListResponse'
+    type: object
+  httpx.Envelope-contracts_BeneficiaryResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.BeneficiaryResponse'
+    type: object
   httpx.Envelope-contracts_LoginResponse:
     properties:
       data:
@@ -557,6 +726,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.ProfileResponse'
+    type: object
+  httpx.Envelope-contracts_ResolveAccountResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.ResolveAccountResponse'
     type: object
   httpx.Envelope-contracts_SignupResponse:
     properties:
@@ -1112,6 +1286,363 @@ paths:
       summary: Verify an email address
       tags:
       - auth
+  /v1/banks:
+    get:
+      description: Nigerian banks that accept transfers, sorted by name. Use a bank's
+        code as bank_code for a beneficiary.
+      operationId: listBanks
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_BankListResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error (the payment provider failed)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List banks
+      tags:
+      - beneficiaries
+  /v1/beneficiaries:
+    get:
+      description: The caller's beneficiaries, oldest first, with masked account numbers.
+      operationId: listBeneficiaries
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryListResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List beneficiaries
+      tags:
+      - beneficiaries
+    post:
+      consumes:
+      - application/json
+      description: Confirms the account with the bank, registers it as a transfer
+        recipient and saves it. The saved account_name is the bank's, not the client's.
+        No money moves. One beneficiary per bank account; at most 100 per user.
+      operationId: createBeneficiary
+      parameters:
+      - description: The new beneficiary
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.CreateBeneficiaryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: beneficiary_exists
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: account_not_resolved or beneficiary_limit_reached
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error (the payment provider failed)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Create a beneficiary
+      tags:
+      - beneficiaries
+  /v1/beneficiaries/{id}:
+    delete:
+      description: Removes a beneficiary from the list. Past transfers keep it in
+        their history. One with an active split rule or a pending transfer is 422
+        beneficiary_in_use.
+      operationId: deleteBeneficiary
+      parameters:
+      - description: Beneficiary id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: beneficiary_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: beneficiary_in_use
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Delete a beneficiary
+      tags:
+      - beneficiaries
+    get:
+      description: One of the caller's beneficiaries. Another user's, a deleted one
+        or a malformed id is 404.
+      operationId: getBeneficiary
+      parameters:
+      - description: Beneficiary id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: beneficiary_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get a beneficiary
+      tags:
+      - beneficiaries
+    patch:
+      consumes:
+      - application/json
+      description: Changes only the fields sent; at least one is required. A new bank_code
+        or account_number is confirmed with the bank again and replaces the account
+        name; a lookup that fails changes nothing. An empty narration removes it.
+      operationId: updateBeneficiary
+      parameters:
+      - description: Beneficiary id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.UpdateBeneficiaryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: beneficiary_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: beneficiary_exists
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: account_not_resolved
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error (the payment provider failed)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Update a beneficiary
+      tags:
+      - beneficiaries
+  /v1/beneficiaries/categories:
+    get:
+      description: The categories a beneficiary can have, in display order.
+      operationId: listBeneficiaryCategories
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryCategoriesResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List beneficiary categories
+      tags:
+      - beneficiaries
+  /v1/beneficiaries/resolve:
+    post:
+      consumes:
+      - application/json
+      description: Asks the bank for the name on a 10-digit account number so the
+        user can confirm it before saving a beneficiary. Saves nothing. The account
+        number comes back masked.
+      operationId: resolveAccount
+      parameters:
+      - description: Bank and account number
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ResolveAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_ResolveAccountResponse'
+        "400":
+          description: invalid_input (bank_code not supported, account_number not
+            10 digits) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: account_not_resolved
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error (the payment provider failed)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Look up an account name
+      tags:
+      - beneficiaries
   /v1/healthz:
     get:
       description: 200 whenever the process can serve HTTP. Never checks the database.

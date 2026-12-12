@@ -56,7 +56,7 @@ func TestSpecMatchesRoutes(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	res := httpx.NewResponder(log)
 	var served patterns
-	register(&served, config.ServerConfig{}, res, nil, wire(config.MailConfig{}, nil, res, log, nil).modules)
+	register(&served, config.ServerConfig{}, res, nil, wire(config.MailConfig{}, nil, nil, res, log, nil).modules)
 
 	s, _ := loadSpec(t)
 	if s.Swagger != "2.0" || s.BasePath != "/" {

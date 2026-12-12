@@ -10,6 +10,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/modules/audit"
 	"github.com/osugodbless/paysplit/internal/modules/auth"
+	"github.com/osugodbless/paysplit/internal/modules/beneficiary"
 	"github.com/osugodbless/paysplit/internal/modules/idempotency"
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
@@ -28,8 +29,8 @@ type wired struct {
 	workers []func(context.Context) error
 }
 
-func wire(mail config.MailConfig, pool *pgxpool.Pool, responder *httpx.Responder,
-	logger *slog.Logger, hasher auth.PasswordHasher) wired {
+func wire(mail config.MailConfig, payments contracts.PaymentProvider, pool *pgxpool.Pool,
+	responder *httpx.Responder, logger *slog.Logger, hasher auth.PasswordHasher) wired {
 	uow := database.NewUnitOfWork(pool)
 	clk := clock.System{}
 	ids := contracts.IDGenerator(uuid.NewV7)
@@ -57,8 +58,13 @@ func wire(mail config.MailConfig, pool *pgxpool.Pool, responder *httpx.Responder
 		Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 
+	beneficiaries := beneficiary.New(beneficiary.Deps{
+		DB: pool, UoW: uow, Payments: payments, Auditor: auditor, Clock: clk, IDs: ids,
+		Verifier: accounts.SessionVerifier(), Responder: responder,
+	})
+
 	return wired{
-		modules: []Module{accounts, wallets, notifications.Inbox(accounts.SessionVerifier(), responder)},
+		modules: []Module{accounts, wallets, beneficiaries, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run},
 	}
 }

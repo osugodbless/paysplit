@@ -665,6 +665,539 @@
                 }
             }
         },
+        "/v1/banks": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Nigerian banks that accept transfers, sorted by name. Use a bank's code as bank_code for a beneficiary.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "List banks",
+                "operationId": "listBanks",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_BankListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error (the payment provider failed)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/beneficiaries": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's beneficiaries, oldest first, with masked account numbers.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "List beneficiaries",
+                "operationId": "listBeneficiaries",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_BeneficiaryListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Confirms the account with the bank, registers it as a transfer recipient and saves it. The saved account_name is the bank's, not the client's. No money moves. One beneficiary per bank account; at most 100 per user.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "Create a beneficiary",
+                "operationId": "createBeneficiary",
+                "parameters": [
+                    {
+                        "description": "The new beneficiary",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.CreateBeneficiaryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_BeneficiaryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "beneficiary_exists",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "account_not_resolved or beneficiary_limit_reached",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before trying again"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error (the payment provider failed)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/beneficiaries/categories": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The categories a beneficiary can have, in display order.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "List beneficiary categories",
+                "operationId": "listBeneficiaryCategories",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_BeneficiaryCategoriesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/beneficiaries/resolve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Asks the bank for the name on a 10-digit account number so the user can confirm it before saving a beneficiary. Saves nothing. The account number comes back masked.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "Look up an account name",
+                "operationId": "resolveAccount",
+                "parameters": [
+                    {
+                        "description": "Bank and account number",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.ResolveAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ResolveAccountResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (bank_code not supported, account_number not 10 digits) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "account_not_resolved",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before trying again"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error (the payment provider failed)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/beneficiaries/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One of the caller's beneficiaries. Another user's, a deleted one or a malformed id is 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "Get a beneficiary",
+                "operationId": "getBeneficiary",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Beneficiary id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_BeneficiaryResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "beneficiary_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes a beneficiary from the list. Past transfers keep it in their history. One with an active split rule or a pending transfer is 422 beneficiary_in_use.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "Delete a beneficiary",
+                "operationId": "deleteBeneficiary",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Beneficiary id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "beneficiary_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "beneficiary_in_use",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes only the fields sent; at least one is required. A new bank_code or account_number is confirmed with the bank again and replaces the account name; a lookup that fails changes nothing. An empty narration removes it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "beneficiaries"
+                ],
+                "summary": "Update a beneficiary",
+                "operationId": "updateBeneficiary",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Beneficiary id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.UpdateBeneficiaryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_BeneficiaryResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "beneficiary_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "beneficiary_exists",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "account_not_resolved",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before trying again"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error (the payment provider failed)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/healthz": {
             "get": {
                 "description": "200 whenever the process can serve HTTP. Never checks the database.",
@@ -1452,6 +1985,107 @@
         }
     },
     "definitions": {
+        "contracts.Bank": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "058"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Guaranty Trust Bank"
+                }
+            }
+        },
+        "contracts.BankListResponse": {
+            "type": "object",
+            "properties": {
+                "banks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.Bank"
+                    }
+                }
+            }
+        },
+        "contracts.BeneficiaryCategoriesResponse": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "family",
+                        "personal",
+                        "rent",
+                        "utilities",
+                        "education",
+                        "bills",
+                        "other"
+                    ]
+                }
+            }
+        },
+        "contracts.BeneficiaryListResponse": {
+            "type": "object",
+            "properties": {
+                "beneficiaries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.BeneficiaryResponse"
+                    }
+                }
+            }
+        },
+        "contracts.BeneficiaryResponse": {
+            "type": "object",
+            "properties": {
+                "account_name": {
+                    "type": "string",
+                    "example": "ADA LOVELACE"
+                },
+                "account_number": {
+                    "description": "Only the last four digits are shown.",
+                    "type": "string",
+                    "example": "******6789"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "example": "058"
+                },
+                "bank_name": {
+                    "type": "string",
+                    "example": "Guaranty Trust Bank"
+                },
+                "category": {
+                    "type": "string",
+                    "example": "family"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Mum"
+                },
+                "narration": {
+                    "type": "string",
+                    "example": "Monthly upkeep"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                }
+            }
+        },
         "contracts.ChangePasswordRequest": {
             "type": "object",
             "properties": {
@@ -1466,6 +2100,45 @@
                 "new_password": {
                     "type": "string",
                     "example": "new-horse-battery-staple"
+                }
+            }
+        },
+        "contracts.CreateBeneficiaryRequest": {
+            "type": "object",
+            "properties": {
+                "account_number": {
+                    "type": "string",
+                    "maxLength": 10,
+                    "minLength": 10,
+                    "example": "0123456789"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "example": "058"
+                },
+                "category": {
+                    "type": "string",
+                    "enum": [
+                        "family",
+                        "personal",
+                        "rent",
+                        "utilities",
+                        "education",
+                        "bills",
+                        "other"
+                    ],
+                    "example": "family"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "example": "Mum"
+                },
+                "narration": {
+                    "description": "Optional transfer narration.",
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Monthly upkeep"
                 }
             }
         },
@@ -1766,6 +2439,43 @@
                 }
             }
         },
+        "contracts.ResolveAccountRequest": {
+            "type": "object",
+            "properties": {
+                "account_number": {
+                    "type": "string",
+                    "maxLength": 10,
+                    "minLength": 10,
+                    "example": "0123456789"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "example": "058"
+                }
+            }
+        },
+        "contracts.ResolveAccountResponse": {
+            "type": "object",
+            "properties": {
+                "account_name": {
+                    "type": "string",
+                    "example": "ADA LOVELACE"
+                },
+                "account_number": {
+                    "description": "Only the last four digits are shown.",
+                    "type": "string",
+                    "example": "******6789"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "example": "058"
+                },
+                "bank_name": {
+                    "type": "string",
+                    "example": "Guaranty Trust Bank"
+                }
+            }
+        },
         "contracts.SignupRequest": {
             "type": "object",
             "properties": {
@@ -1843,6 +2553,32 @@
                 "token_type": {
                     "type": "string",
                     "example": "Bearer"
+                }
+            }
+        },
+        "contracts.UpdateBeneficiaryRequest": {
+            "type": "object",
+            "properties": {
+                "account_number": {
+                    "type": "string",
+                    "example": "0123456789"
+                },
+                "bank_code": {
+                    "type": "string",
+                    "example": "044"
+                },
+                "category": {
+                    "type": "string",
+                    "example": "family"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Mum"
+                },
+                "narration": {
+                    "description": "An empty string removes the narration.",
+                    "type": "string",
+                    "example": "Monthly upkeep"
                 }
             }
         },
@@ -2172,6 +2908,38 @@
                 }
             }
         },
+        "httpx.Envelope-contracts_BankListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.BankListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_BeneficiaryCategoriesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.BeneficiaryCategoriesResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_BeneficiaryListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.BeneficiaryListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_BeneficiaryResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.BeneficiaryResponse"
+                }
+            }
+        },
         "httpx.Envelope-contracts_LoginResponse": {
             "type": "object",
             "properties": {
@@ -2201,6 +2969,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.ProfileResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_ResolveAccountResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.ResolveAccountResponse"
                 }
             }
         },
