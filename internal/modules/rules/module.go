@@ -53,6 +53,9 @@ func (m *Module) BeneficiaryRules() contracts.BeneficiaryRuleSource { return m.s
 // Reader lets other modules read a user's rules.
 func (m *Module) Reader() contracts.RuleReader { return m.service }
 
+// Locker gives split runs the active rules and holds them still.
+func (m *Module) Locker() contracts.RuleLocker { return m.service }
+
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
 	mux.Handle("POST /v1/rules", authed(http.HandlerFunc(m.handler.handleCreate)))
