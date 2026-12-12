@@ -212,7 +212,7 @@ curl localhost:8080/v1/kyc/status -H 'Authorization: Bearer <access_token>'
 - Approval needs the identity check (BVN or NIN). With `KYC_REQUIRE_LIVENESS=true` it also needs liveness, and a passed identity check moves the user on to it; the default, `false`, approves on the identity check alone. A provider decision can't approve a user whose identity hasn't passed.
 - Provider outcomes change the status only through the mapping table in `internal/modules/kyc/machine.go`; an outcome not in it is refused and changes nothing. A repeated outcome is a no-op, so duplicate callbacks are safe, and a per-user lock makes concurrent ones apply once.
 - Only the last four digits of the BVN or NIN are stored. Every status change writes `kyc.status_changed` to the audit log with the old and new status.
-- Limits per tier live in `kyc.tier_limits`, in kobo. Proposed values, to confirm: tier 0 (unverified) moves nothing; tier 1 (approved) up to ₦1,000,000 per transaction and ₦5,000,000 per day.
+- Limits per tier live in `kyc.tier_limits`, in kobo: tier 0 (unverified) moves nothing; tier 1 (approved) up to ₦1,000,000 per transaction and ₦5,000,000 per day.
 - An approved user's onboarding `kyc` step counts as done.
 
 ### Wallets
