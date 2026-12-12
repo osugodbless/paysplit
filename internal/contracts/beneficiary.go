@@ -89,6 +89,35 @@ type BeneficiaryResponse struct {
 	UpdatedAt     time.Time `json:"updated_at" example:"2026-12-12T09:00:00Z"`
 }
 
+// BeneficiaryRuleSource finds the split rule that pays a beneficiary, or nil.
+type BeneficiaryRuleSource interface {
+	RuleForBeneficiary(ctx context.Context, userID, beneficiaryID uuid.UUID) (*RuleRef, error)
+}
+
+// BeneficiaryTransferSource lists the newest transfers to a beneficiary.
+type BeneficiaryTransferSource interface {
+	RecentTransfers(ctx context.Context, userID, beneficiaryID uuid.UUID, limit int) ([]BeneficiaryTransfer, error)
+}
+
+type BeneficiaryTransfer struct {
+	ID uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb1"`
+	// Kobo: 5000000 is ₦50,000.00.
+	Amount    int64     `json:"amount" example:"5000000"`
+	Status    string    `json:"status" example:"success"`
+	Reference string    `json:"reference" example:"tr_0193f0a27c1e7b559d2a3f1c2b4d5eb1"`
+	CreatedAt time.Time `json:"created_at" example:"2026-12-12T09:00:00Z"`
+}
+
+// BeneficiaryDetailResponse has no balance: money sent to a beneficiary
+// leaves PaySplit.
+type BeneficiaryDetailResponse struct {
+	BeneficiaryResponse
+	// Null when no split rule pays the beneficiary.
+	SplitRule *RuleRef `json:"split_rule"`
+	// The newest transfers to this beneficiary, newest first.
+	RecentTransfers []BeneficiaryTransfer `json:"recent_transfers"`
+}
+
 type BeneficiaryListResponse struct {
 	Beneficiaries []BeneficiaryResponse `json:"beneficiaries"`
 }
