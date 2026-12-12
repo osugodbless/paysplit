@@ -38,6 +38,12 @@ func New(d Deps) *Module {
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 
+// WalletGuard blocks deleting a wallet an active rule pays into.
+func (m *Module) WalletGuard() contracts.WalletGuard { return m.service }
+
+// BeneficiaryGuard blocks deleting a beneficiary an active rule pays.
+func (m *Module) BeneficiaryGuard() contracts.BeneficiaryGuard { return m.service }
+
 // Reader lets other modules read a user's rules.
 func (m *Module) Reader() contracts.RuleReader { return m.service }
 
