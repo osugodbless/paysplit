@@ -450,6 +450,34 @@ func TestStoreRefreshRotation(t *testing.T) {
 	}
 }
 
+func TestStoreRevokeUserSessions(t *testing.T) {
+	t.Parallel()
+	s, _, u, newSession := sessionFixture(t)
+	other := dbUser("grace@example.com")
+	if err := s.CreateUser(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	first, second, theirs := newSession("a1", "r1"), newSession("a2", "r2"), newSession("a3", "r3")
+	second.FamilyID = uuid.Must(uuid.NewV7())
+	theirs.FamilyID, theirs.UserID = uuid.Must(uuid.NewV7()), other.ID
+	for _, ss := range []*contracts.Session{first, second, theirs} {
+		if err := s.CreateSession(t.Context(), ss); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.RevokeUserSessions(t.Context(), u.ID, start); err != nil {
+		t.Fatal(err)
+	}
+	for _, access := range []string{"a1", "a2"} {
+		if _, err := s.PrincipalByAccess(t.Context(), hashToken(access), start); !errors.Is(err, contracts.ErrSessionNotFound) {
+			t.Errorf("%s after revoking the user = %v", access, err)
+		}
+	}
+	if p, err := s.PrincipalByAccess(t.Context(), hashToken("a3"), start); err != nil || p.UserID != other.ID {
+		t.Errorf("another user's session = %+v, %v", p, err)
+	}
+}
+
 func TestConcurrentRefreshesOfOneTokenRotateOnce(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{2, 6} {

@@ -234,6 +234,77 @@ func TestVerifyAccessTokenStoreFailure(t *testing.T) {
 	}
 }
 
+func TestLogoutEndsOneLogin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u := e.withVerifiedUser(t)
+	first := e.login(t)
+	rotated, err := e.svc.Refresh(t.Context(), first.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := e.login(t)
+	p, err := e.principal(t, rotated.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Logout(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.principal(t, rotated.AccessToken); err != contracts.ErrInvalidSession {
+		t.Errorf("logged-out access token = %v", err)
+	}
+	if _, err := e.svc.Refresh(t.Context(), rotated.RefreshToken); err != contracts.ErrInvalidSession {
+		t.Errorf("logged-out refresh token = %v", err)
+	}
+	if _, err := e.principal(t, other.AccessToken); err != nil {
+		t.Errorf("the other login = %v, want it still signed in", err)
+	}
+	events := e.auditor.Events()
+	if last := events[len(events)-1]; last.Action != "auth.logout" || last.ActorID != u.ID || last.EntityID != p.FamilyID {
+		t.Errorf("audit = %+v", events)
+	}
+}
+
+func TestLogoutAllEndsEveryLogin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u := e.withVerifiedUser(t)
+	a, b := e.login(t), e.login(t)
+
+	// Another user's login is untouched.
+	e.codes = []string{"222222"}
+	in := validSignUp()
+	in.Email = "grace@example.com"
+	if err := e.svc.SignUp(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	if err := verify(e, t, "grace@example.com", "222222"); err != nil {
+		t.Fatal(err)
+	}
+	grace, err := e.svc.Login(t.Context(), "grace@example.com", rightPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p, _ := e.principal(t, a.AccessToken)
+	if err := e.svc.LogoutAll(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	for name, tok := range map[string]string{"first": a.AccessToken, "second": b.AccessToken} {
+		if _, err := e.principal(t, tok); err != contracts.ErrInvalidSession {
+			t.Errorf("%s login = %v, want signed out", name, err)
+		}
+	}
+	if _, err := e.principal(t, grace.Tokens.AccessToken); err != nil {
+		t.Errorf("another user's login = %v", err)
+	}
+	events := e.auditor.Events()
+	if last := events[len(events)-1]; last.Action != "auth.logout_all" || last.ActorID != u.ID {
+		t.Errorf("audit = %+v", events)
+	}
+}
+
 func TestRandomToken(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}

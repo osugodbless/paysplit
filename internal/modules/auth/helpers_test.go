@@ -244,6 +244,10 @@ func (s *memStore) RevokeFamily(_ context.Context, familyID uuid.UUID, at time.T
 	return s.revokeWhere(at, func(ss *contracts.Session) bool { return ss.FamilyID == familyID })
 }
 
+func (s *memStore) RevokeUserSessions(_ context.Context, userID uuid.UUID, at time.Time) error {
+	return s.revokeWhere(at, func(ss *contracts.Session) bool { return ss.UserID == userID })
+}
+
 func (s *memStore) PrincipalByAccess(_ context.Context, h []byte, now time.Time) (contracts.Principal, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -419,10 +423,19 @@ func (e *env) withVerifiedUser(t *testing.T) *contracts.User {
 
 func (e *env) post(t *testing.T, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return e.postWith(t, path, body, "")
+}
+
+// postWith sends authorization as the Authorization header when it is set.
+func (e *env) postWith(t *testing.T, path, body, authorization string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
-	NewHandler(e.svc, httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))).RegisterAuthRoutes(mux)
+	NewHandler(e.svc, e.svc, httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))).RegisterAuthRoutes(mux)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec

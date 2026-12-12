@@ -164,6 +164,38 @@ func (s *AuthService) refreshReused(ctx context.Context, sess *contracts.Session
 	})
 }
 
+func (s *AuthService) Logout(ctx context.Context, p contracts.Principal) error {
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.RevokeFamily(ctx, p.FamilyID, s.clock.Now()); err != nil {
+			return err
+		}
+		return s.auditor.Record(ctx, contracts.AuditEvent{
+			ActorType: contracts.ActorUser, ActorID: p.UserID, Action: "auth.logout",
+			EntityType: "session", EntityID: p.FamilyID,
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("logout: %w", err)
+	}
+	return nil
+}
+
+func (s *AuthService) LogoutAll(ctx context.Context, p contracts.Principal) error {
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.RevokeUserSessions(ctx, p.UserID, s.clock.Now()); err != nil {
+			return err
+		}
+		return s.auditor.Record(ctx, contracts.AuditEvent{
+			ActorType: contracts.ActorUser, ActorID: p.UserID, Action: "auth.logout_all",
+			EntityType: "user", EntityID: p.UserID,
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("logout all: %w", err)
+	}
+	return nil
+}
+
 func (s *AuthService) VerifyAccessToken(ctx context.Context, token string) (contracts.Principal, error) {
 	if token == "" || len(token) > maxTokenLen {
 		return contracts.Principal{}, contracts.ErrInvalidSession

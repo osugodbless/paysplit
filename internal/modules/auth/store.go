@@ -217,6 +217,15 @@ func (s *store) RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Ti
 	return nil
 }
 
+func (s *store) RevokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL`, userID, at)
+	if err != nil {
+		return fmt.Errorf("revoke user sessions: %w", err)
+	}
+	return nil
+}
+
 func (s *store) PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (contracts.Principal, error) {
 	var p contracts.Principal
 	err := database.FromContext(ctx, s.db).QueryRow(ctx, `

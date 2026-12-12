@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
@@ -18,12 +19,13 @@ const (
 // Handler serves the auth routes. Every response is in the httpx envelope;
 // errors are mapped to status codes by httpx.Responder.Error.
 type Handler struct {
-	service contracts.AuthService
-	res     *httpx.Responder
+	service  contracts.AuthService
+	verifier contracts.SessionVerifier
+	res      *httpx.Responder
 }
 
-func NewHandler(service contracts.AuthService, res *httpx.Responder) *Handler {
-	return &Handler{service: service, res: res}
+func NewHandler(service contracts.AuthService, verifier contracts.SessionVerifier, res *httpx.Responder) *Handler {
+	return &Handler{service: service, verifier: verifier, res: res}
 }
 
 // handleSignUp godoc
@@ -194,4 +196,51 @@ func (h *Handler) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	h.res.Data(w, r, http.StatusOK, toTokenResponse(pair))
+}
+
+// handleLogout godoc
+//
+//	@Summary		Log out
+//	@ID				logOut
+//	@Description	Ends the caller's login: the current session and every refresh of it. Other logins stay signed in.
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		204
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/logout [post]
+func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
+	h.endSessions(w, r, h.service.Logout)
+}
+
+// handleLogoutAll godoc
+//
+//	@Summary		Log out everywhere
+//	@ID				logOutAll
+//	@Description	Ends every session the caller's account has, on every device.
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		204
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/logout-all [post]
+func (h *Handler) handleLogoutAll(w http.ResponseWriter, r *http.Request) {
+	h.endSessions(w, r, h.service.LogoutAll)
+}
+
+func (h *Handler) endSessions(w http.ResponseWriter, r *http.Request, end func(context.Context, contracts.Principal) error) {
+	p, ok := httpx.PrincipalFrom(r.Context())
+	if !ok {
+		h.res.Error(w, r, contracts.ErrUnauthenticated)
+		return
+	}
+	if err := end(r.Context(), p); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -23,6 +23,10 @@ type AuthService interface {
 	// Refresh swaps a refresh token for a new pair. A refresh token used a
 	// second time revokes its whole family.
 	Refresh(ctx context.Context, refreshToken string) (TokenPair, error)
+	// Logout ends the caller's login: its session and every refresh of it.
+	Logout(ctx context.Context, p Principal) error
+	// LogoutAll ends every session the caller's user has.
+	LogoutAll(ctx context.Context, p Principal) error
 }
 
 type AuthStore interface {
@@ -52,6 +56,7 @@ type AuthStore interface {
 	LockSessionByRefresh(ctx context.Context, refreshHash []byte) (*Session, error)
 	MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Time) error
 	RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error
+	RevokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error
 	// PrincipalByAccess returns the caller for a live, unexpired access
 	// token hash, with the user's current role, or ErrSessionNotFound.
 	PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (Principal, error)

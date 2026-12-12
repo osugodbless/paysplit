@@ -263,6 +263,59 @@ paths:
       summary: Log in
       tags:
       - auth
+  /v1/auth/logout:
+    post:
+      description: 'Ends the caller''s login: the current session and every refresh
+        of it. Other logins stay signed in.'
+      operationId: logOut
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Log out
+      tags:
+      - auth
+  /v1/auth/logout-all:
+    post:
+      description: Ends every session the caller's account has, on every device.
+      operationId: logOutAll
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Log out everywhere
+      tags:
+      - auth
   /v1/auth/refresh:
     post:
       consumes:

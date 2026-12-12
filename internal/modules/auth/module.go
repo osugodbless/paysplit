@@ -33,7 +33,7 @@ func New(d Deps) *Module {
 		store: &store{db: d.DB}, uow: d.UoW, hasher: d.Hasher,
 		notifier: d.Notifier, auditor: d.Auditor, clock: d.Clock, newID: d.IDs, newCode: randomCode, newToken: randomToken,
 	}
-	return &Module{httpHandler: NewHandler(s, d.Responder), service: s}
+	return &Module{httpHandler: NewHandler(s, s, d.Responder), service: s}
 }
 
 // SessionVerifier checks access tokens, for other modules' protected routes.
