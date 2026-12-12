@@ -448,3 +448,27 @@ func TestPaymentProvider(t *testing.T) {
 		t.Errorf("calls: %v", calls)
 	}
 }
+
+func TestChargeTestPayin(t *testing.T) {
+	t.Parallel()
+	p := fakes.NewPaymentProvider()
+	a, err := p.OpenDedicatedAccount(t.Context(), contracts.DedicatedAccountInput{Email: "ada@example.com", FirstName: "Ada", LastName: "L", Phone: "+2348012345678"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.ChargeTestPayin(t.Context(), contracts.TestPayinInput{Email: "ada@example.com", Amount: 500, Reference: "r1"})
+	if err != nil || got.Status != contracts.TransactionSucceeded {
+		t.Fatalf("%+v %v", got, err)
+	}
+	tx, err := p.VerifyTransaction(t.Context(), "r1")
+	if err != nil || tx.CustomerCode != a.CustomerCode || tx.Amount != 500 || tx.Status != contracts.TransactionSucceeded {
+		t.Errorf("verify: %+v %v", tx, err)
+	}
+	p.ChargeStatus = "failed"
+	if got, _ := p.ChargeTestPayin(t.Context(), contracts.TestPayinInput{Email: "ada@example.com", Amount: 500, Reference: "r2"}); got.Status != "failed" {
+		t.Errorf("status %q", got.Status)
+	}
+	if _, err := p.VerifyTransaction(t.Context(), "r2"); !errors.Is(err, contracts.ErrPaymentNotFound) {
+		t.Errorf("a declined charge was recorded: %v", err)
+	}
+}
