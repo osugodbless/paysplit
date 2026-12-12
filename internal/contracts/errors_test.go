@@ -59,6 +59,7 @@ var domainErrors = []struct {
 	{"ErrKYCTransitionNotAllowed", contracts.ErrKYCTransitionNotAllowed, contracts.ErrConflict, "kyc_transition_not_allowed", "your verification can't move to that status from where it is"},
 	{"ErrAccountNotResolved", contracts.ErrAccountNotResolved, contracts.ErrBusinessRule, "account_not_resolved", "we couldn't verify this account number with the bank; check the number and bank"},
 	{"ErrPaymentNotFound", contracts.ErrPaymentNotFound, contracts.ErrNotFound, "payment_not_found", "the payment provider has no payment with this reference"},
+	{"ErrAdminRequired", contracts.ErrAdminRequired, contracts.ErrForbidden, "admin_required", "this needs an admin account"},
 	{"ErrTooManyRequests", contracts.ErrTooManyRequests, contracts.ErrRateLimited, "too_many_requests", "too many requests; try again after the Retry-After delay"},
 	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},
 	{"ErrInvalidSession", contracts.ErrInvalidSession, contracts.ErrUnauthenticated, "invalid_session", "the session is invalid or has expired; log in again"},
