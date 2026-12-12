@@ -14,6 +14,9 @@ const (
 	emailVerified  = "Email verified."
 	// resendAccepted is the answer to every valid resend, whatever the email's state.
 	resendAccepted = "If this email needs verifying, a new code is on its way."
+	// forgotAccepted is the answer to every valid forgot-password request.
+	forgotAccepted   = "If this email has an account, a reset code is on its way."
+	passwordWasReset = "Password reset. Log in with your new password."
 )
 
 // Handler serves the auth routes. Every response is in the httpx envelope;
@@ -136,6 +139,7 @@ func toTokenResponse(p contracts.TokenPair) contracts.TokenResponse {
 //	@Summary		Log in
 //	@ID				logIn
 //	@Description	Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
+//	@Description	Five wrong passwords in a row pause sign-in for 15 minutes and email the owner; during the pause even the right password gets the same 401. A sign-in from a new device (user agent) also emails the owner.
 //	@Description	Send the access token as "Authorization: Bearer <token>". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.
 //	@Tags			auth
 //	@Accept			json
@@ -239,6 +243,101 @@ func (h *Handler) endSessions(w http.ResponseWriter, r *http.Request, end func(c
 		return
 	}
 	if err := end(r.Context(), p); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleForgotPassword godoc
+//
+//	@Summary		Request a password reset code
+//	@ID				forgotPassword
+//	@Description	Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts.
+//	@Description	A registered email gets a 6-digit reset code that expires in 15 minutes, at most once a minute and 10 times a day. A new code replaces the old one.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.ForgotPasswordRequest	true	"Email"
+//	@Success		202		{object}	httpx.Envelope[contracts.MessageResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/password/forgot [post]
+func (h *Handler) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req contracts.ForgotPasswordRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	if err := h.service.ForgotPassword(r.Context(), req.Email); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusAccepted, contracts.MessageResponse{Message: forgotAccepted})
+}
+
+// handleResetPassword godoc
+//
+//	@Summary		Reset the password with a code
+//	@ID				resetPassword
+//	@Description	Sets a new password using the code from the reset email. A code works once and is burned after 5 wrong tries.
+//	@Description	An unknown email and a wrong, expired, used or burned code all get the same 400 invalid_reset_code.
+//	@Description	Success signs out every device, clears a sign-in lockout, marks the email verified and emails the owner a security alert. Password rules are the signup rules.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		contracts.ResetPasswordRequest	true	"Email, code and new password"
+//	@Success		200		{object}	httpx.Envelope[contracts.MessageResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_reset_code, invalid_input (see fields) or malformed_body"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/password/reset [post]
+func (h *Handler) handleResetPassword(w http.ResponseWriter, r *http.Request) {
+	var req contracts.ResetPasswordRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	if err := h.service.ResetPassword(r.Context(), contracts.ResetPasswordInput(req)); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, contracts.MessageResponse{Message: passwordWasReset})
+}
+
+// handleChangePassword godoc
+//
+//	@Summary		Change the password
+//	@ID				changePassword
+//	@Description	Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.
+//	@Description	A wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body	contracts.ChangePasswordRequest	true	"Current and new password"
+//	@Success		204
+//	@Failure		400	{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		415	{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/auth/password/change [post]
+func (h *Handler) handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	p, ok := httpx.PrincipalFrom(r.Context())
+	if !ok {
+		h.res.Error(w, r, contracts.ErrUnauthenticated)
+		return
+	}
+	var req contracts.ChangePasswordRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	if err := h.service.ChangePassword(r.Context(), p, contracts.ChangePasswordInput(req)); err != nil {
 		h.res.Error(w, r, err)
 		return
 	}

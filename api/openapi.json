@@ -15,7 +15,7 @@
     "paths": {
         "/v1/auth/login": {
             "post": {
-                "description": "Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.\nSend the access token as \"Authorization: Bearer \u003ctoken\u003e\". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.",
+                "description": "Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.\nFive wrong passwords in a row pause sign-in for 15 minutes and email the owner; during the pause even the right password gets the same 401. A sign-in from a new device (user agent) also emails the owner.\nSend the access token as \"Authorization: Bearer \u003ctoken\u003e\". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.",
                 "consumes": [
                     "application/json"
                 ],
@@ -147,6 +147,191 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/auth/password/change": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.\nA wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Change the password",
+                "operationId": "changePassword",
+                "parameters": [
+                    {
+                        "description": "Current and new password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.ChangePasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/auth/password/forgot": {
+            "post": {
+                "description": "Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts.\nA registered email gets a 6-digit reset code that expires in 15 minutes, at most once a minute and 10 times a day. A new code replaces the old one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Request a password reset code",
+                "operationId": "forgotPassword",
+                "parameters": [
+                    {
+                        "description": "Email",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.ForgotPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/auth/password/reset": {
+            "post": {
+                "description": "Sets a new password using the code from the reset email. A code works once and is burned after 5 wrong tries.\nAn unknown email and a wrong, expired, used or burned code all get the same 400 invalid_reset_code.\nSuccess signs out every device, clears a sign-in lockout, marks the email verified and emails the owner a security alert. Password rules are the signup rules.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Reset the password with a code",
+                "operationId": "resetPassword",
+                "parameters": [
+                    {
+                        "description": "Email, code and new password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.ResetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_reset_code, invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -630,6 +815,32 @@
         }
     },
     "definitions": {
+        "contracts.ChangePasswordRequest": {
+            "type": "object",
+            "properties": {
+                "confirm_password": {
+                    "type": "string",
+                    "example": "new-horse-battery-staple"
+                },
+                "current_password": {
+                    "type": "string",
+                    "example": "correct-horse-battery"
+                },
+                "new_password": {
+                    "type": "string",
+                    "example": "new-horse-battery-staple"
+                }
+            }
+        },
+        "contracts.ForgotPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                }
+            }
+        },
         "contracts.LoginRequest": {
             "type": "object",
             "properties": {
@@ -759,6 +970,28 @@
                 "email": {
                     "type": "string",
                     "example": "ada@example.com"
+                }
+            }
+        },
+        "contracts.ResetPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is the six digits from the reset email.",
+                    "type": "string",
+                    "example": "042917"
+                },
+                "confirm_password": {
+                    "type": "string",
+                    "example": "new-horse-battery-staple"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "new-horse-battery-staple"
                 }
             }
         },

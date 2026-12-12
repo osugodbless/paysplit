@@ -15,4 +15,7 @@ func (h *Handler) RegisterAuthRoutes(mux httpx.Routes) {
 	mux.HandleFunc("POST /v1/auth/refresh", h.handleRefresh)
 	mux.Handle("POST /v1/auth/logout", authed(http.HandlerFunc(h.handleLogout)))
 	mux.Handle("POST /v1/auth/logout-all", authed(http.HandlerFunc(h.handleLogoutAll)))
+	mux.HandleFunc("POST /v1/auth/password/forgot", h.handleForgotPassword)
+	mux.HandleFunc("POST /v1/auth/password/reset", h.handleResetPassword)
+	mux.Handle("POST /v1/auth/password/change", authed(http.HandlerFunc(h.handleChangePassword)))
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -222,7 +223,7 @@ func TestHandleProtectedRoutesNeedABearerToken(t *testing.T) {
 		{"unknown token", "Bearer tok-999", "invalid_session", `Bearer error="invalid_token"`},
 		{"refresh token", "Bearer " + tok.RefreshToken, "invalid_session", `Bearer error="invalid_token"`},
 	}
-	for _, path := range []string{"/v1/auth/logout", "/v1/auth/logout-all"} {
+	for _, path := range []string{"/v1/auth/logout", "/v1/auth/logout-all", "/v1/auth/password/change"} {
 		for _, tt := range tests {
 			rec := e.postWith(t, path, "", tt.header)
 			if rec.Code != http.StatusUnauthorized || decode(t, rec.Body.Bytes()).Error.Code != tt.wantCode ||
@@ -277,5 +278,80 @@ func TestHandleLogout(t *testing.T) {
 	}
 	if rec := e.postWith(t, "/v1/auth/logout", "", "Bearer "+b.AccessToken); rec.Code != http.StatusUnauthorized {
 		t.Errorf("other login after logout-all: %d", rec.Code)
+	}
+}
+
+func TestHandleForgotPasswordSameAnswerForEveryEmail(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	known := e.post(t, "/v1/auth/password/forgot", `{"email":"ada@example.com"}`)
+	unknown := e.post(t, "/v1/auth/password/forgot", `{"email":"nobody@example.com"}`)
+	cooling := e.post(t, "/v1/auth/password/forgot", `{"email":"ada@example.com"}`)
+	for name, rec := range map[string][]byte{"unknown": unknown.Body.Bytes(), "cooling down": cooling.Body.Bytes()} {
+		if !bytes.Equal(rec, known.Body.Bytes()) {
+			t.Errorf("%s: %s, want %s", name, rec, known.Body)
+		}
+	}
+	var data contracts.MessageResponse
+	if err := json.Unmarshal(decode(t, known.Body.Bytes()).Data, &data); known.Code != http.StatusAccepted || err != nil || data.Message != forgotAccepted {
+		t.Errorf("known: %d %s", known.Code, known.Body)
+	}
+	if len(resetCodes(e.notifier)) != 1 {
+		t.Errorf("reset codes sent = %d, want 1", len(resetCodes(e.notifier)))
+	}
+	if bad := e.post(t, "/v1/auth/password/forgot", `{"email":"nope"}`); bad.Code != http.StatusBadRequest ||
+		decode(t, bad.Body.Bytes()).Error.Fields["email"] == "" {
+		t.Errorf("invalid email: %d %s", bad.Code, bad.Body)
+	}
+}
+
+func TestHandleResetPassword(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	e.codes = []string{"654321"}
+	e.post(t, "/v1/auth/password/forgot", `{"email":"ada@example.com"}`)
+
+	wrong := e.post(t, "/v1/auth/password/reset", `{"email":"ada@example.com","code":"000000","password":"new-horse-battery-staple","confirm_password":"new-horse-battery-staple"}`)
+	unknown := e.post(t, "/v1/auth/password/reset", `{"email":"nobody@example.com","code":"654321","password":"new-horse-battery-staple","confirm_password":"new-horse-battery-staple"}`)
+	for name, rec := range map[string]*httptest.ResponseRecorder{"wrong code": wrong, "unknown email": unknown} {
+		if rec.Code != http.StatusBadRequest || decode(t, rec.Body.Bytes()).Error.Code != "invalid_reset_code" {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	weak := e.post(t, "/v1/auth/password/reset", `{"email":"ada@example.com","code":"654321","password":"12345678","confirm_password":"12345678"}`)
+	if weak.Code != http.StatusBadRequest || decode(t, weak.Body.Bytes()).Error.Fields["password"] != "Password is too common" {
+		t.Errorf("weak password: %d %s", weak.Code, weak.Body)
+	}
+	ok := e.post(t, "/v1/auth/password/reset", `{"email":"ada@example.com","code":"654321","password":"new-horse-battery-staple","confirm_password":"new-horse-battery-staple"}`)
+	var data contracts.MessageResponse
+	if err := json.Unmarshal(decode(t, ok.Body.Bytes()).Data, &data); ok.Code != http.StatusOK || err != nil || data.Message != passwordWasReset {
+		t.Fatalf("reset: %d %s", ok.Code, ok.Body)
+	}
+	if rec := e.post(t, "/v1/auth/login", `{"email":"ada@example.com","password":"new-horse-battery-staple"}`); rec.Code != http.StatusOK {
+		t.Errorf("login with the new password: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestHandleChangePassword(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.withVerifiedUser(t)
+	tok := loginTokens(t, e)
+	bearer := "Bearer " + tok.AccessToken
+	wrong := e.postWith(t, "/v1/auth/password/change", `{"current_password":"wrong-horse-battery","new_password":"new-horse-battery-staple","confirm_password":"new-horse-battery-staple"}`, bearer)
+	if wrong.Code != http.StatusBadRequest || decode(t, wrong.Body.Bytes()).Error.Fields["current_password"] != "Current password is incorrect" {
+		t.Errorf("wrong current password: %d %s", wrong.Code, wrong.Body)
+	}
+	if rec := e.postWith(t, "/v1/auth/password/change", `{"current_password":`, bearer); rec.Code != http.StatusBadRequest {
+		t.Errorf("malformed body: %d", rec.Code)
+	}
+	ok := e.postWith(t, "/v1/auth/password/change", `{"current_password":"correct-horse-battery","new_password":"new-horse-battery-staple","confirm_password":"new-horse-battery-staple"}`, bearer)
+	if ok.Code != http.StatusNoContent || ok.Body.Len() != 0 {
+		t.Fatalf("change: %d %s", ok.Code, ok.Body)
+	}
+	if rec := e.postWith(t, "/v1/auth/logout", "", bearer); rec.Code != http.StatusNoContent {
+		t.Errorf("the caller was signed out by its own change: %d", rec.Code)
 	}
 }

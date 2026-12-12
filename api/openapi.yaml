@@ -1,5 +1,23 @@
 basePath: /
 definitions:
+  contracts.ChangePasswordRequest:
+    properties:
+      confirm_password:
+        example: new-horse-battery-staple
+        type: string
+      current_password:
+        example: correct-horse-battery
+        type: string
+      new_password:
+        example: new-horse-battery-staple
+        type: string
+    type: object
+  contracts.ForgotPasswordRequest:
+    properties:
+      email:
+        example: ada@example.com
+        type: string
+    type: object
   contracts.LoginRequest:
     properties:
       email:
@@ -96,6 +114,22 @@ definitions:
     properties:
       email:
         example: ada@example.com
+        type: string
+    type: object
+  contracts.ResetPasswordRequest:
+    properties:
+      code:
+        description: Code is the six digits from the reset email.
+        example: "042917"
+        type: string
+      confirm_password:
+        example: new-horse-battery-staple
+        type: string
+      email:
+        example: ada@example.com
+        type: string
+      password:
+        example: new-horse-battery-staple
         type: string
     type: object
   contracts.SignupRequest:
@@ -273,6 +307,7 @@ paths:
       - application/json
       description: |-
         Checks an email and password and starts a session. An unknown email and a wrong password get the same 401. A correct password on an unverified email gets 403 email_not_verified.
+        Five wrong passwords in a row pause sign-in for 15 minutes and email the owner; during the pause even the right password gets the same 401. A sign-in from a new device (user agent) also emails the owner.
         Send the access token as "Authorization: Bearer <token>". It lasts 15 minutes; swap the refresh token for a new pair at /v1/auth/refresh. The login ends 30 days after it started.
       operationId: logIn
       parameters:
@@ -367,6 +402,134 @@ paths:
       security:
       - BearerAuth: []
       summary: Log out everywhere
+      tags:
+      - auth
+  /v1/auth/password/change:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.
+        A wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.
+      operationId: changePassword
+      parameters:
+      - description: Current and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Change the password
+      tags:
+      - auth
+  /v1/auth/password/forgot:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Every valid request gets the same 202, so the endpoint doesn't reveal which emails have accounts.
+        A registered email gets a 6-digit reset code that expires in 15 minutes, at most once a minute and 10 times a day. A new code replaces the old one.
+      operationId: forgotPassword
+      parameters:
+      - description: Email
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_MessageResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Request a password reset code
+      tags:
+      - auth
+  /v1/auth/password/reset:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Sets a new password using the code from the reset email. A code works once and is burned after 5 wrong tries.
+        An unknown email and a wrong, expired, used or burned code all get the same 400 invalid_reset_code.
+        Success signs out every device, clears a sign-in lockout, marks the email verified and emails the owner a security alert. Password rules are the signup rules.
+      operationId: resetPassword
+      parameters:
+      - description: Email, code and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_MessageResponse'
+        "400":
+          description: invalid_reset_code, invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Reset the password with a code
       tags:
       - auth
   /v1/auth/refresh:
