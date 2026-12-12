@@ -340,6 +340,15 @@ paths:
           description: unsupported_media_type
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'rate_limited: too many requests from this client or for this
+            email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -479,6 +488,15 @@ paths:
           description: unsupported_media_type
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'rate_limited: too many requests from this client or for this
+            email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -519,6 +537,15 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'rate_limited: too many requests from this client or for this
+            email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -607,6 +634,15 @@ paths:
           description: unsupported_media_type
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'rate_limited: too many requests from this client or for this
+            email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -649,6 +685,15 @@ paths:
           description: unsupported_media_type
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'rate_limited: too many requests from this client or for this
+            email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -688,6 +733,15 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'rate_limited: too many requests from this client or for this
+            email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":

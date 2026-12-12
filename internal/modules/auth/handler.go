@@ -45,6 +45,8 @@ func NewHandler(service contracts.AuthService, verifier contracts.SessionVerifie
 //	@Success		202		{object}	httpx.Envelope[contracts.SignupResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input with a message per field in fields, or malformed_body"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"rate_limited: too many requests from this client or for this email; wait Retry-After seconds"
+//	@Header			429		{integer}	Retry-After			"Seconds until a request is allowed again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/signup [post]
@@ -75,6 +77,8 @@ func (h *Handler) handleSignUp(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.MessageResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_verification_code, invalid_input (see fields) or malformed_body"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"rate_limited: too many requests from this client or for this email; wait Retry-After seconds"
+//	@Header			429		{integer}	Retry-After			"Seconds until a request is allowed again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/verify-email [post]
@@ -104,6 +108,8 @@ func (h *Handler) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 //	@Success		202		{object}	httpx.Envelope[contracts.MessageResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"rate_limited: too many requests from this client or for this email; wait Retry-After seconds"
+//	@Header			429		{integer}	Retry-After			"Seconds until a request is allowed again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/resend-verification [post]
@@ -150,6 +156,8 @@ func toTokenResponse(p contracts.TokenPair) contracts.TokenResponse {
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"invalid_credentials"
 //	@Failure		403		{object}	httpx.ErrorEnvelope	"email_not_verified"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"rate_limited: too many requests from this client or for this email; wait Retry-After seconds"
+//	@Header			429		{integer}	Retry-After			"Seconds until a request is allowed again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/login [post]
@@ -262,6 +270,8 @@ func (h *Handler) endSessions(w http.ResponseWriter, r *http.Request, end func(c
 //	@Success		202		{object}	httpx.Envelope[contracts.MessageResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"rate_limited: too many requests from this client or for this email; wait Retry-After seconds"
+//	@Header			429		{integer}	Retry-After			"Seconds until a request is allowed again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/password/forgot [post]
@@ -292,6 +302,8 @@ func (h *Handler) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.MessageResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_reset_code, invalid_input (see fields) or malformed_body"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"rate_limited: too many requests from this client or for this email; wait Retry-After seconds"
+//	@Header			429		{integer}	Retry-After			"Seconds until a request is allowed again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/password/reset [post]

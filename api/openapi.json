@@ -69,6 +69,18 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "429": {
+                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds until a request is allowed again"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -277,6 +289,18 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "429": {
+                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds until a request is allowed again"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -334,6 +358,18 @@
                         "description": "unsupported_media_type",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds until a request is allowed again"
+                            }
                         }
                     },
                     "500": {
@@ -460,6 +496,18 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "429": {
+                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds until a request is allowed again"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -519,6 +567,18 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "429": {
+                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds until a request is allowed again"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -576,6 +636,18 @@
                         "description": "unsupported_media_type",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "rate_limited: too many requests from this client or for this email; wait Retry-After seconds",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds until a request is allowed again"
+                            }
                         }
                     },
                     "500": {
