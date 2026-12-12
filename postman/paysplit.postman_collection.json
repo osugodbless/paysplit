@@ -4827,6 +4827,14 @@
               "path": [
                 "v1",
                 "rules"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "draft, active or paused; leave empty for all rules",
+                  "disabled": true
+                }
               ]
             },
             "auth": {
@@ -4839,7 +4847,7 @@
                 }
               ]
             },
-            "description": "Your rules in execution order: priority 1 first, then the older rule first within a priority. A destination's name is null once it is deleted."
+            "description": "Your rules in execution order: priority 1 first, then the older rule first within a priority. Turn on the status parameter (draft, active or paused) to list only those. Deleted rules are never listed."
           },
           "event": [
             {
@@ -4863,7 +4871,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 401, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -5595,6 +5603,546 @@
                 }
               ],
               "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"amount\": \"Amount must be from 1 to 100000000000 kobo\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Activate a split rule",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rules",
+                "{{ruleId}}",
+                "activate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lets a draft rule run on future salaries. Review it first with Get a split rule. You must have passed identity verification (403 kyc_required otherwise) and the rule's wallet or beneficiary must still exist (422 rule_destination_deleted). Activating an active rule changes nothing; a paused rule is resumed instead (409 rule_status_conflict)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 404, 409, 422, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 active",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/activate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "activate"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n    \"name\": \"Rent\",\n    \"destination\": {\n      \"type\": \"wallet\",\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n      \"name\": \"Rent\"\n    },\n    \"method\": \"fixed\",\n    \"amount\": 30000000,\n    \"basis_points\": null,\n    \"priority\": 1,\n    \"status\": \"active\",\n    \"created_at\": \"2026-12-12T08:00:00Z\",\n    \"updated_at\": \"2026-12-12T09:00:00Z\"\n  }\n}"
+            },
+            {
+              "name": "403 kyc_required",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/activate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "activate"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"kyc_required\",\n    \"message\": \"verify your identity before doing this; see GET /v1/kyc/status for the next step\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Pause a split rule",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/pause",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rules",
+                "{{ruleId}}",
+                "pause"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Stops an active rule running on future salaries until it is resumed. Pausing a paused rule changes nothing; a draft can't be paused (409 rule_status_conflict). No identity verification needed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 404, 409, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 paused",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/pause",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "pause"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n    \"name\": \"Rent\",\n    \"destination\": {\n      \"type\": \"wallet\",\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n      \"name\": \"Rent\"\n    },\n    \"method\": \"fixed\",\n    \"amount\": 30000000,\n    \"basis_points\": null,\n    \"priority\": 1,\n    \"status\": \"paused\",\n    \"created_at\": \"2026-12-12T08:00:00Z\",\n    \"updated_at\": \"2026-12-12T09:00:00Z\"\n  }\n}"
+            },
+            {
+              "name": "409 rule_status_conflict",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/pause",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "pause"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"rule_status_conflict\",\n    \"message\": \"this rule can't do that from its current status: activate a draft, pause an active rule, resume a paused one\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Resume a split rule",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/resume",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rules",
+                "{{ruleId}}",
+                "resume"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lets a paused rule run again, on the same checks as activation: you must be verified (403 kyc_required) and the destination must still exist (422 rule_destination_deleted). Resuming an active rule changes nothing."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 404, 409, 422, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 active",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/resume",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "resume"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n    \"name\": \"Rent\",\n    \"destination\": {\n      \"type\": \"wallet\",\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n      \"name\": \"Rent\"\n    },\n    \"method\": \"fixed\",\n    \"amount\": 30000000,\n    \"basis_points\": null,\n    \"priority\": 1,\n    \"status\": \"active\",\n    \"created_at\": \"2026-12-12T08:00:00Z\",\n    \"updated_at\": \"2026-12-12T09:00:00Z\"\n  }\n}"
+            },
+            {
+              "name": "422 rule_destination_deleted",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}/resume",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}",
+                    "resume"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"rule_destination_deleted\",\n    \"message\": \"this rule's wallet or beneficiary was deleted; delete the rule and make a new one\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete a split rule",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/rules/{{ruleId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "rules",
+                "{{ruleId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Removes a rule in any status. It stops running at once, leaves the rule list and Get a split rule returns 404; its wallet or beneficiary can then take a new rule. Splits that already ran it keep their record of it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([204, 401, 404, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "204 deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "json",
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "404 rule_not_found",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/rules/{{ruleId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "rules",
+                    "{{ruleId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"rule_not_found\",\n    \"message\": \"split rule not found\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
             }
           ]
         }
