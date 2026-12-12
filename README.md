@@ -184,6 +184,23 @@ Every request passes through, outermost first: request ID, access log (method, p
 
 Handlers must pass `r.Context()` to every call that does I/O. The deadline only stops work that watches the context.
 
+### Idempotency
+
+Every POST that moves money takes an `Idempotency-Key` header: 1 to 255 visible ASCII characters, new for each operation (a UUID works). Retrying with the same key is safe.
+
+| Retry | Answer |
+| --- | --- |
+| Same key, same method, path and body, first request finished | The stored status and body, with `Idempotent-Replayed: true`. The work doesn't run again. |
+| Same key while the first request is still running | `409 idempotency_in_progress` with `Retry-After: 1` |
+| Same key, different request | `422 idempotency_key_reused` |
+| No key or a malformed one | `400 idempotency_key_required` |
+
+- Keys belong to the signed-in user, so two users can use the same key.
+- The handler's writes and the stored response commit in one transaction, so a crash leaves either both or neither.
+- A 5xx, or a crash before the response is stored, frees the key so the request can be retried. A claim left by a crashed process is taken over after a minute. 4xx answers are stored and replayed like successes.
+- Keys expire 24 hours after first use; a background worker deletes them.
+- A route opts in by wrapping its handler with the idempotency module's middleware, inside `httpx.RequireAuth`.
+
 ## Database
 
 PostgreSQL through `pgx/v5` (`internal/platform/database`):
