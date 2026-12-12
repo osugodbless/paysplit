@@ -243,6 +243,7 @@ curl -X POST localhost:8080/v1/beneficiaries -H 'Authorization: Bearer <access_t
 - `PATCH` changes only the fields sent. A new `bank_code` or `account_number` is looked up again and registered as a new recipient before it is saved; a failed lookup changes nothing.
 - Account numbers come back masked (`******6789`) in every response and audit record.
 - Delete hides the beneficiary but keeps the row, so past transfers still show who they went to. A beneficiary with an active split rule or a pending transfer can't be deleted (`422 beneficiary_in_use`).
+- `GET /v1/beneficiaries/{id}` is the detail: the fields above, `created_at` as the date added, `split_rule` (the rule that pays it, or `null`) and `recent_transfers` (the 10 newest, `[]` until transfers exist). There is no balance: money sent to a beneficiary leaves PaySplit.
 - A Paystack failure (bad key, outage) is a `500`.
 
 ### Middleware
