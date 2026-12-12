@@ -11,9 +11,11 @@ import (
 	"github.com/osugodbless/paysplit/internal/contracts"
 )
 
-func (e *env) order(u uuid.UUID) []uuid.UUID {
+func (e *env) order(u uuid.UUID) []uuid.UUID { return e.listIDs(u, "") }
+
+func (e *env) listIDs(u uuid.UUID, query string) []uuid.UUID {
 	e.t.Helper()
-	r := e.do(http.MethodGet, "/v1/rules", u, nil)
+	r := e.do(http.MethodGet, "/v1/rules"+query, u, nil)
 	var list contracts.RuleListResponse
 	if err := json.Unmarshal(r.raw, &list); err != nil {
 		e.t.Fatal(err)

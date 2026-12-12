@@ -58,18 +58,20 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 //
 //	@Summary		List split rules
 //	@ID				listRules
-//	@Description	The caller's rules in execution order: priority 1 first, then the older rule first within a priority. A destination's name is null once it is deleted.
+//	@Description	The caller's rules in execution order: priority 1 first, then the older rule first within a priority. Leave out status for all rules, or pass draft, active or paused for those only. Deleted rules are never listed. A destination's name is null once it is deleted.
 //	@Tags			rules
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Success		200	{object}	httpx.Envelope[contracts.RuleListResponse]
-//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
-//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
-//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Param			status	query		string	false	"Only rules with this status"	Enums(draft, active, paused)
+//	@Success		200		{object}	httpx.Envelope[contracts.RuleListResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/rules [get]
 func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 	p, _ := httpx.PrincipalFrom(r.Context())
-	out, err := h.service.List(r.Context(), p)
+	out, err := h.service.List(r.Context(), p, contracts.RuleStatus(r.URL.Query().Get("status")))
 	if err != nil {
 		h.res.Error(w, r, err)
 		return
