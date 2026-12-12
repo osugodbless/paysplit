@@ -54,7 +54,7 @@ type NotificationResponse struct {
 type NotificationPage struct {
 	Notifications []NotificationResponse `json:"notifications"`
 	// NextCursor fetches the next, older page; null on the last page.
-	NextCursor *string `json:"next_cursor" example:"MTc2NTUzMDAwMDAwMDAwMC4wMTkzZjBhMi03YzFlLTdiNTUtOWQyYS0zZjFjMmI0ZDVlNzA" extensions:"x-nullable"`
+	NextCursor *string `json:"next_cursor" example:"MTc5NzA2NjAwMDAwMDAwMC4wMTkzZjBhMi03YzFlLTdiNTUtOWQyYS0zZjFjMmI0ZDVlNzA" extensions:"x-nullable"`
 	// UnreadCount covers the whole inbox, not just this page.
 	UnreadCount int `json:"unread_count" example:"3"`
 }
