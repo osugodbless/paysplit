@@ -17,6 +17,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/kyc"
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
+	"github.com/osugodbless/paysplit/internal/modules/salary"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
 	"github.com/osugodbless/paysplit/internal/modules/webhooks"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
@@ -85,13 +86,23 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		return wired{}, fmt.Errorf("wire kyc onboarding: %w", err)
 	}
 
+	salaries := salary.New(salary.Deps{
+		DB: pool, UoW: uow, Ledger: books, Payments: payments, Eligibility: verification.Eligibility(),
+		Profiles: accounts.Profiles(), Auditor: auditor, Clock: clk, Verifier: accounts.SessionVerifier(),
+		Responder: responder, Log: logger,
+	})
+	verification.AddApprovalListener(salaries.ApprovalListener())
+	if err := accounts.AddOnboardingCheck(salaries.OnboardingCheck()); err != nil {
+		return wired{}, fmt.Errorf("wire salary onboarding: %w", err)
+	}
+
 	hooks := webhooks.New(webhooks.Deps{
 		DB: pool, Verifiers: map[string]contracts.WebhookVerifier{webhooks.ProviderPaystack: paystackHooks},
 		Clock: clk, IDs: ids, Responder: responder, Log: logger,
 	})
 
 	return wired{
-		modules: []Module{accounts, verification, wallets, beneficiaries, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
+		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run},
 	}, nil
 }

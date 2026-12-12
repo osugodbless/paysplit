@@ -530,6 +530,59 @@ definitions:
         example: Monthly salary split
         type: string
     type: object
+  contracts.SalaryAccountResponse:
+    properties:
+      account_name:
+        example: TEST-MANAGED-ACCOUNT
+        type: string
+        x-nullable: true
+      account_number:
+        description: The account details are null until the account is active.
+        example: "1238602319"
+        type: string
+        x-nullable: true
+      balance:
+        description: 'Balance is kobo: 50000000 is ₦500,000.00. 0 until active.'
+        example: 50000000
+        type: integer
+      bank_name:
+        example: Test Bank
+        type: string
+        x-nullable: true
+      next_step:
+        allOf:
+        - $ref: '#/definitions/contracts.KYCNextStep'
+        x-nullable: true
+      reason:
+        description: Reason says why the last attempt failed.
+        example: ""
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.SalaryAccountStatus'
+        enum:
+        - not_started
+        - pending
+        - active
+        - failed
+        example: active
+      updated_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+        x-nullable: true
+    type: object
+  contracts.SalaryAccountStatus:
+    enum:
+    - not_started
+    - pending
+    - active
+    - failed
+    type: string
+    x-enum-varnames:
+    - SalaryAccountNotStarted
+    - SalaryAccountPending
+    - SalaryAccountActive
+    - SalaryAccountFailed
   contracts.SignupRequest:
     properties:
       confirm_password:
@@ -903,6 +956,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.ResolveAccountResponse'
+    type: object
+  httpx.Envelope-contracts_SalaryAccountResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.SalaryAccountResponse'
     type: object
   httpx.Envelope-contracts_SignupResponse:
     properties:
@@ -2146,6 +2204,87 @@ paths:
       summary: Readiness
       tags:
       - health
+  /v1/salary-account:
+    get:
+      description: 'The caller''s dedicated salary account: status (not_started, pending,
+        active or failed), the account number, name and bank to give their employer
+        once active, and its balance in kobo (50000000 is ₦500,000.00). next_step
+        says what to do when it isn''t active; reason says why the last attempt failed.
+        In test mode the bank is Paystack''s Test Bank.'
+      operationId: getSalaryAccount
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_SalaryAccountResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get the salary account
+      tags:
+      - salary
+    post:
+      description: 'Opens the caller''s dedicated salary account with the payment
+        provider. PaySplit does this by itself as soon as identity verification is
+        approved; call this to retry after a failure. Needs an approved user with
+        a phone number on their profile. Safe to repeat: an active account, or an
+        attempt under way, comes back as it is, and the provider never opens a second
+        account for the same user. A provider failure is not an error here: the account
+        comes back as failed, with a reason and next_step retry. No money moves.'
+      operationId: openSalaryAccount
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_SalaryAccountResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: kyc_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: profile_incomplete
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Open the salary account
+      tags:
+      - salary
   /v1/wallets:
     get:
       description: The caller's wallets, oldest first, with balances in kobo from

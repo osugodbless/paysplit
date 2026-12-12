@@ -29,5 +29,6 @@ func rateLimits() []ratelimit.Route {
 		{Pattern: "POST /v1/beneficiaries/resolve", PerIP: perMinute(20)},
 		{Pattern: "POST /v1/beneficiaries", PerIP: perMinute(10)},
 		{Pattern: "POST /v1/kyc/identity", PerIP: perMinute(10)},
+		{Pattern: "POST /v1/salary-account", PerIP: perMinute(10)},
 	}
 }

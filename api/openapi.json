@@ -1656,6 +1656,116 @@
                 }
             }
         },
+        "/v1/salary-account": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's dedicated salary account: status (not_started, pending, active or failed), the account number, name and bank to give their employer once active, and its balance in kobo (50000000 is ₦500,000.00). next_step says what to do when it isn't active; reason says why the last attempt failed. In test mode the bank is Paystack's Test Bank.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "salary"
+                ],
+                "summary": "Get the salary account",
+                "operationId": "getSalaryAccount",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_SalaryAccountResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Opens the caller's dedicated salary account with the payment provider. PaySplit does this by itself as soon as identity verification is approved; call this to retry after a failure. Needs an approved user with a phone number on their profile. Safe to repeat: an active account, or an attempt under way, comes back as it is, and the provider never opens a second account for the same user. A provider failure is not an error here: the account comes back as failed, with a reason and next_step retry. No money moves.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "salary"
+                ],
+                "summary": "Open the salary account",
+                "operationId": "openSalaryAccount",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_SalaryAccountResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "kyc_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "profile_incomplete",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before trying again"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/wallets": {
             "get": {
                 "security": [
@@ -2904,6 +3014,79 @@
                 }
             }
         },
+        "contracts.SalaryAccountResponse": {
+            "type": "object",
+            "properties": {
+                "account_name": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "TEST-MANAGED-ACCOUNT"
+                },
+                "account_number": {
+                    "description": "The account details are null until the account is active.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "1238602319"
+                },
+                "balance": {
+                    "description": "Balance is kobo: 50000000 is ₦500,000.00. 0 until active.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "bank_name": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "Test Bank"
+                },
+                "next_step": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.KYCNextStep"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "reason": {
+                    "description": "Reason says why the last attempt failed.",
+                    "type": "string",
+                    "example": ""
+                },
+                "status": {
+                    "enum": [
+                        "not_started",
+                        "pending",
+                        "active",
+                        "failed"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.SalaryAccountStatus"
+                        }
+                    ],
+                    "example": "active"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-12T09:00:00Z"
+                }
+            }
+        },
+        "contracts.SalaryAccountStatus": {
+            "type": "string",
+            "enum": [
+                "not_started",
+                "pending",
+                "active",
+                "failed"
+            ],
+            "x-enum-varnames": [
+                "SalaryAccountNotStarted",
+                "SalaryAccountPending",
+                "SalaryAccountActive",
+                "SalaryAccountFailed"
+            ]
+        },
         "contracts.SignupRequest": {
             "type": "object",
             "properties": {
@@ -3417,6 +3600,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.ResolveAccountResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_SalaryAccountResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.SalaryAccountResponse"
                 }
             }
         },
