@@ -1,5 +1,35 @@
 basePath: /
 definitions:
+  contracts.AdminProfileResponse:
+    properties:
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      email:
+        example: grace@paysplit.test
+        type: string
+      first_name:
+        example: Grace
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
+        type: string
+      last_name:
+        example: Hopper
+        type: string
+      phone:
+        description: 'Masked: only the last four digits show.'
+        example: +234******4567
+        type: string
+      role:
+        enum:
+        - admin
+        example: admin
+        type: string
+      updated_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+    type: object
   contracts.Bank:
     properties:
       code:
@@ -643,6 +673,21 @@ definitions:
         example: Bearer
         type: string
     type: object
+  contracts.UpdateAdminProfileRequest:
+    properties:
+      first_name:
+        example: Grace
+        maxLength: 100
+        type: string
+      last_name:
+        example: Hopper
+        maxLength: 100
+        type: string
+      phone:
+        description: 'A Nigerian mobile number: 08031234567, +2348031234567 or 2348031234567.'
+        example: 0803 123 4567
+        type: string
+    type: object
   contracts.UpdateBeneficiaryRequest:
     properties:
       account_number:
@@ -902,6 +947,11 @@ definitions:
         example: received
         type: string
     type: object
+  httpx.Envelope-contracts_AdminProfileResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminProfileResponse'
+    type: object
   httpx.Envelope-contracts_BankListResponse:
     properties:
       data:
@@ -1067,6 +1117,364 @@ info:
   title: PaySplit API
   version: "1.0"
 paths:
+  /v1/admin/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Signs in an admin account. Customer accounts can't sign in here, and admin accounts can't sign in at /v1/auth/login: either gets the same 401 as a wrong password, so neither login reveals the other's accounts.
+        Lockout, new-device alerts and token lifetimes are the customer login's. Refresh admin tokens at /v1/admin/auth/refresh. Every sign-in is in the audit log.
+      operationId: adminLogIn
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_LoginResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: invalid_credentials
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Admin log in
+      tags:
+      - admin
+  /v1/admin/auth/logout:
+    post:
+      description: 'Ends the admin''s current login: this session and every refresh
+        of it. Audited.'
+      operationId: adminLogOut
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Admin log out
+      tags:
+      - admin
+  /v1/admin/auth/password/change:
+    post:
+      consumes:
+      - application/json
+      description: Checks the current password, sets the new one, ends the admin's
+        other logins and emails a security alert. Audited.
+      operationId: adminChangePassword
+      parameters:
+      - description: Current and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ChangePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Change the admin password
+      tags:
+      - admin
+  /v1/admin/auth/password/forgot:
+    post:
+      consumes:
+      - application/json
+      description: Emails a 6-digit reset code to an admin account, with the customer
+        flow's limits. Every valid request gets the same 202; customer emails get
+        no code here.
+      operationId: adminForgotPassword
+      parameters:
+      - description: Email
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_MessageResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Request an admin password reset code
+      tags:
+      - admin
+  /v1/admin/auth/password/reset:
+    post:
+      consumes:
+      - application/json
+      description: Sets a new admin password with the emailed code, signs out every
+        device and is audited. A customer email gets the same 400 invalid_reset_code
+        as a wrong code.
+      operationId: adminResetPassword
+      parameters:
+      - description: Email, code and new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_MessageResponse'
+        "400":
+          description: invalid_reset_code, invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'too_many_requests: too many requests from this client or for
+            this email; wait Retry-After seconds'
+          headers:
+            Retry-After:
+              description: Seconds until a request is allowed again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Reset an admin password with a code
+      tags:
+      - admin
+  /v1/admin/auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Swaps an admin refresh token for a new pair, with the customer
+        refresh's rules. A customer's refresh token gets 401 invalid_session here.
+      operationId: adminRefreshSession
+      parameters:
+      - description: Refresh token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.RefreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_TokenResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: 'invalid_session: unknown, used, expired, revoked or not an
+            admin''s'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Refresh an admin session
+      tags:
+      - admin
+  /v1/admin/me:
+    get:
+      description: The signed-in admin's names, email and phone (masked).
+      operationId: getAdminProfile
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminProfileResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get the admin's profile
+      tags:
+      - admin
+    patch:
+      consumes:
+      - application/json
+      description: Changes the first name, last name or phone; send at least one.
+        Phones are Nigerian mobile numbers. Every change is in the audit log with
+        the names of the fields changed, never their values.
+      operationId: updateAdminProfile
+      parameters:
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.UpdateAdminProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminProfileResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Update the admin's profile
+      tags:
+      - admin
   /v1/auth/login:
     post:
       consumes:
