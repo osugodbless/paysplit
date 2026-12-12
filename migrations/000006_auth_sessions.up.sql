@@ -24,4 +24,4 @@ CREATE TABLE auth.sessions (
 );
 
 CREATE INDEX sessions_family_idx ON auth.sessions (family_id);
-CREATE INDEX sessions_user_live_idx ON auth.sessions (user_id) WHERE revoked_at IS NULL AND rotated_at IS NULL;
+CREATE INDEX sessions_user_idx ON auth.sessions (user_id);
