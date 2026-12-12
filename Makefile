@@ -28,7 +28,7 @@ GOVULNCHECK_VERSION=v1.11.0
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all build clean docs docs-check test lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
+.PHONY: all admin build clean docs docs-check test lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
 
 all: fmt test build
 
@@ -36,6 +36,10 @@ all: fmt test build
 build:
 	@echo "Building $(BINARY_NAME)..."
 	$(GO) build $(GOFLAGS) $(LDFLAGS) -o bin/$(BINARY_NAME) ./cmd/api
+
+## admin: Build the operator CLI (bin/paysplit-admin)
+admin:
+	$(GO) build $(GOFLAGS) $(LDFLAGS) -o bin/paysplit-admin ./cmd/paysplit-admin
 
 ## clean: Clean build artifacts
 clean:
