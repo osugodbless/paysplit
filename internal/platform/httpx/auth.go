@@ -54,3 +54,17 @@ func bearerToken(r *http.Request) (string, bool) {
 	}
 	return token, true
 }
+
+// RequireRole lets through only principals with the role; it runs inside
+// RequireAuth. Anyone else gets the error, a 403.
+func RequireRole(role contracts.Role, err error, res *Responder) Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if p, ok := PrincipalFrom(r.Context()); !ok || p.Role != role {
+				res.Error(w, r, err)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}

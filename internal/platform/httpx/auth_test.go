@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -94,5 +96,38 @@ func TestPrincipalFromOutsideRequireAuth(t *testing.T) {
 	t.Parallel()
 	if p, ok := PrincipalFrom(context.Background()); ok || p != (contracts.Principal{}) {
 		t.Errorf("PrincipalFrom(empty) = %+v, %v", p, ok)
+	}
+}
+
+func TestRequireRole(t *testing.T) {
+	t.Parallel()
+	res := NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	deny := contracts.NewError(contracts.ErrForbidden, "admin_required", "this needs an admin account")
+	tests := []struct {
+		name      string
+		principal *contracts.Principal
+		want      int
+	}{
+		{"admin", &contracts.Principal{Role: contracts.RoleAdmin}, http.StatusNoContent},
+		{"user", &contracts.Principal{Role: contracts.RoleUser}, http.StatusForbidden},
+		{"no role", &contracts.Principal{}, http.StatusForbidden},
+		{"outside RequireAuth", nil, http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := RequireRole(contracts.RoleAdmin, deny, res)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			if tt.principal != nil {
+				req = req.WithContext(context.WithValue(req.Context(), principalKey{}, *tt.principal))
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tt.want || tt.want == http.StatusForbidden && !strings.Contains(rec.Body.String(), `"admin_required"`) {
+				t.Errorf("%d %s", rec.Code, rec.Body)
+			}
+		})
 	}
 }
