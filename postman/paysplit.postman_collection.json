@@ -1689,7 +1689,7 @@
                 }
               ]
             },
-            "description": "Returns the signed-in user's profile with the phone number masked, and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.\nClients resume onboarding at next_step; completed steps are never repeated."
+            "description": "Returns the signed-in user's profile with the phone number masked, the expected salary day with the next expected date (Lagos time, an estimate only), and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.\nClients resume onboarding at next_step; completed steps are never repeated."
           },
           "event": [
             {
@@ -1754,7 +1754,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"first_name\": \"Ada\",\n    \"last_name\": \"Lovelace\",\n    \"email\": \"ada@example.com\",\n    \"email_verified\": true,\n    \"role\": \"user\",\n    \"country\": \"NG\",\n    \"phone\": \"+234******4567\",\n    \"created_at\": \"2026-12-12T09:00:00Z\",\n    \"onboarding\": {\n      \"steps\": [\n        {\n          \"name\": \"email\",\n          \"done\": true\n        },\n        {\n          \"name\": \"profile\",\n          \"done\": true\n        },\n        {\n          \"name\": \"kyc\",\n          \"done\": false\n        },\n        {\n          \"name\": \"salary_account\",\n          \"done\": false\n        }\n      ],\n      \"next_step\": \"kyc\",\n      \"complete\": false\n    }\n  }\n}"
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"first_name\": \"Ada\",\n    \"last_name\": \"Lovelace\",\n    \"email\": \"ada@example.com\",\n    \"email_verified\": true,\n    \"role\": \"user\",\n    \"country\": \"NG\",\n    \"phone\": \"+234******4567\",\n    \"salary_day\": 25,\n    \"next_salary_date\": \"2026-12-25\",\n    \"created_at\": \"2026-12-12T09:00:00Z\",\n    \"onboarding\": {\n      \"steps\": [\n        {\n          \"name\": \"email\",\n          \"done\": true\n        },\n        {\n          \"name\": \"profile\",\n          \"done\": true\n        },\n        {\n          \"name\": \"kyc\",\n          \"done\": false\n        },\n        {\n          \"name\": \"salary_account\",\n          \"done\": false\n        }\n      ],\n      \"next_step\": \"kyc\",\n      \"complete\": false\n    }\n  }\n}"
             },
             {
               "name": "401 invalid_session",
@@ -1827,14 +1827,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"country\": \"NG\",\n  \"phone\": \"0803 123 4567\"\n}",
+              "raw": "{\n  \"country\": \"NG\",\n  \"phone\": \"0803 123 4567\",\n  \"salary_day\": 25\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nEvery change is recorded in the audit log with the names of the fields changed, never their values."
+            "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values."
           },
           "event": [
             {
@@ -1896,7 +1896,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"country\": \"NG\",\n  \"phone\": \"0803 123 4567\"\n}",
+                  "raw": "{\n  \"country\": \"NG\",\n  \"phone\": \"0803 123 4567\",\n  \"salary_day\": 25\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1913,7 +1913,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"first_name\": \"Ada\",\n    \"last_name\": \"Lovelace\",\n    \"email\": \"ada@example.com\",\n    \"email_verified\": true,\n    \"role\": \"user\",\n    \"country\": \"NG\",\n    \"phone\": \"+234******4567\",\n    \"created_at\": \"2026-12-12T09:00:00Z\",\n    \"onboarding\": {\n      \"steps\": [\n        {\n          \"name\": \"email\",\n          \"done\": true\n        },\n        {\n          \"name\": \"profile\",\n          \"done\": true\n        },\n        {\n          \"name\": \"kyc\",\n          \"done\": false\n        },\n        {\n          \"name\": \"salary_account\",\n          \"done\": false\n        }\n      ],\n      \"next_step\": \"kyc\",\n      \"complete\": false\n    }\n  }\n}"
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"first_name\": \"Ada\",\n    \"last_name\": \"Lovelace\",\n    \"email\": \"ada@example.com\",\n    \"email_verified\": true,\n    \"role\": \"user\",\n    \"country\": \"NG\",\n    \"phone\": \"+234******4567\",\n    \"salary_day\": 25,\n    \"next_salary_date\": \"2026-12-25\",\n    \"created_at\": \"2026-12-12T09:00:00Z\",\n    \"onboarding\": {\n      \"steps\": [\n        {\n          \"name\": \"email\",\n          \"done\": true\n        },\n        {\n          \"name\": \"profile\",\n          \"done\": true\n        },\n        {\n          \"name\": \"kyc\",\n          \"done\": false\n        },\n        {\n          \"name\": \"salary_account\",\n          \"done\": false\n        }\n      ],\n      \"next_step\": \"kyc\",\n      \"complete\": false\n    }\n  }\n}"
             },
             {
               "name": "400 invalid_input",
@@ -1947,7 +1947,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"country\": \"NG\",\n  \"phone\": \"0803 123 4567\"\n}",
+                  "raw": "{\n  \"country\": \"NG\",\n  \"phone\": \"0803 123 4567\",\n  \"salary_day\": 25\n}",
                   "options": {
                     "raw": {
                       "language": "json"
