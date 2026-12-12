@@ -40,6 +40,17 @@ func newDeviceMessage(userAgent string, at time.Time) string {
 // ForgotPassword emails a reset code at most once a minute and
 // maxCodesPerDay times a day. Unknown emails get the same nil.
 func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
+	return s.forgotPassword(ctx, email, contracts.RoleUser)
+}
+
+// AdminForgotPassword is ForgotPassword for admin accounts.
+func (s *AuthService) AdminForgotPassword(ctx context.Context, email string) error {
+	return s.forgotPassword(ctx, email, contracts.RoleAdmin)
+}
+
+// forgotPassword sends a code only to an account with the role; any other
+// email gets the same nil.
+func (s *AuthService) forgotPassword(ctx context.Context, email string, role contracts.Role) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	v := validator.NewValidator()
 	v.Check(email != "", "email", "Email is required")
@@ -58,6 +69,9 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 		if err != nil {
 			return err
 		}
+		if user.Role != role {
+			return nil
+		}
 		return s.sendCode(ctx, user.ID, contracts.TokenPasswordReset)
 	})
 	if err != nil {
@@ -70,6 +84,16 @@ func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 // email, so an unverified email becomes verified. Every session ends and
 // any lockout clears.
 func (s *AuthService) ResetPassword(ctx context.Context, in contracts.ResetPasswordInput) error {
+	return s.resetPassword(ctx, in, contracts.RoleUser)
+}
+
+// AdminResetPassword is ResetPassword for admin accounts.
+func (s *AuthService) AdminResetPassword(ctx context.Context, in contracts.ResetPasswordInput) error {
+	return s.resetPassword(ctx, in, contracts.RoleAdmin)
+}
+
+// resetPassword treats an account without the role like an unknown email.
+func (s *AuthService) resetPassword(ctx context.Context, in contracts.ResetPasswordInput, role contracts.Role) error {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	code := strings.TrimSpace(in.Code)
 	v := validator.NewValidator()
@@ -88,7 +112,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, in contracts.ResetPassw
 	err = s.uow.Do(ctx, func(ctx context.Context) error {
 		result = nil
 		user, err := s.store.GetUserByEmail(ctx, email)
-		if errors.Is(err, contracts.ErrUserNotFound) {
+		if errors.Is(err, contracts.ErrUserNotFound) || err == nil && user.Role != role {
 			result = contracts.ErrInvalidResetCode
 			return nil
 		}
@@ -114,7 +138,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, in contracts.ResetPassw
 			return err
 		}
 		if err := s.auditor.Record(ctx, contracts.AuditEvent{
-			ActorType: contracts.ActorUser, ActorID: user.ID, Action: "auth.password_reset",
+			ActorType: actorOf(user.Role), ActorID: user.ID, Action: "auth.password_reset",
 			EntityType: "user", EntityID: user.ID,
 		}); err != nil {
 			return err
@@ -173,7 +197,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, p contracts.Principal,
 			return err
 		}
 		if err := s.auditor.Record(ctx, contracts.AuditEvent{
-			ActorType: contracts.ActorUser, ActorID: user.ID, Action: "auth.password_changed",
+			ActorType: actorOf(user.Role), ActorID: user.ID, Action: "auth.password_changed",
 			EntityType: "user", EntityID: user.ID,
 		}); err != nil {
 			return err

@@ -60,7 +60,7 @@ func (s *AuthService) UpdateProfile(ctx context.Context, p contracts.Principal, 
 			return err
 		}
 		return s.auditor.Record(ctx, contracts.AuditEvent{
-			ActorType: contracts.ActorUser, ActorID: user.ID, Action: "auth.profile_updated",
+			ActorType: actorOf(user.Role), ActorID: user.ID, Action: "auth.profile_updated",
 			EntityType: "user", EntityID: user.ID,
 			Metadata: map[string]string{"fields": strings.Join(changed, ",")},
 		})

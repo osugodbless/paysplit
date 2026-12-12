@@ -526,7 +526,9 @@ func (e *env) postWith(t *testing.T, path, body, authorization string) *httptest
 func (e *env) send(t *testing.T, method, path, body, authorization string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
-	NewHandler(e.svc, e.svc, httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))).RegisterAuthRoutes(mux)
+	res := httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	NewHandler(e.svc, e.svc, res).RegisterAuthRoutes(mux)
+	(&AdminHandler{admin: e.svc, auth: e.svc, verifier: e.svc, res: res}).RegisterRoutes(mux)
 	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if authorization != "" {

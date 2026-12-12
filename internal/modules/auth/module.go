@@ -24,8 +24,9 @@ type Deps struct {
 }
 
 type Module struct {
-	httpHandler *Handler
-	service     *AuthService
+	httpHandler  *Handler
+	adminHandler *AdminHandler
+	service      *AuthService
 }
 
 func New(d Deps) *Module {
@@ -33,7 +34,8 @@ func New(d Deps) *Module {
 		store: &store{db: d.DB}, uow: d.UoW, hasher: d.Hasher,
 		notifier: d.Notifier, auditor: d.Auditor, clock: d.Clock, newID: d.IDs, newCode: randomCode, newToken: randomToken,
 	}
-	return &Module{httpHandler: NewHandler(s, s, d.Responder), service: s}
+	return &Module{httpHandler: NewHandler(s, s, d.Responder), service: s,
+		adminHandler: &AdminHandler{admin: s, auth: s, verifier: s, res: d.Responder}}
 }
 
 // SessionVerifier checks access tokens, for other modules' protected routes.
@@ -44,7 +46,11 @@ func (m *Module) Profiles() contracts.ProfileSource { return m.service }
 
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	m.httpHandler.RegisterAuthRoutes(mux)
+	m.adminHandler.RegisterRoutes(mux)
 }
+
+// Admins creates admin accounts, for the admin CLI.
+func (m *Module) Admins() contracts.AdminAuthService { return m.service }
 
 // NewDirectory gives other modules users' contact details. It needs only the
 // database, so modules that auth depends on can use it too.

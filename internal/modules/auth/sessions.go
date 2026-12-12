@@ -108,7 +108,7 @@ func (s *AuthService) startSession(ctx context.Context, user *contracts.User, no
 		return contracts.TokenPair{}, err
 	}
 	if err := s.auditor.Record(ctx, contracts.AuditEvent{
-		ActorType: contracts.ActorUser, ActorID: user.ID, Action: "auth.login",
+		ActorType: actorOf(user.Role), ActorID: user.ID, Action: "auth.login",
 		EntityType: "session", EntityID: familyID,
 	}); err != nil {
 		return contracts.TokenPair{}, err
@@ -125,6 +125,18 @@ func (s *AuthService) startSession(ctx context.Context, user *contracts.User, no
 // Refresh rotates a live refresh token. Presenting one that was already
 // rotated revokes the family, alerts the owner and still fails the call.
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contracts.TokenPair, error) {
+	return s.refresh(ctx, refreshToken, contracts.RoleUser)
+}
+
+// AdminRefresh is Refresh for admin sessions.
+func (s *AuthService) AdminRefresh(ctx context.Context, refreshToken string) (contracts.TokenPair, error) {
+	return s.refresh(ctx, refreshToken, contracts.RoleAdmin)
+}
+
+// refresh rotates a refresh token whose user has the role; any other
+// user's token is an invalid session, so neither kind of session can be
+// refreshed through the other's endpoint.
+func (s *AuthService) refresh(ctx context.Context, refreshToken string, role contracts.Role) (contracts.TokenPair, error) {
 	refreshToken = strings.TrimSpace(refreshToken)
 	if refreshToken == "" {
 		v := validator.NewValidator()
@@ -151,7 +163,17 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contrac
 			return err
 		}
 		err = s.store.LockUser(ctx, owner)
-		var sess *contracts.Session
+		var (
+			sess *contracts.Session
+			user *contracts.User
+		)
+		if err == nil {
+			user, err = s.store.GetUserByID(ctx, owner)
+		}
+		if err == nil && user.Role != role {
+			result = contracts.ErrInvalidSession
+			return nil
+		}
 		if err == nil {
 			sess, err = s.store.LockSessionByRefresh(ctx, hash)
 		}
@@ -234,7 +256,7 @@ func (s *AuthService) Logout(ctx context.Context, p contracts.Principal) error {
 			return err
 		}
 		return s.auditor.Record(ctx, contracts.AuditEvent{
-			ActorType: contracts.ActorUser, ActorID: p.UserID, Action: "auth.logout",
+			ActorType: actorOf(p.Role), ActorID: p.UserID, Action: "auth.logout",
 			EntityType: "session", EntityID: p.FamilyID,
 		})
 	})
@@ -253,7 +275,7 @@ func (s *AuthService) LogoutAll(ctx context.Context, p contracts.Principal) erro
 			return err
 		}
 		return s.auditor.Record(ctx, contracts.AuditEvent{
-			ActorType: contracts.ActorUser, ActorID: p.UserID, Action: "auth.logout_all",
+			ActorType: actorOf(p.Role), ActorID: p.UserID, Action: "auth.logout_all",
 			EntityType: "user", EntityID: p.UserID,
 		})
 	})

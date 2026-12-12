@@ -161,6 +161,18 @@ func checkName(v *validator.Validator, field, label, name string) {
 // ErrInvalidCredentials, so a lock doesn't reveal that the email exists. The
 // owner is alerted when the lock starts.
 func (s *AuthService) Login(ctx context.Context, email, password string) (*contracts.LoginResult, error) {
+	return s.login(ctx, email, password, contracts.RoleUser)
+}
+
+// AdminLogin is Login for admin accounts.
+func (s *AuthService) AdminLogin(ctx context.Context, email, password string) (*contracts.LoginResult, error) {
+	return s.login(ctx, email, password, contracts.RoleAdmin)
+}
+
+// login signs in an account with the role. The right password for an
+// account with another role is ErrInvalidCredentials, as a wrong one is,
+// so neither login reveals the other's accounts.
+func (s *AuthService) login(ctx context.Context, email, password string, role contracts.Role) (*contracts.LoginResult, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 
 	v := validator.NewValidator()
@@ -206,6 +218,9 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*contr
 		case !ok:
 			result = contracts.ErrInvalidCredentials
 			return s.loginFailed(ctx, user.ID, failures+1, now)
+		case user.Role != role:
+			result = contracts.ErrInvalidCredentials
+			return nil
 		}
 		if failures > 0 || lockedUntil != nil {
 			if err := s.store.SetLoginFailures(ctx, user.ID, 0, nil); err != nil {
@@ -252,4 +267,12 @@ func (s *AuthService) loginFailed(ctx context.Context, userID uuid.UUID, failure
 		UserID: userID, Type: contracts.NotifySecurityAlert, EventKey: "locked:" + until.UTC().Format(time.RFC3339Nano),
 		Data: map[string]string{"message": lockedMessage},
 	})
+}
+
+// actorOf is the audit actor type for a user with the role.
+func actorOf(role contracts.Role) contracts.ActorType {
+	if role == contracts.RoleAdmin {
+		return contracts.ActorAdmin
+	}
+	return contracts.ActorUser
 }
