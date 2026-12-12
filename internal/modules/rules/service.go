@@ -141,7 +141,7 @@ func (s *Service) CheckDestination(ctx context.Context, p contracts.Principal, t
 	}
 	out := contracts.RuleDestinationCheck{Destination: contracts.RuleDestination{Type: t, ID: id, Name: &name}, CanCreate: existing == nil}
 	if existing != nil {
-		out.Rule = &contracts.RuleRef{ID: existing.ID, Name: existing.Name}
+		out.Rule = ref(*existing)
 	}
 	return out, nil
 }
