@@ -200,3 +200,20 @@ func response(r rule, destName *string) contracts.RuleResponse {
 }
 
 func (s *Service) now() time.Time { return s.clock.Now().UTC().Truncate(time.Microsecond) }
+
+// ActiveRules returns the user's active rules in execution order.
+func (s *Service) ActiveRules(ctx context.Context, userID uuid.UUID) ([]contracts.RuleResponse, error) {
+	rs, err := s.store.active(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contracts.RuleResponse, 0, len(rs))
+	for _, r := range rs {
+		name, err := s.destinationName(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, response(r, name))
+	}
+	return out, nil
+}

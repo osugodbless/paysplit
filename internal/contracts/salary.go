@@ -38,3 +38,25 @@ type SalaryAccountResponse struct {
 	NextStep  *KYCNextStep `json:"next_step" extensions:"x-nullable"`
 	UpdatedAt *time.Time   `json:"updated_at" example:"2026-12-12T09:00:00Z" extensions:"x-nullable"`
 }
+
+// SalaryAccounts lets other modules read a user's salary account and the
+// incomes recorded on it.
+type SalaryAccounts interface {
+	Account(ctx context.Context, userID uuid.UUID) (SalaryAccountResponse, error)
+	// IncomeByReference returns the income recorded for a provider
+	// reference, or nil when none is.
+	IncomeByReference(ctx context.Context, reference string) (*SalaryIncome, error)
+}
+
+// SalaryIncome is a confirmed pay-in, credited to the salary account.
+type SalaryIncome struct {
+	ID     uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"`
+	UserID uuid.UUID `json:"user_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"`
+	// Kobo: 50000000 is ₦500,000.00.
+	Amount    int64     `json:"amount" example:"50000000"`
+	Reference string    `json:"reference" example:"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0"`
+	PaidAt    time.Time `json:"paid_at" example:"2026-12-12T09:00:05Z"`
+	// The ledger journal that credited the salary account.
+	JournalID  uuid.UUID `json:"journal_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0"`
+	RecordedAt time.Time `json:"recorded_at" example:"2026-12-12T09:00:06Z"`
+}

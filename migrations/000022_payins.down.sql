@@ -1,0 +1,1 @@
+DROP SCHEMA payins CASCADE;

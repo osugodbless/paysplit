@@ -207,6 +207,18 @@ definitions:
         maxLength: 100
         type: string
     type: object
+  contracts.CreatePayinRequest:
+    properties:
+      amount:
+        description: Kobo, from 10000 (₦100.00) to 1000000000 (₦10,000,000.00).
+        example: 50000000
+        maximum: 1000000000
+        minimum: 10000
+        type: integer
+      user_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+    type: object
   contracts.CreateRuleRequest:
     properties:
       amount:
@@ -492,6 +504,134 @@ definitions:
         example: profile
         type: string
     type: object
+  contracts.PayinBlock:
+    properties:
+      code:
+        example: payin_kyc_required
+        type: string
+      message:
+        example: this user hasn't passed identity verification
+        type: string
+    type: object
+  contracts.PayinEligibilityResponse:
+    properties:
+      active_rules:
+        description: The rules a confirmed pay-in would run, in execution order.
+        items:
+          $ref: '#/definitions/contracts.RuleResponse'
+        type: array
+      block:
+        allOf:
+        - $ref: '#/definitions/contracts.PayinBlock'
+        description: Null when eligible.
+        x-nullable: true
+      eligible:
+        example: true
+        type: boolean
+      kyc_status:
+        allOf:
+        - $ref: '#/definitions/contracts.KYCStatus'
+        example: approved
+      salary_account:
+        $ref: '#/definitions/contracts.SalaryAccountResponse'
+      user:
+        $ref: '#/definitions/contracts.PayinUser'
+    type: object
+  contracts.PayinListResponse:
+    properties:
+      payins:
+        description: Newest first, at most 50.
+        items:
+          $ref: '#/definitions/contracts.PayinResponse'
+        type: array
+    type: object
+  contracts.PayinResponse:
+    properties:
+      amount:
+        description: 'Kobo: 50000000 is ₦500,000.00.'
+        example: 50000000
+        type: integer
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0
+        type: string
+      income:
+        allOf:
+        - $ref: '#/definitions/contracts.SalaryIncome'
+        description: The recorded income; null until confirmed.
+        x-nullable: true
+      initiated_by:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e50
+        type: string
+      provider_status:
+        description: The provider's last answer to the charge, such as success.
+        example: success
+        type: string
+      reason:
+        description: Why it failed; empty otherwise.
+        example: ""
+        type: string
+      reference:
+        description: The provider reference; the income and its journal carry it too.
+        example: payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0
+        type: string
+      split:
+        allOf:
+        - $ref: '#/definitions/contracts.PayinSplit'
+        description: The split the income started; null until split runs exist for
+          it.
+        x-nullable: true
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.PayinStatus'
+        enum:
+        - processing
+        - confirmed
+        - failed
+        example: confirmed
+      updated_at:
+        example: "2026-12-12T09:00:04Z"
+        type: string
+      user_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+    type: object
+  contracts.PayinSplit:
+    properties:
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ed0
+        type: string
+      status:
+        example: successful
+        type: string
+    type: object
+  contracts.PayinStatus:
+    enum:
+    - processing
+    - confirmed
+    - failed
+    type: string
+    x-enum-varnames:
+    - PayinProcessing
+    - PayinConfirmed
+    - PayinFailed
+  contracts.PayinUser:
+    properties:
+      email:
+        example: ada@example.com
+        type: string
+      first_name:
+        example: Ada
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+      last_name:
+        example: Lovelace
+        type: string
+    type: object
   contracts.ProfileResponse:
     properties:
       country:
@@ -769,6 +909,32 @@ definitions:
     - SalaryAccountPending
     - SalaryAccountActive
     - SalaryAccountFailed
+  contracts.SalaryIncome:
+    properties:
+      amount:
+        description: 'Kobo: 50000000 is ₦500,000.00.'
+        example: 50000000
+        type: integer
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0
+        type: string
+      journal_id:
+        description: The ledger journal that credited the salary account.
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0
+        type: string
+      paid_at:
+        example: "2026-12-12T09:00:05Z"
+        type: string
+      recorded_at:
+        example: "2026-12-12T09:00:06Z"
+        type: string
+      reference:
+        example: payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0
+        type: string
+      user_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+    type: object
   contracts.SignupRequest:
     properties:
       confirm_password:
@@ -1153,6 +1319,21 @@ definitions:
       data:
         $ref: '#/definitions/contracts.NotificationPage'
     type: object
+  httpx.Envelope-contracts_PayinEligibilityResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.PayinEligibilityResponse'
+    type: object
+  httpx.Envelope-contracts_PayinListResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.PayinListResponse'
+    type: object
+  httpx.Envelope-contracts_PayinResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.PayinResponse'
+    type: object
   httpx.Envelope-contracts_ProfileResponse:
     properties:
       data:
@@ -1283,8 +1464,8 @@ host: localhost:8080
 info:
   contact: {}
   description: |-
-    Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.
-    Every body is a JSON envelope: {"data": ...} on success, {"error": {...}} on failure. Money is integer kobo.
+    PaySplit splits a user's salary into wallets and beneficiary transfers by rules. Payments run on Paystack in test mode only.
+    No real money moves for now.
   title: PaySplit API
   version: "1.0"
 paths:
@@ -1644,6 +1825,210 @@ paths:
       security:
       - BearerAuth: []
       summary: Update the admin's profile
+      tags:
+      - admin
+  /v1/admin/payins:
+    get:
+      description: The newest 50 pay-ins, from every admin, newest first; user_id
+        narrows them to one user. Each is processing, confirmed (with its income)
+        or failed (with a reason), as recorded; open one to check a processing pay-in
+        with Paystack.
+      operationId: listAdminPayins
+      parameters:
+      - description: Only this user's pay-ins
+        format: uuid
+        in: query
+        name: user_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_PayinListResponse'
+        "400":
+          description: invalid_input (see fields)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List test salary pay-ins
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Sends a test salary payment to an eligible user's salary account through Paystack, in test mode only: a test bank charge for the user's Paystack customer. No real money moves. Amount is kobo, from 10000 (₦100.00) to 1000000000 (₦10,000,000.00).
+        The pay-in comes back processing. It is confirmed only after Paystack's charge.success event reaches POST /v1/webhooks/paystack, the payment is verified with Paystack and the salary account records the income, exactly as for a real salary; follow it with GET /v1/admin/payins/{id}. A charge Paystack refuses or declines comes back failed with a reason.
+        Only for a user who passed identity verification and has an active salary account (422 payin_kyc_required or payin_no_salary_account). Needs an Idempotency-Key: a retry with the same key and body returns the first answer and starts no second payment. Audited as payin.initiated.
+      operationId: createAdminPayin
+      parameters:
+      - description: Unique per pay-in, 1 to 255 visible ASCII characters
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: The user and the amount
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.CreatePayinRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_PayinResponse'
+        "400":
+          description: invalid_input (see fields), malformed_body or idempotency_key_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: idempotency_in_progress
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: payin_kyc_required, payin_no_salary_account or idempotency_key_reused
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Start a test salary pay-in
+      tags:
+      - admin
+  /v1/admin/payins/{id}:
+    get:
+      description: One pay-in and what came of it. status is confirmed only once the
+        salary account has recorded the income, which is returned with its ledger
+        journal. A pay-in still processing is checked with Paystack first, so a declined
+        charge shows as failed. split is null until split runs exist for the income.
+      operationId: getAdminPayin
+      parameters:
+      - description: Pay-in id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_PayinResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: payin_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get a test salary pay-in
+      tags:
+      - admin
+  /v1/admin/users/{id}/payin-eligibility:
+    get:
+      description: |-
+        What an admin checks before a test salary pay-in: the user, their identity verification status, their salary account and the active split rules a confirmed pay-in would run, in execution order (destination, method, value, priority).
+        eligible is true only for a user who passed identity verification and has an active salary account; otherwise block says why (payin_kyc_required or payin_no_salary_account) and a pay-in for them is refused with the same code. Admin accounts are 404.
+      operationId: adminPayinEligibility
+      parameters:
+      - description: User id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_PayinEligibilityResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Review a user for a test pay-in
       tags:
       - admin
   /v1/auth/login:

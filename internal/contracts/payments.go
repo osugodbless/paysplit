@@ -97,3 +97,24 @@ var ErrAccountNotResolved = NewError(ErrBusinessRule, "account_not_resolved",
 	"we couldn't verify this account number with the bank; check the number and bank")
 
 var ErrPaymentNotFound = NewError(ErrNotFound, "payment_not_found", "the payment provider has no payment with this reference")
+
+// TestPayins charges a test-mode payment to a customer, so it arrives like
+// a salary pay-in: the provider sends its usual success event. Only a test
+// integration provides it.
+type TestPayins interface {
+	ChargeTestPayin(ctx context.Context, in TestPayinInput) (TestPayinResult, error)
+}
+
+type TestPayinInput struct {
+	// Email picks the provider customer, the owner of the salary account.
+	Email     string
+	Amount    int64
+	Reference string
+}
+
+type TestPayinResult struct {
+	Reference string
+	// Status is the provider's last answer: success once it is paid;
+	// failed, or a step that needs a person, otherwise.
+	Status string
+}

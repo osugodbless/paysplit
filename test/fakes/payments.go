@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 )
@@ -17,14 +18,16 @@ var _ contracts.PaymentProvider = (*PaymentProvider)(nil)
 // ("ListBanks", "ResolveAccount", "CreateRecipient", "OpenDedicatedAccount",
 // "VerifyTransaction").
 type PaymentProvider struct {
-	mu         sync.Mutex
-	Banks      []contracts.Bank
-	Accounts   map[string]string
-	Fail       func(op string) error
-	recipients map[string]contracts.Recipient
-	dedicated  map[string]contracts.DedicatedAccount
-	payments   map[string]contracts.Transaction
-	calls      []string
+	mu       sync.Mutex
+	Banks    []contracts.Bank
+	Accounts map[string]string
+	Fail     func(op string) error
+	// ChargeStatus, when set, is ChargeTestPayin's answer.
+	ChargeStatus string
+	recipients   map[string]contracts.Recipient
+	dedicated    map[string]contracts.DedicatedAccount
+	payments     map[string]contracts.Transaction
+	calls        []string
 }
 
 // NewPaymentProvider knows two banks and one account at each.
@@ -151,4 +154,33 @@ func (p *PaymentProvider) VerifyTransaction(_ context.Context, reference string)
 		return contracts.Transaction{}, contracts.ErrPaymentNotFound
 	}
 	return t, nil
+}
+
+// ChargeTestPayin pays like Paystack's test bank: the payment is known to
+// VerifyTransaction at once, for the customer with this email (a new
+// customer when the email has no dedicated account). ChargeStatus, when
+// set, is answered instead and records nothing.
+func (p *PaymentProvider) ChargeTestPayin(_ context.Context, in contracts.TestPayinInput) (contracts.TestPayinResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("ChargeTestPayin"); err != nil {
+		return contracts.TestPayinResult{}, err
+	}
+	if in.Email == "" || in.Amount <= 0 || in.Reference == "" {
+		return contracts.TestPayinResult{}, contracts.ErrInvalidInput
+	}
+	if p.ChargeStatus != "" {
+		return contracts.TestPayinResult{Reference: in.Reference, Status: p.ChargeStatus}, nil
+	}
+	code := "CUS_fakecharge"
+	if a, ok := p.dedicated[in.Email]; ok {
+		code = a.CustomerCode
+	}
+	if p.payments == nil {
+		p.payments = map[string]contracts.Transaction{}
+	}
+	paid := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	p.payments[in.Reference] = contracts.Transaction{Reference: in.Reference, ProviderID: int64(len(p.payments) + 1),
+		Status: contracts.TransactionSucceeded, Amount: in.Amount, Currency: "NGN", Channel: "bank", CustomerCode: code, PaidAt: &paid}
+	return contracts.TestPayinResult{Reference: in.Reference, Status: contracts.TransactionSucceeded}, nil
 }

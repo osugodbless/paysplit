@@ -109,3 +109,21 @@ func (s *store) insertIncome(ctx context.Context, in income) error {
 	}
 	return nil
 }
+
+// incomeByReference returns the income recorded for a provider reference,
+// or nil.
+func (s *store) incomeByReference(ctx context.Context, reference string) (*income, error) {
+	var in income
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT id, user_id, provider_reference, provider_transaction_id, amount, currency, channel, paid_at, journal_id, created_at
+		  FROM salary.incomes WHERE provider_reference = $1`, reference).
+		Scan(&in.ID, &in.UserID, &in.Reference, &in.TransactionID, &in.Amount, &in.Currency, &in.Channel, &in.PaidAt,
+			&in.JournalID, &in.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("income by reference: %w", err)
+	}
+	return &in, nil
+}

@@ -17,6 +17,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/kyc"
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
+	"github.com/osugodbless/paysplit/internal/modules/payins"
 	"github.com/osugodbless/paysplit/internal/modules/rules"
 	"github.com/osugodbless/paysplit/internal/modules/salary"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
@@ -110,8 +111,21 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		return wired{}, fmt.Errorf("wire salary pay-ins: %w", err)
 	}
 
+	// The Paystack client only ever holds a test key, so it can charge test
+	// pay-ins.
+	charges, ok := payments.(contracts.TestPayins)
+	if payments != nil && !ok {
+		return wired{}, fmt.Errorf("wire pay-ins: the payment provider can't charge test pay-ins")
+	}
+	testPayins := payins.New(payins.Deps{
+		DB: pool, UoW: uow, Profiles: accounts.Profiles(), Eligibility: verification.Eligibility(),
+		Salary: salaries.Accounts(), Rules: splitRules.Reader(), Charges: charges, Payments: payments,
+		Idempotency: keys.Middleware(), Auditor: auditor, Clock: clk, IDs: ids,
+		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
+	})
+
 	return wired{
-		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
+		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, testPayins, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run},
 	}, nil
 }
