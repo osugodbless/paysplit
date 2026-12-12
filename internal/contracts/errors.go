@@ -132,3 +132,6 @@ var (
 	ErrLiveTokenExists = NewError(ErrConflict, "live_token_exists", "a live token already exists")
 	ErrSessionNotFound = NewError(ErrNotFound, "session_not_found", "session not found")
 )
+
+// Notification errors. Another user's notification is not found either.
+var ErrNotificationNotFound = NewError(ErrNotFound, "notification_not_found", "notification not found")
