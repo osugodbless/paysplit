@@ -1,0 +1,141 @@
+package rules
+
+import (
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/internal/platform/validator"
+)
+
+type Handler struct {
+	service  *Service
+	verifier contracts.SessionVerifier
+	res      *httpx.Responder
+}
+
+// handleCreate godoc
+//
+//	@Summary		Create a split rule
+//	@ID				createRule
+//	@Description	Saves a draft rule sending part of each salary to one of the caller's wallets or beneficiaries. A draft never executes; it runs only once activated.
+//	@Description	method fixed takes amount in kobo (5000000 is ₦50,000.00); method percentage takes basis_points of the original salary (2500 is 25%), and the caller's percentage rules can't add up to more than 10000 (100%). Priority 1 runs first and 10 last; equal priorities run the older rule first.
+//	@Description	A wallet or beneficiary has at most one rule: a second gets 409 rule_exists, so change the existing rule instead. GET /v1/rules/destination finds it. A user has at most 50 rules. Creating rules doesn't need identity verification; activating them will.
+//	@Tags			rules
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		contracts.CreateRuleRequest	true	"The new rule"
+//	@Success		201		{object}	httpx.Envelope[contracts.RuleResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404		{object}	httpx.ErrorEnvelope	"wallet_not_found or beneficiary_not_found: not the caller's, or deleted"
+//	@Failure		409		{object}	httpx.ErrorEnvelope	"rule_exists"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		422		{object}	httpx.ErrorEnvelope	"rule_percentages_over_100 or too_many_rules"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules [post]
+func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
+	var req contracts.CreateRuleRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	rule, err := h.service.Create(r.Context(), p, req)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/v1/rules/"+rule.ID.String())
+	h.res.Data(w, r, http.StatusCreated, rule)
+}
+
+// handleList godoc
+//
+//	@Summary		List split rules
+//	@ID				listRules
+//	@Description	The caller's rules in execution order: priority 1 first, then the older rule first within a priority. A destination's name is null once it is deleted.
+//	@Tags			rules
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	httpx.Envelope[contracts.RuleListResponse]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules [get]
+func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
+	p, _ := httpx.PrincipalFrom(r.Context())
+	out, err := h.service.List(r.Context(), p)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}
+
+// handleGet godoc
+//
+//	@Summary		Get a split rule
+//	@ID				getRule
+//	@Description	One of the caller's rules. Another user's rule is 404, as a missing one is.
+//	@Tags			rules
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Rule id"	format(uuid)
+//	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/{id} [get]
+func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrRuleNotFound)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	rule, err := h.service.Get(r.Context(), p, id)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, rule)
+}
+
+// handleDestination godoc
+//
+//	@Summary		Check a destination for a new rule
+//	@ID				checkRuleDestination
+//	@Description	For a rule form opened from a wallet or beneficiary: confirms the destination is the caller's and returns its name so the form starts with it chosen. can_create is false when it already has a rule, which is returned to change instead.
+//	@Tags			rules
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			type	query		string	true	"Destination type"			Enums(wallet, beneficiary)
+//	@Param			id		query		string	true	"Wallet or beneficiary id"	format(uuid)
+//	@Success		200		{object}	httpx.Envelope[contracts.RuleDestinationCheck]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404		{object}	httpx.ErrorEnvelope	"wallet_not_found or beneficiary_not_found"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/destination [get]
+func (h *Handler) handleDestination(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	id, err := uuid.Parse(q.Get("id"))
+	if err != nil {
+		h.res.Error(w, r, validator.NewValidatorError(map[string]string{"id": "id must be a wallet or beneficiary id"}))
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	out, err := h.service.CheckDestination(r.Context(), p, contracts.RuleDestinationType(q.Get("type")), id)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}

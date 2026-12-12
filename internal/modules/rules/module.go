@@ -1,0 +1,42 @@
+// Package rules owns split rules: which wallet or beneficiary gets how much
+// of each salary, and in what order.
+package rules
+
+import (
+	"net/http"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/database"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
+)
+
+type Deps struct {
+	DB            database.Querier
+	UoW           contracts.UnitOfWork
+	Wallets       contracts.Wallets
+	Beneficiaries contracts.Beneficiaries
+	Auditor       contracts.Auditor
+	Clock         contracts.Clock
+	IDs           contracts.IDGenerator
+	Verifier      contracts.SessionVerifier
+	Responder     *httpx.Responder
+}
+
+type Module struct {
+	service *Service
+	handler *Handler
+}
+
+func New(d Deps) *Module {
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, wallets: d.Wallets, beneficiaries: d.Beneficiaries,
+		auditor: d.Auditor, clock: d.Clock, ids: d.IDs}
+	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
+}
+
+func (m *Module) RegisterRoutes(mux httpx.Routes) {
+	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
+	mux.Handle("POST /v1/rules", authed(http.HandlerFunc(m.handler.handleCreate)))
+	mux.Handle("GET /v1/rules", authed(http.HandlerFunc(m.handler.handleList)))
+	mux.Handle("GET /v1/rules/destination", authed(http.HandlerFunc(m.handler.handleDestination)))
+	mux.Handle("GET /v1/rules/{id}", authed(http.HandlerFunc(m.handler.handleGet)))
+}
