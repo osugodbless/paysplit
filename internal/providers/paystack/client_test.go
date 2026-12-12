@@ -1,0 +1,264 @@
+package paystack
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/test/fakes"
+)
+
+var start = time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+
+const testKey = "sk_test_0000000000000000"
+
+// newClient points a client at handler instead of Paystack.
+func newClient(t *testing.T, handler http.HandlerFunc) (*Client, *fakes.Clock) {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	clk := fakes.NewClock(start)
+	c, err := New(testKey, clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.baseURL = srv.URL
+	return c, clk
+}
+
+func reply(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, body)
+}
+
+func TestNewRefusesLiveKeys(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"", "sk_live_123", "pk_test_123", "SK_TEST_123", "sk_test"} {
+		if _, err := New(key, fakes.NewClock(start)); err == nil {
+			t.Errorf("New(%q) accepted the key", key)
+		}
+	}
+}
+
+func TestAllowlistIsEnforced(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) { calls.Add(1); reply(w, 200, `{"status":true}`) })
+	for _, ep := range [][2]string{{"POST", "/transfer"}, {"GET", "/transaction"}, {"DELETE", "/transferrecipient"}, {"GET", "/bank/"}} {
+		if _, err := c.do(t.Context(), ep[0], ep[1], nil, nil); !errors.Is(err, errNotAllowed) {
+			t.Errorf("%s %s: %v", ep[0], ep[1], err)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Errorf("%d requests reached the server", calls.Load())
+	}
+}
+
+// TestAllowlistMatchesDocs keeps the allowlist and the endpoint record in
+// docs/integrations/paystack-endpoints.md the same.
+func TestAllowlistMatchesDocs(t *testing.T) {
+	t.Parallel()
+	doc, err := os.ReadFile("../../../docs/integrations/paystack-endpoints.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := regexp.MustCompile(`(?m)^\| (GET|POST|PUT|DELETE|PATCH) \| (/\S*) \|`)
+	var documented []string
+	for _, m := range row.FindAllStringSubmatch(string(doc), -1) {
+		documented = append(documented, m[1]+" "+m[2])
+	}
+	var allowed []string
+	for ep := range allowlist {
+		allowed = append(allowed, ep)
+	}
+	slices.Sort(documented)
+	slices.Sort(allowed)
+	if !slices.Equal(documented, allowed) {
+		t.Errorf("documented %v, allowlisted %v", documented, allowed)
+	}
+}
+
+func TestListBanks(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	c, clk := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != "GET" || r.URL.Path != "/bank" || r.Header.Get("Authorization") != "Bearer "+testKey {
+			t.Errorf("request %s %s auth %q", r.Method, r.URL.Path, r.Header.Get("Authorization"))
+		}
+		q := r.URL.Query()
+		if q.Get("country") != "nigeria" || q.Get("currency") != "NGN" || q.Get("use_cursor") != "true" || q.Get("perPage") != "100" {
+			t.Errorf("query %v", q)
+		}
+		bank := func(name, code string, extra string) string {
+			return fmt.Sprintf(`{"name":%q,"code":%q,"active":true,"is_deleted":false,"supports_transfer":true,"currency":"NGN","type":"nuban"%s}`, name, code, extra)
+		}
+		switch q.Get("next") {
+		case "":
+			reply(w, 200, `{"status":true,"message":"Banks retrieved","data":[`+
+				bank("Zenith Bank", "057", "")+`,`+bank("Access Bank", "044", "")+`,`+
+				bank("Closed Bank", "999", `,"active":false`)+`,`+bank("Deleted Bank", "998", `,"is_deleted":true`)+`,`+
+				bank("Pay Only", "997", `,"supports_transfer":false`)+`],"meta":{"next":"cGFnZTI=","previous":null,"perPage":100}}`)
+		case "cGFnZTI=":
+			reply(w, 200, `{"status":true,"message":"Banks retrieved","data":[`+
+				bank("Guaranty Trust Bank", "058", "")+`,`+bank("Access Bank", "044", "")+`],"meta":{"next":null,"previous":"x","perPage":100}}`)
+		default:
+			t.Errorf("unexpected cursor %q", q.Get("next"))
+		}
+	})
+	want := []contracts.Bank{{Name: "Access Bank", Code: "044"}, {Name: "Guaranty Trust Bank", Code: "058"}, {Name: "Zenith Bank", Code: "057"}}
+	got, err := c.ListBanks(t.Context())
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("ListBanks = %v, %v; want %v", got, err, want)
+	}
+	got[0].Name = "changed by the caller"
+	if again, _ := c.ListBanks(t.Context()); again[0].Name != "Access Bank" || calls.Load() != 2 {
+		t.Errorf("cached list: %v after %d calls", again, calls.Load())
+	}
+	clk.Advance(bankCacheTTL)
+	if _, err := c.ListBanks(t.Context()); err != nil || calls.Load() != 4 {
+		t.Errorf("refresh after the TTL: %v after %d calls", err, calls.Load())
+	}
+}
+
+func TestListBanksFailures(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"server error", 500, `{"status":false,"message":"oops"}`},
+		{"status false", 200, `{"status":false,"message":"nope"}`},
+		{"not json", 502, `<html>bad gateway</html>`},
+		{"bad data", 200, `{"status":true,"data":{"not":"a list"}}`},
+	}
+	for _, tt := range tests {
+		c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) { reply(w, tt.status, tt.body) })
+		if banks, err := c.ListBanks(t.Context()); err == nil || banks != nil || contracts.KindOf(err) != nil {
+			t.Errorf("%s: %v, %v; want a retryable error", tt.name, banks, err)
+		}
+	}
+	endless, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		reply(w, 200, `{"status":true,"data":[],"meta":{"next":"again"}}`)
+	})
+	if _, err := endless.ListBanks(t.Context()); err == nil || !strings.Contains(err.Error(), "pages") {
+		t.Errorf("endless cursor: %v", err)
+	}
+}
+
+func TestResolveAccount(t *testing.T) {
+	t.Parallel()
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch {
+		case r.URL.Path != "/bank/resolve":
+			t.Errorf("path %s", r.URL.Path)
+		case q.Get("account_number") == "0022728151" && q.Get("bank_code") == "063":
+			reply(w, 200, `{"status":true,"message":"Account number resolved","data":{"account_number":"0022728151","account_name":"WES GIBBONS"}}`)
+		case q.Get("account_number") == "0000000000":
+			reply(w, 422, `{"status":false,"message":"Could not resolve account name. Check parameters or try again.","type":"validation_error","code":"invalid_bank_code"}`)
+		case q.Get("account_number") == "1111111111":
+			reply(w, 401, `{"status":false,"message":"Invalid key"}`)
+		case q.Get("account_number") == "2222222222":
+			reply(w, 429, `{"status":false,"message":"slow down"}`)
+		default:
+			reply(w, 503, `{"status":false,"message":"down"}`)
+		}
+	})
+	got, err := c.ResolveAccount(t.Context(), "0022728151", "063")
+	if err != nil || got != (contracts.ResolvedAccount{AccountNumber: "0022728151", AccountName: "WES GIBBONS"}) {
+		t.Fatalf("resolve: %+v, %v", got, err)
+	}
+	tests := []struct {
+		account   string
+		permanent bool
+		sentinel  error
+	}{
+		{"0000000000", true, contracts.ErrAccountNotResolved},
+		{"1111111111", false, nil},
+		{"2222222222", false, nil},
+		{"3333333333", false, nil},
+	}
+	for _, tt := range tests {
+		_, err := c.ResolveAccount(t.Context(), tt.account, "058")
+		if err == nil || (contracts.KindOf(err) != nil) != tt.permanent || (tt.sentinel != nil && !errors.Is(err, tt.sentinel)) {
+			t.Errorf("%s: %v", tt.account, err)
+		}
+		if err != nil && strings.Contains(err.Error(), tt.account) {
+			t.Errorf("%s: the error leaks the account number: %v", tt.account, err)
+		}
+	}
+	if _, err := c.ResolveAccount(t.Context(), "", "058"); !errors.Is(err, contracts.ErrInvalidInput) {
+		t.Errorf("no account number: %v", err)
+	}
+}
+
+func TestCreateRecipient(t *testing.T) {
+	t.Parallel()
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/transferrecipient" || r.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("request %s %s %q", r.Method, r.URL.Path, r.Header.Get("Content-Type"))
+		}
+		var got map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Error(err)
+		}
+		want := map[string]string{"type": "nuban", "name": "Tolu Robert", "account_number": "01000000010", "bank_code": "058", "currency": "NGN", "description": "Rent"}
+		if got["account_number"] == "9999999999" {
+			reply(w, 400, `{"status":false,"message":"Account number is invalid"}`)
+			return
+		}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("body %s = %q, want %q", k, got[k], v)
+			}
+		}
+		reply(w, 201, `{"status":true,"message":"Transfer recipient created successfully","data":{"active":true,"createdAt":"2021-11-05T11:27:53.131Z","currency":"NGN","domain":"test","id":20317609,"integration":463433,"name":"Tolu Robert","recipient_code":"RCP_m7ljkv8leesep7p","type":"nuban","updatedAt":"2021-11-05T11:27:53.131Z","is_deleted":false,"details":{"authorization_code":null,"account_number":"01000000010","account_name":"Tolu Robert","bank_code":"058","bank_name":"Guaranty Trust Bank"}}}`)
+	})
+	got, err := c.CreateRecipient(t.Context(), contracts.RecipientInput{Name: "Tolu Robert", AccountNumber: "01000000010", BankCode: "058", Description: "Rent"})
+	want := contracts.Recipient{Code: "RCP_m7ljkv8leesep7p", AccountName: "Tolu Robert", AccountNumber: "01000000010", BankCode: "058", BankName: "Guaranty Trust Bank"}
+	if err != nil || got != want {
+		t.Fatalf("create: %+v, %v", got, err)
+	}
+	if _, err := c.CreateRecipient(t.Context(), contracts.RecipientInput{Name: "X", AccountNumber: "9999999999", BankCode: "058"}); !errors.Is(err, contracts.ErrAccountNotResolved) {
+		t.Errorf("refused account: %v", err)
+	}
+	if _, err := c.CreateRecipient(t.Context(), contracts.RecipientInput{AccountNumber: "1", BankCode: "058"}); !errors.Is(err, contracts.ErrInvalidInput) {
+		t.Errorf("no name: %v", err)
+	}
+}
+
+func TestMissingRecipientCodeIsAnError(t *testing.T) {
+	t.Parallel()
+	c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		reply(w, 200, `{"status":true,"data":{"name":"X","details":{}}}`)
+	})
+	if _, err := c.CreateRecipient(t.Context(), contracts.RecipientInput{Name: "X", AccountNumber: "1", BankCode: "058"}); err == nil {
+		t.Error("accepted a recipient without a code")
+	}
+}
+
+func TestTransportErrorsDontLeakTheQuery(t *testing.T) {
+	t.Parallel()
+	c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {})
+	srv := httptest.NewServer(http.NotFoundHandler())
+	c.baseURL = srv.URL
+	srv.Close()
+	_, err := c.ResolveAccount(t.Context(), "0123456789", "058")
+	if err == nil || contracts.KindOf(err) != nil || strings.Contains(err.Error(), "0123456789") {
+		t.Errorf("unreachable server: %v", err)
+	}
+}
