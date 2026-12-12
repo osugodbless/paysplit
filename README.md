@@ -178,6 +178,10 @@ Every route, health checks included, is under `/v1/`. The API refuses to start i
 - Percentage rules: `basis_points` of the original confirmed salary (e.g. `2500` is 25%)
 - Percentage calculation base does not reduce after higher-priority rule executes
 - Draft rules never run; creating one doesn't need identity verification
+- Lifecycle: draft → `POST /v1/rules/{id}/activate` → active ⇄ `pause` / `resume` → paused. Activating and resuming need identity verification (`403 kyc_required`) and the rule's wallet or beneficiary still there (`422 rule_destination_deleted`). Pausing never needs verification. Repeating a move changes nothing; any other move is `409 rule_status_conflict`
+- `DELETE /v1/rules/{id}` — removes a rule in any status; it stops running and frees its destination for a new rule. The row and audit trail stay for splits that ran it
+- An active rule blocks deleting its wallet or beneficiary (`422 wallet_in_use` / `beneficiary_in_use`); pause or delete the rule first
+- `GET /v1/rules?status=active` — filter by `draft`, `active` or `paused`; leave it out for all
 - `PATCH /v1/rules/{id}/priority` — move a rule; within a priority the older rule still runs first
 - `POST /v1/rules/preview` — try your rules on a salary amount (`include_drafts` adds drafts; paused rules are left out). Nothing is saved:
 
