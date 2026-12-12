@@ -482,7 +482,7 @@ func TestStoreRevokeUserSessions(t *testing.T) {
 	}
 }
 
-func TestConcurrentRefreshesOfOneTokenRotateOnce(t *testing.T) {
+func TestConcurrentRetriesOfOneRefreshTokenAllSucceed(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{2, 6} {
 		t.Run(strconv.Itoa(n), func(t *testing.T) {
@@ -507,29 +507,25 @@ func TestConcurrentRefreshesOfOneTokenRotateOnce(t *testing.T) {
 				wg.Go(func() { _, errs[i] = svc.Refresh(t.Context(), got.Tokens.RefreshToken) })
 			}
 			wg.Wait()
-			ok := 0
 			for i, err := range errs {
-				switch err {
-				case nil:
-					ok++
-				case contracts.ErrInvalidSession:
-				default:
+				if err != nil {
 					t.Errorf("refresh %d = %v", i, err)
 				}
 			}
-			// One rotation wins. The next call waits for it, sees a reuse and
-			// revokes the family; any later call finds it revoked.
-			var rows, live, reuses int
-			if err := pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL) FROM auth.sessions`).Scan(&rows, &live); err != nil {
+			// One call rotates; the others wait for it and are retries within
+			// the grace period, each getting its own pair.
+			var rows, rotated, live int
+			if err := pool.QueryRow(t.Context(), `SELECT count(*), count(rotated_at), count(*) FILTER (WHERE revoked_at IS NULL AND rotated_at IS NULL) FROM auth.sessions`).Scan(&rows, &rotated, &live); err != nil {
 				t.Fatal(err)
 			}
+			reuses := 0
 			for _, ev := range svc.auditor.(*fakes.Auditor).Events() {
 				if ev.Action == "auth.refresh_token_reused" {
 					reuses++
 				}
 			}
-			if ok != 1 || rows != 2 || live != 0 || reuses != 1 {
-				t.Errorf("successes %d, sessions %d, live %d, reuses %d; want 1, 2, 0 and 1", ok, rows, live, reuses)
+			if rows != n+1 || rotated != 1 || live != n || reuses != 0 {
+				t.Errorf("sessions %d, rotated %d, live %d, reuses %d; want %d, 1, %d and 0", rows, rotated, live, reuses, n+1, n)
 			}
 		})
 	}

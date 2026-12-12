@@ -58,6 +58,9 @@ type AuthStore interface {
 	// ErrSessionNotFound.
 	LockSessionByRefresh(ctx context.Context, refreshHash []byte) (*Session, error)
 	MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Time) error
+	// ReplacementRotated reports whether any session that replaced the
+	// given one has been rotated in turn.
+	ReplacementRotated(ctx context.Context, id uuid.UUID) (bool, error)
 	RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error
 	RevokeUserSessions(ctx context.Context, userID uuid.UUID, at time.Time) error
 	// PrincipalByAccess returns the caller for a live, unexpired access

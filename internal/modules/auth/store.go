@@ -221,6 +221,16 @@ func (s *store) MarkSessionRotated(ctx context.Context, id uuid.UUID, at time.Ti
 	return nil
 }
 
+func (s *store) ReplacementRotated(ctx context.Context, id uuid.UUID) (bool, error) {
+	var rotated bool
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM auth.sessions WHERE parent_id = $1 AND rotated_at IS NOT NULL)`, id).Scan(&rotated)
+	if err != nil {
+		return false, fmt.Errorf("check replacement: %w", err)
+	}
+	return rotated, nil
+}
+
 func (s *store) RevokeFamily(ctx context.Context, familyID uuid.UUID, at time.Time) error {
 	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		UPDATE auth.sessions SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL`, familyID, at)

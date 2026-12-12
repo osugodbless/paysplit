@@ -19,6 +19,10 @@ import (
 const (
 	accessTTL  = 15 * time.Minute
 	refreshTTL = 30 * 24 * time.Hour
+	// refreshGrace is how long a rotated refresh token still works for a
+	// client that lost the response, as long as the token that replaced it
+	// is unused.
+	refreshGrace = 30 * time.Second
 	// maxTokenLen bounds tokens before hashing; real ones are 43 characters.
 	maxTokenLen = 128
 )
@@ -151,6 +155,14 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contrac
 			result = contracts.ErrInvalidSession
 			return nil
 		case sess.RotatedAt != nil:
+			retry, err := s.isRetry(ctx, sess, now)
+			if err != nil || retry {
+				// A retry gets a new pair beside the one it lost.
+				if err == nil {
+					pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, &sess.ID, now, sess.RefreshExpiresAt)
+				}
+				return err
+			}
 			result = contracts.ErrInvalidSession
 			return s.refreshReused(ctx, sess, now)
 		}
@@ -170,6 +182,17 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contrac
 		return contracts.TokenPair{}, fmt.Errorf("refresh: %w", err)
 	}
 	return pair, result
+}
+
+// isRetry reports whether a rotated refresh token is a client retrying its
+// latest refresh: within refreshGrace of the rotation, and before the token
+// that replaced it was itself used. Anything else is reuse.
+func (s *AuthService) isRetry(ctx context.Context, sess *contracts.Session, now time.Time) (bool, error) {
+	if !now.Before(sess.RotatedAt.Add(refreshGrace)) {
+		return false, nil
+	}
+	replaced, err := s.store.ReplacementRotated(ctx, sess.ID)
+	return !replaced, err
 }
 
 func (s *AuthService) refreshReused(ctx context.Context, sess *contracts.Session, now time.Time) error {

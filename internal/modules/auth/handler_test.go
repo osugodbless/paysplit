@@ -249,6 +249,7 @@ func TestHandleRefresh(t *testing.T) {
 		next.TokenType != "Bearer" || next.RefreshToken == first.RefreshToken || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("refresh: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
+	e.clock.Advance(refreshGrace)
 	if again := e.post(t, "/v1/auth/refresh", `{"refresh_token":"`+first.RefreshToken+`"}`); again.Code != http.StatusUnauthorized ||
 		decode(t, again.Body.Bytes()).Error.Code != "invalid_session" {
 		t.Errorf("reused refresh: %d %s", again.Code, again.Body)
