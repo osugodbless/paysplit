@@ -278,6 +278,16 @@ Every money movement is a journal in the double-entry ledger (`internal/modules/
 - **Reverse** posts the opposite of a journal under a new reference, once (`409 journal_already_reversed` after that). History is never edited.
 - The database enforces the rules too: a deferred trigger rejects at commit any journal that doesn't sum to zero or has fewer than two entries; journals and entries can't be updated, deleted or truncated; accounts can't be deleted and only their name and balance change; a user account's balance can't go below zero.
 
+## Paystack
+
+PaySplit runs on Paystack test mode only: it refuses to start with a key that is not `sk_test_...`, and the client in `internal/providers/paystack` refuses one as well.
+
+The client calls only the endpoints recorded in [docs/integrations/paystack-endpoints.md](docs/integrations/paystack-endpoints.md): list banks, resolve an account number, and create a transfer recipient. Anything else is refused before a request is sent, and a gate test fails if the allowlist and that record differ. Gate tests never call Paystack: they run the client against `httptest` servers, and modules use the in-memory `fakes.PaymentProvider`.
+
+- `ListBanks` returns active NGN NUBAN banks that accept transfers, sorted by name, and keeps the list for six hours.
+- `ResolveAccount` and `CreateRecipient` turn a Paystack refusal (a 4xx other than 401, 403 and 429) into `422 account_not_resolved`. Any other failure may succeed on retry.
+- Errors never carry account numbers: transport errors drop the request URL.
+
 ## Audit log
 
 Sensitive actions are recorded in `audit.audit_logs` through `contracts.Auditor` (the `audit` module): sensitive user operations, and admin access, settings changes and actions.
