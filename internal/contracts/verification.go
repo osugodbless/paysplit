@@ -2,25 +2,36 @@ package contracts
 
 import "context"
 
-// IdentityRecord is what PaySplit keeps from an identity lookup: the names
-// registered to the number. Every other field the provider returns is
-// discarded.
-type IdentityRecord struct {
+// IdentityClaim is a user's claim that an identity number is theirs.
+type IdentityClaim struct {
+	// Method is KYCMethodBVN or KYCMethodNIN.
+	Method string
+	// Identifier is the 11-digit BVN or NIN.
+	Identifier string
 	FirstName  string
-	MiddleName string
 	LastName   string
 }
 
-// VerificationProvider looks identities up with one provider. method is
-// KYCMethodBVN or KYCMethodNIN, identifier is 11 digits. An error of a
-// contracts kind is permanent; anything else may pass on retry.
-type VerificationProvider interface {
-	LookupIdentity(ctx context.Context, method, identifier string) (IdentityRecord, error)
+// IdentityMatch is the provider's answer. It carries no data from the
+// provider's record, only whether the claimed names match it.
+type IdentityMatch struct {
+	FirstName bool
+	LastName  bool
 }
 
-// IdentityVerifier sends a lookup to the provider for the user's country.
+// Matched reports whether both names match the record.
+func (m IdentityMatch) Matched() bool { return m.FirstName && m.LastName }
+
+// VerificationProvider checks identity claims with one provider. No record
+// for the number is ErrIdentityNotFound. An error of a contracts kind is
+// permanent; anything else may pass on retry.
+type VerificationProvider interface {
+	VerifyIdentity(ctx context.Context, claim IdentityClaim) (IdentityMatch, error)
+}
+
+// IdentityVerifier sends a claim to the provider for the user's country.
 type IdentityVerifier interface {
-	LookupIdentity(ctx context.Context, country, method, identifier string) (IdentityRecord, error)
+	VerifyIdentity(ctx context.Context, country string, claim IdentityClaim) (IdentityMatch, error)
 }
 
 var (
