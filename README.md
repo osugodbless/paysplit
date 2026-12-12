@@ -14,6 +14,10 @@ The API reads environment variables, plus a `.env` file in the working directory
 | `APP_VERSION` | no | `1.0.0` | |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
 | `CORS_ALLOWED_ORIGINS` | no | none | Comma-separated browser origins allowed to call the API, such as `https://app.example.com`. Exact `scheme://host[:port]` only, no wildcard |
+| `DOJAH_APP_ID` | no | | Dojah app ID. Set the three Dojah variables together, or none to turn identity verification off |
+| `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
+| `DOJAH_BASE_URL` | with Dojah | | `https://sandbox.dojah.io` for the sandbox. https, no path |
+| `KYC_REQUIRE_LIVENESS` | no | `false` | `true` makes approval wait for a liveness check after the BVN or NIN check |
 | `MAIL_DRIVER` | no | `log` | `log` logs emails instead of sending; `resend` sends through Resend |
 | `RESEND_API_KEY` | with `resend` | | Resend API key (`re_...`) |
 | `MAIL_FROM` | with `resend` | | Sender, such as `PaySplit <no-reply@example.com>`. The domain must be verified in Resend |
@@ -204,7 +208,7 @@ curl localhost:8080/v1/kyc/status -H 'Authorization: Bearer <access_token>'
 
 - Statuses: `not_started`, `in_progress`, `pending_review`, `action_required`, `approved`, `rejected`, `reverification_required`. The response says which checks have passed (`identity_verified`, `liveness_verified`), gives `next_step` (`code` and a `message` to show; `null` once approved) and the user's `eligibility`.
 - Only `approved` users may take restricted financial actions (running splits, receiving salary, sending transfers). Every such action calls `contracts.Eligibility.RequireFinancial` on the server, which returns `403 kyc_required` otherwise. Configuration (wallets, beneficiaries, draft rules) stays open.
-- Approval needs both checks: the identity lookup (BVN or NIN) and liveness. A provider decision can't approve a user whose identity hasn't passed.
+- Approval needs the identity check (BVN or NIN). With `KYC_REQUIRE_LIVENESS=true` it also needs liveness, and a passed identity check moves the user on to it; the default, `false`, approves on the identity check alone. A provider decision can't approve a user whose identity hasn't passed.
 - Provider outcomes change the status only through the mapping table in `internal/modules/kyc/machine.go`; an outcome not in it is refused and changes nothing. A repeated outcome is a no-op, so duplicate callbacks are safe, and a per-user lock makes concurrent ones apply once.
 - Only the last four digits of the BVN or NIN are stored. Every status change writes `kyc.status_changed` to the audit log with the old and new status.
 - Limits per tier live in `kyc.tier_limits`, in kobo. Proposed values, to confirm: tier 0 (unverified) moves nothing; tier 1 (approved) up to ₦1,000,000 per transaction and ₦5,000,000 per day.
@@ -327,6 +331,19 @@ The client calls only the endpoints recorded in [docs/integrations/paystack-endp
 - `ListBanks` returns active NGN NUBAN banks that accept transfers, sorted by name, and keeps the list for six hours.
 - `ResolveAccount` and `CreateRecipient` turn a Paystack refusal (a 4xx other than 401, 403 and 429) into `422 account_not_resolved`. Any other failure may succeed on retry.
 - Errors never carry account numbers: transport errors drop the request URL.
+
+## Dojah
+
+Nigerian identity checks go through Dojah. The client in `internal/providers/dojah` calls only the endpoints recorded in [docs/integrations/dojah-endpoints.md](docs/integrations/dojah-endpoints.md) (BVN Validate and NIN lookup), refuses anything else, and a gate test fails if the allowlist and that record differ.
+
+- The client answers only whether the user's first and last names match the record. A BVN is checked by Dojah's BVN Validate, which returns no personal data; a NIN record is compared in the client and dropped. Nothing from either response is stored or logged.
+- No record (400 or 404) is `422 identity_not_found`. Bad credentials, an empty Dojah wallet, rate limits and outages are plain errors that may pass on retry. Errors never carry the number, the names or the key.
+- `kyc.Router` sends Nigeria (`NG`) to Dojah and answers `422 unsupported_country` for anywhere else. With Dojah unset, Nigeria answers `422 verification_unavailable` and startup logs a warning.
+- Gate tests use `httptest` servers. A tagged test calls the real sandbox with Dojah's test BVN and NIN, using the Dojah settings in `.env`:
+
+```sh
+go test -tags integration -run Sandbox ./internal/providers/dojah/
+```
 
 ## Audit log
 
