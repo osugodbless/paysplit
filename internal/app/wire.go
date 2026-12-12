@@ -10,6 +10,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/modules/audit"
 	"github.com/osugodbless/paysplit/internal/modules/auth"
+	"github.com/osugodbless/paysplit/internal/modules/idempotency"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
@@ -43,9 +44,14 @@ func wire(mail config.MailConfig, pool *pgxpool.Pool, responder *httpx.Responder
 		Notifier: notifications.Notifier(), Auditor: auditor, Clock: clk, IDs: ids,
 	})
 
+	// Money routes wrap their handlers in keys.Middleware().
+	keys := idempotency.New(idempotency.Deps{
+		DB: pool, UoW: uow, Clock: clk, IDs: ids, Responder: responder, Log: logger,
+	})
+
 	return wired{
 		modules: []Module{accounts, notifications.Inbox(accounts.SessionVerifier(), responder)},
-		workers: []func(context.Context) error{notifications.Worker().Run},
+		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run},
 	}
 }
 
