@@ -1,0 +1,61 @@
+// Package salary opens each user's dedicated salary account at the payment
+// provider and shows it with its balance.
+package salary
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/database"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
+)
+
+type Deps struct {
+	DB          database.Querier
+	UoW         contracts.UnitOfWork
+	Ledger      contracts.Ledger
+	Payments    contracts.PaymentProvider
+	Eligibility contracts.Eligibility
+	Profiles    contracts.ProfileSource
+	Auditor     contracts.Auditor
+	Clock       contracts.Clock
+	Verifier    contracts.SessionVerifier
+	Responder   *httpx.Responder
+	Log         *slog.Logger
+}
+
+type Module struct {
+	service *Service
+	handler *Handler
+}
+
+func New(d Deps) *Module {
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, payments: d.Payments, eligibility: d.Eligibility,
+		profiles: d.Profiles, auditor: d.Auditor, clock: d.Clock, log: d.Log}
+	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
+}
+
+func (m *Module) RegisterRoutes(mux httpx.Routes) {
+	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
+	mux.Handle("GET /v1/salary-account", authed(http.HandlerFunc(m.handler.handleGet)))
+	mux.Handle("POST /v1/salary-account", authed(http.HandlerFunc(m.handler.handleOpen)))
+}
+
+// ApprovalListener opens the salary account as soon as a user is approved.
+func (m *Module) ApprovalListener() contracts.KYCApprovalListener { return m.service }
+
+// OnboardingCheck reports the salary_account step, done once active.
+func (m *Module) OnboardingCheck() contracts.OnboardingCheck { return onboarding{m.service} }
+
+type onboarding struct{ s *Service }
+
+func (onboarding) Step() string { return contracts.StepSalaryAccount }
+
+func (o onboarding) StepDone(ctx context.Context, userID uuid.UUID) (bool, error) {
+	a, err := o.s.store.get(ctx, userID)
+	return err == nil && a.Status == contracts.SalaryAccountActive, err
+}
