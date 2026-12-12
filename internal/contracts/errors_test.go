@@ -44,6 +44,7 @@ var domainErrors = []struct {
 	{"ErrWalletNotEmpty", contracts.ErrWalletNotEmpty, contracts.ErrBusinessRule, "wallet_not_empty", "move the balance out of this wallet before deleting it"},
 	{"ErrWalletInUse", contracts.ErrWalletInUse, contracts.ErrBusinessRule, "wallet_in_use", "this wallet has an active split rule or a pending transfer"},
 	{"ErrWalletLimitReached", contracts.ErrWalletLimitReached, contracts.ErrBusinessRule, "wallet_limit_reached", "you have reached the limit of 20 wallets"},
+	{"ErrAccountNotResolved", contracts.ErrAccountNotResolved, contracts.ErrBusinessRule, "account_not_resolved", "we couldn't verify this account number with the bank; check the number and bank"},
 	{"ErrTooManyRequests", contracts.ErrTooManyRequests, contracts.ErrRateLimited, "too_many_requests", "too many requests; try again after the Retry-After delay"},
 	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},
 	{"ErrInvalidSession", contracts.ErrInvalidSession, contracts.ErrUnauthenticated, "invalid_session", "the session is invalid or has expired; log in again"},
