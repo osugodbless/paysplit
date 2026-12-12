@@ -22,7 +22,9 @@ type Deps struct {
 	Eligibility contracts.Eligibility
 	Profiles    contracts.ProfileSource
 	Auditor     contracts.Auditor
+	Notifier    contracts.Notifier
 	Clock       contracts.Clock
+	IDs         contracts.IDGenerator
 	Verifier    contracts.SessionVerifier
 	Responder   *httpx.Responder
 	Log         *slog.Logger
@@ -35,7 +37,7 @@ type Module struct {
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, payments: d.Payments, eligibility: d.Eligibility,
-		profiles: d.Profiles, auditor: d.Auditor, clock: d.Clock, log: d.Log}
+		profiles: d.Profiles, auditor: d.Auditor, notifier: d.Notifier, clock: d.Clock, ids: d.IDs, log: d.Log}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 
@@ -47,6 +49,9 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 
 // ApprovalListener opens the salary account as soon as a user is approved.
 func (m *Module) ApprovalListener() contracts.KYCApprovalListener { return m.service }
+
+// PayinHandler records salary pay-ins; register it for PayinEvent.
+func (m *Module) PayinHandler() contracts.WebhookHandler { return m.service }
 
 // OnboardingCheck reports the salary_account step, done once active.
 func (m *Module) OnboardingCheck() contracts.OnboardingCheck { return onboarding{m.service} }

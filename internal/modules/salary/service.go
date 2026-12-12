@@ -35,7 +35,9 @@ type Service struct {
 	eligibility contracts.Eligibility
 	profiles    contracts.ProfileSource
 	auditor     contracts.Auditor
+	notifier    contracts.Notifier
 	clock       contracts.Clock
+	ids         contracts.IDGenerator
 	log         *slog.Logger
 }
 

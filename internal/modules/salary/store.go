@@ -74,3 +74,38 @@ func (s *store) save(ctx context.Context, a account) error {
 	}
 	return nil
 }
+
+// byCustomer finds the active account with the provider customer code.
+func (s *store) byCustomer(ctx context.Context, code string) (account, error) {
+	var userID uuid.UUID
+	err := database.FromContext(ctx, s.db).QueryRow(ctx,
+		`SELECT user_id FROM salary.accounts WHERE customer_code = $1 AND status = 'active'`, code).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return account{}, errUnknownAccount
+	}
+	if err != nil {
+		return account{}, fmt.Errorf("find salary account by customer: %w", err)
+	}
+	return s.get(ctx, userID)
+}
+
+func (s *store) hasIncome(ctx context.Context, reference string) (bool, error) {
+	var ok bool
+	if err := database.FromContext(ctx, s.db).QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM salary.incomes WHERE provider_reference = $1)`, reference).Scan(&ok); err != nil {
+		return false, fmt.Errorf("check income: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *store) insertIncome(ctx context.Context, in income) error {
+	if _, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO salary.incomes (id, user_id, provider_reference, provider_transaction_id, amount, currency, channel,
+		                            paid_at, journal_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		in.ID, in.UserID, in.Reference, in.TransactionID, in.Amount, in.Currency, in.Channel, in.PaidAt, in.JournalID,
+		in.CreatedAt); err != nil {
+		return fmt.Errorf("insert income: %w", err)
+	}
+	return nil
+}

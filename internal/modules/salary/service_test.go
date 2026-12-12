@@ -30,6 +30,48 @@ type fakeLedger struct {
 	contracts.Ledger
 	mu       sync.Mutex
 	accounts map[uuid.UUID]contracts.LedgerAccount
+	journals map[string]contracts.Journal
+	failPost error
+}
+
+func (l *fakeLedger) SystemAccount(_ context.Context, kind string) (contracts.LedgerAccount, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, a := range l.accounts {
+		if a.OwnerID == nil && a.Kind == kind {
+			return a, nil
+		}
+	}
+	a := contracts.LedgerAccount{ID: uuid.Must(uuid.NewV7()), Kind: kind, Currency: "NGN", AllowNegative: true}
+	l.accounts[a.ID] = a
+	return a, nil
+}
+
+// Post applies a journal once per reference; it can't take part in the
+// transaction, so a rolled-back caller leaves its journal behind.
+func (l *fakeLedger) Post(_ context.Context, in contracts.PostJournal) (contracts.Journal, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.failPost != nil {
+		return contracts.Journal{}, l.failPost
+	}
+	if j, ok := l.journals[in.Reference]; ok {
+		return j, nil
+	}
+	var sum int64
+	j := contracts.Journal{ID: uuid.Must(uuid.NewV7()), Reference: in.Reference, Kind: in.Kind, Description: in.Description, Metadata: in.Metadata}
+	for _, e := range in.Entries {
+		sum += e.Amount
+		a := l.accounts[e.AccountID]
+		a.Balance += e.Amount
+		l.accounts[e.AccountID] = a
+		j.Entries = append(j.Entries, contracts.LedgerEntry{AccountID: e.AccountID, Amount: e.Amount, Balance: a.Balance})
+	}
+	if sum != 0 {
+		return contracts.Journal{}, errors.New("journal does not sum to zero")
+	}
+	l.journals[in.Reference] = j
+	return j, nil
 }
 
 func (l *fakeLedger) OpenAccount(_ context.Context, in contracts.OpenAccountInput) (contracts.LedgerAccount, error) {
@@ -124,6 +166,7 @@ type env struct {
 	elig     *eligibility
 	profiles *profiles
 	auditor  *fakes.Auditor
+	notifier *fakes.Notifier
 	mux      *http.ServeMux
 }
 
@@ -140,12 +183,12 @@ func (verifier) VerifyAccessToken(_ context.Context, token string) (contracts.Pr
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	e := &env{t: t, pool: pool, clock: fakes.NewClock(start), ledger: &fakeLedger{accounts: map[uuid.UUID]contracts.LedgerAccount{}},
+	e := &env{t: t, pool: pool, clock: fakes.NewClock(start), ledger: &fakeLedger{accounts: map[uuid.UUID]contracts.LedgerAccount{}, journals: map[string]contracts.Journal{}},
 		provider: &gated{PaymentProvider: fakes.NewPaymentProvider()}, elig: &eligibility{approved: map[uuid.UUID]bool{}},
-		profiles: &profiles{by: map[uuid.UUID]contracts.User{}}, auditor: &fakes.Auditor{}}
+		profiles: &profiles{by: map[uuid.UUID]contracts.User{}}, auditor: &fakes.Auditor{}, notifier: &fakes.Notifier{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Ledger: e.ledger, Payments: e.provider, Eligibility: e.elig,
-		Profiles: e.profiles, Auditor: e.auditor, Clock: e.clock, Verifier: verifier{}, Responder: httpx.NewResponder(log), Log: log})
+		Profiles: e.profiles, Auditor: e.auditor, Notifier: e.notifier, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log), Log: log})
 	e.svc = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
