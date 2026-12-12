@@ -2014,6 +2014,78 @@
                     }
                 }
             }
+        },
+        "/v1/webhooks/paystack": {
+            "post": {
+                "description": "Paystack calls this; clients don't. The paystack-signature header (t=\u003cunix seconds\u003e,v1=\u003ckey id\u003e:\u003chex\u003e) must hold an HMAC-SHA512 of \"\u003ct\u003e.\u003craw body\u003e\" keyed with the webhook secret, with t within 300 seconds of now. The signature is checked on the raw body before anything is parsed; a bad or missing one is 401. A verified event is stored once and answered 200 at once; it is processed afterwards, and a repeat delivery is answered 200 and changes nothing. Bodies are limited to 1 MiB.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "summary": "Receive a Paystack webhook",
+                "operationId": "receivePaystackWebhook",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "t=\u003cunix seconds\u003e,v1=\u003ckey id\u003e:\u003c128 hex characters\u003e",
+                        "name": "paystack-signature",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Paystack event, e.g. {\\",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_WebhookReceived"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (verified, but not a JSON event)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "invalid_signature",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "413": {
+                        "description": "body_too_large",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -3138,6 +3210,15 @@
                 }
             }
         },
+        "contracts.WebhookReceived": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "example": "received"
+                }
+            }
+        },
         "httpx.Envelope-contracts_BankListResponse": {
             "type": "object",
             "properties": {
@@ -3279,6 +3360,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.WalletResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_WebhookReceived": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.WebhookReceived"
                 }
             }
         },

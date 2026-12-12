@@ -17,6 +17,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
+	"github.com/osugodbless/paysplit/internal/modules/webhooks"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/database"
@@ -33,7 +34,7 @@ type wired struct {
 
 // identity is nil when no verification provider is configured.
 func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.PaymentProvider,
-	identity contracts.VerificationProvider, pool *pgxpool.Pool,
+	identity contracts.VerificationProvider, paystackHooks contracts.WebhookVerifier, pool *pgxpool.Pool,
 	responder *httpx.Responder, logger *slog.Logger, hasher auth.PasswordHasher) (wired, error) {
 	uow := database.NewUnitOfWork(pool)
 	clk := clock.System{}
@@ -76,9 +77,14 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		return wired{}, fmt.Errorf("wire kyc onboarding: %w", err)
 	}
 
+	hooks := webhooks.New(webhooks.Deps{
+		DB: pool, Verifiers: map[string]contracts.WebhookVerifier{webhooks.ProviderPaystack: paystackHooks},
+		Clock: clk, IDs: ids, Responder: responder, Log: logger,
+	})
+
 	return wired{
-		modules: []Module{accounts, verification, wallets, beneficiaries, notifications.Inbox(accounts.SessionVerifier(), responder)},
-		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run},
+		modules: []Module{accounts, verification, wallets, beneficiaries, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
+		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run},
 	}, nil
 }
 

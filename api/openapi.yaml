@@ -829,6 +829,12 @@ definitions:
         example: "2026-12-12T09:00:00Z"
         type: string
     type: object
+  contracts.WebhookReceived:
+    properties:
+      status:
+        example: received
+        type: string
+    type: object
   httpx.Envelope-contracts_BankListResponse:
     properties:
       data:
@@ -918,6 +924,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.WalletResponse'
+    type: object
+  httpx.Envelope-contracts_WebhookReceived:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.WebhookReceived'
     type: object
   httpx.Envelope-httpx_Health:
     properties:
@@ -2358,6 +2369,60 @@ paths:
       summary: List wallet categories
       tags:
       - wallets
+  /v1/webhooks/paystack:
+    post:
+      consumes:
+      - application/json
+      description: Paystack calls this; clients don't. The paystack-signature header
+        (t=<unix seconds>,v1=<key id>:<hex>) must hold an HMAC-SHA512 of "<t>.<raw
+        body>" keyed with the webhook secret, with t within 300 seconds of now. The
+        signature is checked on the raw body before anything is parsed; a bad or missing
+        one is 401. A verified event is stored once and answered 200 at once; it is
+        processed afterwards, and a repeat delivery is answered 200 and changes nothing.
+        Bodies are limited to 1 MiB.
+      operationId: receivePaystackWebhook
+      parameters:
+      - description: t=<unix seconds>,v1=<key id>:<128 hex characters>
+        in: header
+        name: paystack-signature
+        required: true
+        type: string
+      - description: Paystack event, e.g. {\
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_WebhookReceived'
+        "400":
+          description: invalid_input (verified, but not a JSON event)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: invalid_signature
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "413":
+          description: body_too_large
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      summary: Receive a Paystack webhook
+      tags:
+      - webhooks
 schemes:
 - http
 - https

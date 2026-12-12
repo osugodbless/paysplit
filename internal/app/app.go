@@ -72,7 +72,11 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 	} else {
 		logger.Warn("identity verification is off: DOJAH_APP_ID, DOJAH_SECRET_KEY and DOJAH_BASE_URL are not set")
 	}
-	w, err := wire(cfg.Mail, cfg.KYC, payments, identity, pool, responder, logger, hasher)
+	if cfg.Paystack.WebhookSecret == "" {
+		logger.Warn("paystack webhooks are refused: PAYSTACK_WEBHOOK_SECRET is not set")
+	}
+	hooks := paystack.NewWebhookVerifier(cfg.Paystack.WebhookSecret.Reveal(), clock.System{})
+	w, err := wire(cfg.Mail, cfg.KYC, payments, identity, hooks, pool, responder, logger, hasher)
 	if err != nil {
 		pool.Close()
 		return nil, err

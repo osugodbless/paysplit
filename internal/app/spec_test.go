@@ -116,7 +116,7 @@ func TestSpecRefsResolve(t *testing.T) {
 
 func mustWire(t *testing.T, res *httpx.Responder, log *slog.Logger) wired {
 	t.Helper()
-	w, err := wire(config.MailConfig{}, config.KYCConfig{}, nil, nil, nil, res, log, nil)
+	w, err := wire(config.MailConfig{}, config.KYCConfig{}, nil, nil, nil, nil, res, log, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
