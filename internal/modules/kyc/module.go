@@ -20,6 +20,9 @@ type Deps struct {
 	Clock     contracts.Clock
 	Verifier  contracts.SessionVerifier
 	Responder *httpx.Responder
+	// RequireLiveness makes approval wait for a liveness check after the
+	// identity check. Off, a passed identity check approves.
+	RequireLiveness bool
 }
 
 type Module struct {
@@ -28,7 +31,7 @@ type Module struct {
 }
 
 func New(d Deps) *Module {
-	s := &Service{store: &store{db: d.DB}, uow: d.UoW, auditor: d.Auditor, clock: d.Clock}
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, auditor: d.Auditor, clock: d.Clock, requireLiveness: d.RequireLiveness}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 

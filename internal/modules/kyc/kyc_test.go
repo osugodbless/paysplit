@@ -44,12 +44,14 @@ type env struct {
 	pool    *pgxpool.Pool
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, true) }
+
+func newEnvWith(t *testing.T, requireLiveness bool) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
 	e := &env{t: t, auditor: &fakes.Auditor{}, clock: fakes.NewClock(t0), pool: pool}
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Auditor: e.auditor, Clock: e.clock, Verifier: verifier{},
-		Responder: httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))})
+		Responder: httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil))), RequireLiveness: requireLiveness})
 	e.svc = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
@@ -253,5 +255,27 @@ func TestStatusNeedsAuth(t *testing.T) {
 	e.mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/kyc/status", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status %d", rec.Code)
+	}
+}
+
+func TestIdentityAloneApprovesWhenLivenessIsOff(t *testing.T) {
+	t.Parallel()
+	e := newEnvWith(t, false)
+	u := uuid.Must(uuid.NewV7())
+	if err := e.svc.Begin(t.Context(), u, "bvn", "22222222229"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RequireFinancial(t.Context(), u); !errors.Is(err, contracts.ErrKYCRequired) {
+		t.Fatalf("started but unverified user may use money: %v", err)
+	}
+	if err := e.result(u, "lookup", "found"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RequireFinancial(t.Context(), u); err != nil {
+		t.Fatalf("verified user refused: %v", err)
+	}
+	_, st := e.status(u)
+	if string(st["status"]) != `"approved"` || string(st["liveness_verified"]) != "false" || string(st["next_step"]) != "null" {
+		t.Errorf("status %v", st)
 	}
 }

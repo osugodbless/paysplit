@@ -18,6 +18,8 @@ type Service struct {
 	uow     contracts.UnitOfWork
 	auditor contracts.Auditor
 	clock   contracts.Clock
+	// requireLiveness makes approval wait for a liveness check.
+	requireLiveness bool
 }
 
 var _ contracts.KYC = (*Service)(nil)
@@ -80,7 +82,7 @@ func (s *Service) ApplyProviderResult(ctx context.Context, userID uuid.UUID, r c
 		return err
 	}
 	return s.change(ctx, userID, contracts.ActorSystem, func(p profile, now time.Time) (profile, bool, error) {
-		next, changed, err := apply(p, ev, strings.TrimSpace(r.Reason), now)
+		next, changed, err := apply(p, ev, strings.TrimSpace(r.Reason), now, s.requireLiveness)
 		if changed {
 			next.Provider = strings.ToLower(r.Provider)
 			if r.Reference != "" {

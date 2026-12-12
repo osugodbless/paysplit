@@ -83,7 +83,9 @@ func (p profile) active() bool {
 // apply returns the profile after ev, or ErrKYCTransitionNotAllowed. A
 // repeat of an event already applied changes nothing, so duplicate
 // provider callbacks are harmless.
-func apply(p profile, ev event, reason string, now time.Time) (profile, bool, error) {
+// requireLiveness makes a passed identity check wait for liveness; off,
+// it approves.
+func apply(p profile, ev event, reason string, now time.Time, requireLiveness bool) (profile, bool, error) {
 	if reason == "" {
 		reason = defaultReasons[ev]
 	}
@@ -100,6 +102,9 @@ func apply(p profile, ev event, reason string, now time.Time) (profile, bool, er
 			return refuse()
 		}
 		p.IdentityAt, p.Status, p.Reason = &now, contracts.KYCInProgress, ""
+		if !requireLiveness {
+			p.Status, p.ApprovedAt = contracts.KYCApproved, &now
+		}
 	case identityFailed:
 		if !p.active() || p.IdentityAt != nil {
 			return refuse()
@@ -133,7 +138,7 @@ func apply(p profile, ev event, reason string, now time.Time) (profile, bool, er
 		if !p.active() || p.IdentityAt == nil {
 			return refuse()
 		}
-		if p.LivenessAt == nil {
+		if p.LivenessAt == nil && requireLiveness {
 			p.LivenessAt = &now
 		}
 		p.Status, p.Reason, p.ApprovedAt = contracts.KYCApproved, "", &now

@@ -79,7 +79,7 @@ func TestApply(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, changed, err := apply(tt.from, tt.ev, "", now)
+			got, changed, err := apply(tt.from, tt.ev, "", now, true)
 			switch tt.want {
 			case refused:
 				if !errors.Is(err, contracts.ErrKYCTransitionNotAllowed) || changed {
@@ -101,12 +101,12 @@ func TestApply(t *testing.T) {
 func TestApprovedMeansEveryCheckPassed(t *testing.T) {
 	t.Parallel()
 	for _, ev := range []event{livenessPassed, approvedByProvider} {
-		got, _, err := apply(at(PR, true, false), ev, "", now)
+		got, _, err := apply(at(PR, true, false), ev, "", now, true)
 		if err != nil || got.IdentityAt == nil || got.LivenessAt == nil || got.ApprovedAt == nil {
 			t.Errorf("event %d: approved without every check: %+v %v", ev, got, err)
 		}
 	}
-	got, _, _ := apply(at(AP, true, true), reverificationDue, "", now)
+	got, _, _ := apply(at(AP, true, true), reverificationDue, "", now, true)
 	if got.IdentityAt != nil || got.LivenessAt != nil || got.ApprovedAt != nil {
 		t.Errorf("reverification kept old checks: %+v", got)
 	}
@@ -114,15 +114,15 @@ func TestApprovedMeansEveryCheckPassed(t *testing.T) {
 
 func TestReasons(t *testing.T) {
 	t.Parallel()
-	got, _, _ := apply(at(IP, false, false), identityFailed, "", now)
+	got, _, _ := apply(at(IP, false, false), identityFailed, "", now, true)
 	if got.Reason != defaultReasons[identityFailed] {
 		t.Errorf("default reason = %q", got.Reason)
 	}
-	got, _, _ = apply(at(IP, false, false), identityFailed, strings.Repeat("x", 500), now)
+	got, _, _ = apply(at(IP, false, false), identityFailed, strings.Repeat("x", 500), now, true)
 	if len(got.Reason) != maxReason {
 		t.Errorf("reason length = %d", len(got.Reason))
 	}
-	got, _, _ = apply(at(AR, false, false), identityVerified, "", now)
+	got, _, _ = apply(at(AR, false, false), identityVerified, "", now, true)
 	if got.Reason != "" {
 		t.Errorf("reason kept after progress: %q", got.Reason)
 	}
@@ -204,5 +204,26 @@ func TestNextStep(t *testing.T) {
 	}
 	if got := nextStep(at(AP, true, true)); got != nil {
 		t.Errorf("approved next step = %+v", got)
+	}
+}
+
+func TestIdentityApprovesWithoutLiveness(t *testing.T) {
+	t.Parallel()
+	for _, from := range []profile{at(IP, false, false), at(AR, false, false), at(PR, false, false)} {
+		got, changed, err := apply(from, identityVerified, "", now, false)
+		if err != nil || !changed || got.Status != AP || got.IdentityAt == nil || got.ApprovedAt == nil || got.LivenessAt != nil {
+			t.Errorf("from %s: %+v, %v", from.Status, got, err)
+		}
+	}
+	got, changed, err := apply(at(AP, true, false), identityVerified, "", now, false)
+	if err != nil || changed || got.Status != AP {
+		t.Errorf("repeat after approval: %s %v %v", got.Status, changed, err)
+	}
+	got, _, err = apply(at(PR, true, false), approvedByProvider, "", now, false)
+	if err != nil || got.Status != AP || got.LivenessAt != nil {
+		t.Errorf("decision without liveness recorded one: %+v %v", got, err)
+	}
+	if _, _, err := apply(at(IP, false, false), livenessPassed, "", now, false); err == nil {
+		t.Error("liveness passed before identity")
 	}
 }
