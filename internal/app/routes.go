@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	apispec "github.com/osugodbless/paysplit/api"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
@@ -43,6 +44,9 @@ func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, rea
 	mux := http.NewServeMux()
 	api := httpx.NewPrefixedMux(mux, httpx.APIPrefix)
 	register(api, cfg, res, ready, modules)
+	if err := registerDocs(api, apispec.OpenAPI); err != nil {
+		return nil, err
+	}
 	if err := api.Err(); err != nil {
 		return nil, err
 	}

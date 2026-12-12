@@ -157,6 +157,12 @@ paysplit/
 ├── docs/   tool-choices.md adr/
 └── scripts/ demo.sh curl-examples.sh
 
+## Testing
+- Write table-driven unit tests with `go test`. No mutation testing, no test-generation
+  scripts, no subagents for testing unless a task file explicitly asks.
+- Money logic (splits/engine, ledger) must have cases for: zero amount, amounts that
+  don't divide evenly (remainder kobo), 100% total, and over-100% rules rejected.
+
 
 ### Dependencies: standard library first
 
