@@ -196,6 +196,20 @@ curl -X PATCH localhost:8080/v1/me -H 'Authorization: Bearer <access_token>' \
 - `onboarding` lists the steps `email`, `profile`, `kyc` and `salary_account` in order, with `next_step` (the first not done) and `complete`. Clients resume at `next_step`. A module that owns a step reports it through `contracts.OnboardingCheck`, registered with the auth module's `AddOnboardingCheck` while wiring.
 - Every change writes `auth.profile_updated` to the audit log with the changed field names, never their values.
 
+### Identity verification (KYC)
+
+```sh
+curl localhost:8080/v1/kyc/status -H 'Authorization: Bearer <access_token>'
+```
+
+- Statuses: `not_started`, `in_progress`, `pending_review`, `action_required`, `approved`, `rejected`, `reverification_required`. The response says which checks have passed (`identity_verified`, `liveness_verified`), gives `next_step` (`code` and a `message` to show; `null` once approved) and the user's `eligibility`.
+- Only `approved` users may take restricted financial actions (running splits, receiving salary, sending transfers). Every such action calls `contracts.Eligibility.RequireFinancial` on the server, which returns `403 kyc_required` otherwise. Configuration (wallets, beneficiaries, draft rules) stays open.
+- Approval needs both checks: the identity lookup (BVN or NIN) and liveness. A provider decision can't approve a user whose identity hasn't passed.
+- Provider outcomes change the status only through the mapping table in `internal/modules/kyc/machine.go`; an outcome not in it is refused and changes nothing. A repeated outcome is a no-op, so duplicate callbacks are safe, and a per-user lock makes concurrent ones apply once.
+- Only the last four digits of the BVN or NIN are stored. Every status change writes `kyc.status_changed` to the audit log with the old and new status.
+- Limits per tier live in `kyc.tier_limits`, in kobo. Proposed values, to confirm: tier 0 (unverified) moves nothing; tier 1 (approved) up to ₦1,000,000 per transaction and ₦5,000,000 per day.
+- An approved user's onboarding `kyc` step counts as done.
+
 ### Wallets
 
 ```sh
