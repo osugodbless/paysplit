@@ -14,7 +14,8 @@ var _ contracts.PaymentProvider = (*PaymentProvider)(nil)
 // PaymentProvider is an in-memory payment provider. Accounts maps
 // "bankCode/accountNumber" to the account name; anything else does not
 // resolve. Fail, if set, decides each call's error by operation name
-// ("ListBanks", "ResolveAccount", "CreateRecipient", "OpenDedicatedAccount").
+// ("ListBanks", "ResolveAccount", "CreateRecipient", "OpenDedicatedAccount",
+// "VerifyTransaction").
 type PaymentProvider struct {
 	mu         sync.Mutex
 	Banks      []contracts.Bank
@@ -22,6 +23,7 @@ type PaymentProvider struct {
 	Fail       func(op string) error
 	recipients map[string]contracts.Recipient
 	dedicated  map[string]contracts.DedicatedAccount
+	payments   map[string]contracts.Transaction
 	calls      []string
 }
 
@@ -126,4 +128,27 @@ func (p *PaymentProvider) Calls() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.calls)
+}
+
+// AddPayment makes a payment known to VerifyTransaction.
+func (p *PaymentProvider) AddPayment(t contracts.Transaction) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.payments == nil {
+		p.payments = map[string]contracts.Transaction{}
+	}
+	p.payments[t.Reference] = t
+}
+
+func (p *PaymentProvider) VerifyTransaction(_ context.Context, reference string) (contracts.Transaction, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("VerifyTransaction"); err != nil {
+		return contracts.Transaction{}, err
+	}
+	t, ok := p.payments[reference]
+	if !ok {
+		return contracts.Transaction{}, contracts.ErrPaymentNotFound
+	}
+	return t, nil
 }

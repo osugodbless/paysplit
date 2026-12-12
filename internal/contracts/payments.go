@@ -1,6 +1,9 @@
 package contracts
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // PaymentProvider moves money through the payment provider, Paystack in
 // test mode. An error of a contracts kind (such as ErrAccountNotResolved or
@@ -19,7 +22,30 @@ type PaymentProvider interface {
 	// virtual account. Calling it again for the same email returns the
 	// same customer and account, so a retry never opens a second one.
 	OpenDedicatedAccount(ctx context.Context, in DedicatedAccountInput) (DedicatedAccount, error)
+	// VerifyTransaction asks the provider for the payment with this
+	// reference, or ErrPaymentNotFound.
+	VerifyTransaction(ctx context.Context, reference string) (Transaction, error)
 }
+
+// Transaction is a payment as the provider reports it.
+type Transaction struct {
+	Reference string
+	// ProviderID is the provider's id for the payment.
+	ProviderID int64
+	// Status is "success" once paid; anything else is not money received.
+	Status string
+	// Amount is kobo.
+	Amount   int64
+	Currency string
+	Channel  string
+	// CustomerCode is the paying account's owner, e.g. CUS_ez7aefryavegt88.
+	CustomerCode string
+	// PaidAt is nil until paid.
+	PaidAt *time.Time
+}
+
+// TransactionSucceeded is the Status of a paid transaction.
+const TransactionSucceeded = "success"
 
 type DedicatedAccountInput struct {
 	Email     string
@@ -69,3 +95,5 @@ type Recipient struct {
 
 var ErrAccountNotResolved = NewError(ErrBusinessRule, "account_not_resolved",
 	"we couldn't verify this account number with the bank; check the number and bank")
+
+var ErrPaymentNotFound = NewError(ErrNotFound, "payment_not_found", "the payment provider has no payment with this reference")

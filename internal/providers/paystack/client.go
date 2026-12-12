@@ -32,6 +32,7 @@ var allowlist = map[string]bool{
 	"POST /transferrecipient": true,
 	"POST /customer":          true,
 	"POST /dedicated_account": true,
+	"GET " + verifyEndpoint:   true,
 }
 
 var errNotAllowed = errors.New("paystack: endpoint is not on the allowlist")
@@ -85,7 +86,14 @@ func (e *apiError) permanent() bool {
 
 // do calls an allowlisted endpoint and decodes a successful envelope.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any) (envelope, error) {
-	endpoint := method + " " + path
+	return c.call(ctx, method, path, path, query, body)
+}
+
+// call is do for an endpoint with path parameters: the allowlist is
+// checked against the template, such as /transaction/verify/{reference},
+// and path is the template filled in.
+func (c *Client) call(ctx context.Context, method, template, path string, query url.Values, body any) (envelope, error) {
+	endpoint := method + " " + template
 	if !allowlist[endpoint] {
 		return envelope{}, fmt.Errorf("%w: %s", errNotAllowed, endpoint)
 	}
