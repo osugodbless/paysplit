@@ -97,6 +97,9 @@ func (e *env) rows() []row {
 		}
 		out = append(out, r)
 	}
+	if err := rs.Err(); err != nil {
+		e.t.Fatal(err)
+	}
 	return out
 }
 
