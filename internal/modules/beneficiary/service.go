@@ -25,13 +25,15 @@ const (
 var nubanRX = regexp.MustCompile(`^[0-9]{10}$`)
 
 type Service struct {
-	store    *store
-	uow      contracts.UnitOfWork
-	payments contracts.PaymentProvider
-	auditor  contracts.Auditor
-	clock    contracts.Clock
-	newID    contracts.IDGenerator
-	guards   []contracts.BeneficiaryGuard
+	store     *store
+	uow       contracts.UnitOfWork
+	payments  contracts.PaymentProvider
+	auditor   contracts.Auditor
+	clock     contracts.Clock
+	newID     contracts.IDGenerator
+	guards    []contracts.BeneficiaryGuard
+	rules     contracts.BeneficiaryRuleSource
+	transfers contracts.BeneficiaryTransferSource
 }
 
 var _ contracts.Beneficiaries = (*Service)(nil)

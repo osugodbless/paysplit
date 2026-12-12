@@ -31,6 +31,49 @@ definitions:
           type: string
         type: array
     type: object
+  contracts.BeneficiaryDetailResponse:
+    properties:
+      account_name:
+        example: ADA LOVELACE
+        type: string
+      account_number:
+        description: Only the last four digits are shown.
+        example: '******6789'
+        type: string
+      bank_code:
+        example: "058"
+        type: string
+      bank_name:
+        example: Guaranty Trust Bank
+        type: string
+      category:
+        example: family
+        type: string
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1
+        type: string
+      name:
+        example: Mum
+        type: string
+      narration:
+        example: Monthly upkeep
+        type: string
+      recent_transfers:
+        description: The newest transfers to this beneficiary, newest first.
+        items:
+          $ref: '#/definitions/contracts.BeneficiaryTransfer'
+        type: array
+      split_rule:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleRef'
+        description: Null when no split rule pays the beneficiary.
+      updated_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+    type: object
   contracts.BeneficiaryListResponse:
     properties:
       beneficiaries:
@@ -70,6 +113,25 @@ definitions:
         type: string
       updated_at:
         example: "2026-12-12T09:00:00Z"
+        type: string
+    type: object
+  contracts.BeneficiaryTransfer:
+    properties:
+      amount:
+        description: 'Kobo: 5000000 is ₦50,000.00.'
+        example: 5000000
+        type: integer
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb1
+        type: string
+      reference:
+        example: tr_0193f0a27c1e7b559d2a3f1c2b4d5eb1
+        type: string
+      status:
+        example: success
         type: string
     type: object
   contracts.ChangePasswordRequest:
@@ -696,6 +758,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.BeneficiaryCategoriesResponse'
+    type: object
+  httpx.Envelope-contracts_BeneficiaryDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.BeneficiaryDetailResponse'
     type: object
   httpx.Envelope-contracts_BeneficiaryListResponse:
     properties:
@@ -1449,8 +1516,11 @@ paths:
       tags:
       - beneficiaries
     get:
-      description: One of the caller's beneficiaries. Another user's, a deleted one
-        or a malformed id is 404.
+      description: 'One of the caller''s beneficiaries: category, bank, masked account
+        number, account name, narration, date added (created_at), the split rule that
+        pays it (null if none) and its 10 newest transfers. There is no balance: money
+        sent to a beneficiary leaves PaySplit. Another user''s, a deleted one or a
+        malformed id is 404.'
       operationId: getBeneficiary
       parameters:
       - description: Beneficiary id
@@ -1465,7 +1535,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryResponse'
+            $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryDetailResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
           schema:

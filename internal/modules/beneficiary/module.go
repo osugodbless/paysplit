@@ -37,6 +37,14 @@ func (m *Module) Beneficiaries() contracts.Beneficiaries { return m.service }
 // AddDeleteGuard lets a module block deleting a beneficiary it depends on.
 func (m *Module) AddDeleteGuard(g contracts.BeneficiaryGuard) { m.service.AddDeleteGuard(g) }
 
+// SetRuleSource lets the rules module show which rule pays a beneficiary.
+func (m *Module) SetRuleSource(src contracts.BeneficiaryRuleSource) { m.service.SetRuleSource(src) }
+
+// SetTransferSource lets the transfers module list a beneficiary's transfers.
+func (m *Module) SetTransferSource(src contracts.BeneficiaryTransferSource) {
+	m.service.SetTransferSource(src)
+}
+
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/banks", authed(http.HandlerFunc(m.handler.handleBanks)))

@@ -155,12 +155,12 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 //
 //	@Summary		Get a beneficiary
 //	@ID				getBeneficiary
-//	@Description	One of the caller's beneficiaries. Another user's, a deleted one or a malformed id is 404.
+//	@Description	One of the caller's beneficiaries: category, bank, masked account number, account name, narration, date added (created_at), the split rule that pays it (null if none) and its 10 newest transfers. There is no balance: money sent to a beneficiary leaves PaySplit. Another user's, a deleted one or a malformed id is 404.
 //	@Tags			beneficiaries
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			id	path		string	true	"Beneficiary id"	format(uuid)
-//	@Success		200	{object}	httpx.Envelope[contracts.BeneficiaryResponse]
+//	@Success		200	{object}	httpx.Envelope[contracts.BeneficiaryDetailResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"beneficiary_not_found"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
@@ -172,12 +172,12 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := httpx.PrincipalFrom(r.Context())
-	b, err := h.service.Get(r.Context(), p.UserID, id)
+	d, err := h.service.Detail(r.Context(), p, id)
 	if err != nil {
 		h.res.Error(w, r, err)
 		return
 	}
-	h.res.Data(w, r, http.StatusOK, response(b))
+	h.res.Data(w, r, http.StatusOK, d)
 }
 
 // handleUpdate godoc
