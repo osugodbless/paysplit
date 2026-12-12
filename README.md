@@ -18,6 +18,7 @@ The API reads environment variables, plus a `.env` file in the working directory
 | `DOJAH_APP_ID` | no | | Dojah app ID. Set the three Dojah variables together, or none to turn identity verification off |
 | `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
 | `DOJAH_BASE_URL` | with Dojah | | `https://sandbox.dojah.io` for the sandbox. https, no path |
+| `KYC_IDENTITY_HASH_KEY` | no | | 64 hex characters (`openssl rand -hex 32`). Keys the hash that stops one BVN or NIN being verified on two accounts. Unset, identity submission answers `verification_unavailable`. Keep it stable |
 | `KYC_REQUIRE_LIVENESS` | no | `false` | `true` makes approval wait for a liveness check after the BVN or NIN check |
 | `MAIL_DRIVER` | no | `log` | `log` logs emails instead of sending; `resend` sends through Resend |
 | `RESEND_API_KEY` | with `resend` | | Resend API key (`re_...`) |

@@ -401,3 +401,22 @@ func TestWebhookSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentityHashKey(t *testing.T) {
+	t.Parallel()
+	cfg, err := FromEnv(envOf(nil))
+	if err != nil || cfg.KYC.IdentityHashKey != "" {
+		t.Fatalf("unset: %v", err)
+	}
+	key := strings.Repeat("ab", 32)
+	cfg, err = FromEnv(envOf(map[string]string{"KYC_IDENTITY_HASH_KEY": " " + key + " "}))
+	if err != nil || cfg.KYC.IdentityHashKey.Reveal() != key {
+		t.Fatalf("set: %v", err)
+	}
+	for _, bad := range []string{strings.Repeat("ab", 31), strings.Repeat("ab", 33), strings.Repeat("zz", 32), "secret"} {
+		_, err := FromEnv(envOf(map[string]string{"KYC_IDENTITY_HASH_KEY": bad}))
+		if err == nil || !strings.Contains(err.Error(), "KYC_IDENTITY_HASH_KEY") || strings.Contains(err.Error(), bad) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}

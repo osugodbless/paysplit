@@ -5,6 +5,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -79,6 +80,10 @@ type KYCConfig struct {
 	// RequireLiveness makes approval wait for a liveness check after the
 	// identity lookup. Off, a passed identity lookup approves.
 	RequireLiveness bool
+	// IdentityHashKey (64 hex characters) keys the hash that finds a BVN or
+	// NIN already verified on another account. Empty turns identity
+	// submission off. Changing it lets an identity be verified twice.
+	IdentityHashKey Secret
 }
 
 // Mail drivers.
@@ -144,8 +149,11 @@ func FromEnv(getenv func(string) string) (*AppConfig, error) {
 			WebhookSecret: e.webhookSecret("PAYSTACK_WEBHOOK_SECRET"),
 		},
 		Dojah: e.dojah(),
-		KYC:   KYCConfig{RequireLiveness: e.boolean("KYC_REQUIRE_LIVENESS", false)},
-		Mail:  e.mail(),
+		KYC: KYCConfig{
+			RequireLiveness: e.boolean("KYC_REQUIRE_LIVENESS", false),
+			IdentityHashKey: e.hexKey("KYC_IDENTITY_HASH_KEY"),
+		},
+		Mail: e.mail(),
 	}
 
 	if err := errors.Join(e.errs...); err != nil {
@@ -239,6 +247,19 @@ func (e *env) webhookSecret(key string) Secret {
 	if !strings.HasPrefix(v, "whsec_") || len(v) == len("whsec_") ||
 		strings.ContainsFunc(v, func(r rune) bool { return r <= ' ' || r > '~' }) {
 		e.fail(key, ErrInvalid, "want a Paystack webhook secret starting with whsec_")
+		return ""
+	}
+	return Secret(v)
+}
+
+// hexKey reads an optional 32-byte key written as 64 hex characters.
+func (e *env) hexKey(key string) Secret {
+	v := e.get(key)
+	if v == "" {
+		return ""
+	}
+	if b, err := hex.DecodeString(v); err != nil || len(b) != 32 {
+		e.fail(key, ErrInvalid, "want 64 hex characters, e.g. from: openssl rand -hex 32")
 		return ""
 	}
 	return Secret(v)
