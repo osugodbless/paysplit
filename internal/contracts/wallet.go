@@ -77,10 +77,11 @@ type WalletPendingSource interface {
 
 // WalletRuleSource finds the split rule that funds a wallet, or nil.
 type WalletRuleSource interface {
-	RuleForWallet(ctx context.Context, userID, walletID uuid.UUID) (*WalletRuleRef, error)
+	RuleForWallet(ctx context.Context, userID, walletID uuid.UUID) (*RuleRef, error)
 }
 
-type WalletRuleRef struct {
+// RuleRef names the split rule linked to a wallet or beneficiary.
+type RuleRef struct {
 	ID   uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"`
 	Name string    `json:"name" example:"Monthly salary split"`
 }
@@ -96,7 +97,7 @@ type WalletDetailResponse struct {
 	// Kobo on its way out and not yet settled.
 	PendingAmount int64 `json:"pending_amount" example:"0"`
 	// Null when no split rule funds the wallet.
-	SplitRule *WalletRuleRef `json:"split_rule"`
+	SplitRule *RuleRef `json:"split_rule"`
 	// The newest entries; the full history is GET /v1/wallets/{id}/activity.
 	RecentActivity []WalletActivity `json:"recent_activity"`
 }

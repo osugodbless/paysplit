@@ -365,6 +365,15 @@ definitions:
         example: Guaranty Trust Bank
         type: string
     type: object
+  contracts.RuleRef:
+    properties:
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80
+        type: string
+      name:
+        example: Monthly salary split
+        type: string
+    type: object
   contracts.SignupRequest:
     properties:
       confirm_password:
@@ -620,7 +629,7 @@ definitions:
         type: array
       split_rule:
         allOf:
-        - $ref: '#/definitions/contracts.WalletRuleRef'
+        - $ref: '#/definitions/contracts.RuleRef'
         description: Null when no split rule funds the wallet.
       target_amount:
         description: Kobo, or null with no target.
@@ -676,15 +685,6 @@ definitions:
         type: integer
       updated_at:
         example: "2026-12-12T09:00:00Z"
-        type: string
-    type: object
-  contracts.WalletRuleRef:
-    properties:
-      id:
-        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80
-        type: string
-      name:
-        example: Monthly salary split
         type: string
     type: object
   httpx.Envelope-contracts_BankListResponse:

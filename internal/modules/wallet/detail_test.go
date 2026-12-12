@@ -55,9 +55,9 @@ func (f pendingFunc) PendingForWallet(context.Context, uuid.UUID, uuid.UUID) (in
 	return f()
 }
 
-type ruleFunc func() (*contracts.WalletRuleRef, error)
+type ruleFunc func() (*contracts.RuleRef, error)
 
-func (f ruleFunc) RuleForWallet(context.Context, uuid.UUID, uuid.UUID) (*contracts.WalletRuleRef, error) {
+func (f ruleFunc) RuleForWallet(context.Context, uuid.UUID, uuid.UUID) (*contracts.RuleRef, error) {
 	return f()
 }
 
@@ -100,10 +100,10 @@ func TestDetail(t *testing.T) {
 		t.Errorf("activity: %+v", d.RecentActivity)
 	}
 
-	rule := &contracts.WalletRuleRef{ID: uuid.Must(uuid.NewV7()), Name: "Salary split"}
+	rule := &contracts.RuleRef{ID: uuid.Must(uuid.NewV7()), Name: "Salary split"}
 	e.m.AddPendingSource(pendingFunc(func() (int64, error) { return 200, nil }))
 	e.m.AddPendingSource(pendingFunc(func() (int64, error) { return 50, nil }))
-	e.m.SetRuleSource(ruleFunc(func() (*contracts.WalletRuleRef, error) { return rule, nil }))
+	e.m.SetRuleSource(ruleFunc(func() (*contracts.RuleRef, error) { return rule, nil }))
 	if d, err = e.svc.Detail(t.Context(), ada, w.ID); err != nil || d.PendingAmount != 250 || d.SplitRule != rule {
 		t.Errorf("sources: %+v, %v", d, err)
 	}

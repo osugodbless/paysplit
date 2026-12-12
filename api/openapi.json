@@ -2464,6 +2464,19 @@
                 }
             }
         },
+        "contracts.RuleRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Monthly salary split"
+                }
+            }
+        },
         "contracts.SignupRequest": {
             "type": "object",
             "properties": {
@@ -2800,7 +2813,7 @@
                     "description": "Null when no split rule funds the wallet.",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/contracts.WalletRuleRef"
+                            "$ref": "#/definitions/contracts.RuleRef"
                         }
                     ]
                 },
@@ -2880,19 +2893,6 @@
                 "updated_at": {
                     "type": "string",
                     "example": "2026-12-12T09:00:00Z"
-                }
-            }
-        },
-        "contracts.WalletRuleRef": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string",
-                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"
-                },
-                "name": {
-                    "type": "string",
-                    "example": "Monthly salary split"
                 }
             }
         },
