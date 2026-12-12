@@ -2,8 +2,8 @@
 //
 //	@title						PaySplit API
 //	@version					1.0
-//	@description				Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.
-//	@description				Every body is a JSON envelope: {"data": ...} on success, {"error": {...}} on failure. Money is integer kobo.
+//	@description				PaySplit splits a user's salary into wallets and beneficiary transfers by rules. Payments run on Paystack in test mode only.
+//	@description				No real money moves for now.
 //	@host						localhost:8080
 //	@BasePath					/
 //	@schemes					http https
