@@ -39,6 +39,9 @@ type Service struct {
 	clock       contracts.Clock
 	ids         contracts.IDGenerator
 	log         *slog.Logger
+	// incomeListeners hear each new income after it commits. Set while
+	// wiring, before serving.
+	incomeListeners []contracts.IncomeListener
 }
 
 // Get shows the user's salary account and what to do next.

@@ -87,7 +87,9 @@ func confirmed(t contracts.Transaction, ref string) error {
 // external funding and tells the user, all or nothing. The user's lock and
 // the unique reference make a concurrent delivery a no-op.
 func (s *Service) receive(ctx context.Context, a account, t contracts.Transaction) error {
+	var recorded *income
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		recorded = nil
 		if err := s.store.lockUser(ctx, a.UserID); err != nil {
 			return err
 		}
@@ -118,6 +120,7 @@ func (s *Service) receive(ctx context.Context, a account, t contracts.Transactio
 		if err := s.store.insertIncome(ctx, in); err != nil {
 			return err
 		}
+		recorded = &in
 		if err := s.notifier.Notify(ctx, contracts.Notification{UserID: a.UserID, Type: contracts.NotifySalaryReceived,
 			EventKey: t.Reference, Data: map[string]string{"amount_kobo": strconv.FormatInt(t.Amount, 10)}}); err != nil {
 			return fmt.Errorf("notify salary received: %w", err)
@@ -129,5 +132,17 @@ func (s *Service) receive(ctx context.Context, a account, t contracts.Transactio
 	if err != nil {
 		return fmt.Errorf("salary pay-in: %w", err)
 	}
+	if recorded != nil {
+		s.announceIncome(ctx, recorded.contract())
+	}
 	return nil
+}
+
+// announceIncome tells the listeners about an income that has committed.
+// They run on a context that outlives the request, as the income does.
+func (s *Service) announceIncome(ctx context.Context, in contracts.SalaryIncome) {
+	ctx = context.WithoutCancel(ctx)
+	for _, l := range s.incomeListeners {
+		l.OnIncomeReceived(ctx, in)
+	}
 }

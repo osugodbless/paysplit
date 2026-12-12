@@ -232,6 +232,16 @@ func (s *Service) ActiveRules(ctx context.Context, userID uuid.UUID) ([]contract
 	return out, nil
 }
 
+// LockActiveRules is ActiveRules under the user's rules lock, which holds
+// until the caller's unit of work ends: no rule changes and no destination
+// delete gets past its guard meanwhile.
+func (s *Service) LockActiveRules(ctx context.Context, userID uuid.UUID) ([]contracts.RuleResponse, error) {
+	if err := s.store.lockUser(ctx, userID); err != nil {
+		return nil, err
+	}
+	return s.ActiveRules(ctx, userID)
+}
+
 // ChangePriority moves one of the caller's rules to a new priority. Within
 // a priority the older rule still runs first, so moving a rule doesn't
 // jump it ahead of older rules there.

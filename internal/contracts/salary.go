@@ -60,3 +60,33 @@ type SalaryIncome struct {
 	JournalID  uuid.UUID `json:"journal_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0"`
 	RecordedAt time.Time `json:"recorded_at" example:"2026-12-12T09:00:06Z"`
 }
+
+// IncomeListener hears about each new income after it commits. It handles
+// its own errors: the income is already recorded.
+type IncomeListener interface {
+	OnIncomeReceived(ctx context.Context, in SalaryIncome)
+}
+
+// SplitIncome is an income as a split run takes it.
+type SplitIncome struct {
+	Income SalaryIncome
+	// The salary ledger account the income was credited to.
+	SalaryLedgerAccountID uuid.UUID
+	// A split run has already taken it.
+	Split bool
+}
+
+// SalaryIncomes lets a split run take an income inside its unit of work.
+type SalaryIncomes interface {
+	// LockIncome returns the user's income, locked until the unit of work
+	// ends, or ErrSalaryIncomeNotFound.
+	LockIncome(ctx context.Context, userID, incomeID uuid.UUID) (SplitIncome, error)
+	// MarkSplit records that a split run took the income, or returns
+	// ErrIncomeAlreadySplit if one already had.
+	MarkSplit(ctx context.Context, incomeID uuid.UUID) error
+}
+
+var (
+	ErrSalaryIncomeNotFound = NewError(ErrNotFound, "salary_income_not_found", "salary payment not found")
+	ErrIncomeAlreadySplit   = NewError(ErrConflict, "income_already_split", "this salary payment was already split")
+)

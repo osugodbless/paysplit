@@ -56,6 +56,15 @@ func (m *Module) PayinHandler() contracts.WebhookHandler { return m.service }
 // Accounts reads salary accounts and their incomes for other modules.
 func (m *Module) Accounts() contracts.SalaryAccounts { return accounts{m.service} }
 
+// Incomes lets split runs take incomes.
+func (m *Module) Incomes() contracts.SalaryIncomes { return incomes{m.service} }
+
+// AddIncomeListener lets a module act on each new income, such as
+// splitting it. Call it while wiring, before serving.
+func (m *Module) AddIncomeListener(l contracts.IncomeListener) {
+	m.service.incomeListeners = append(m.service.incomeListeners, l)
+}
+
 // OnboardingCheck reports the salary_account step, done once active.
 func (m *Module) OnboardingCheck() contracts.OnboardingCheck { return onboarding{m.service} }
 

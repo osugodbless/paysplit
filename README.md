@@ -197,6 +197,16 @@ How a split shares out a salary (the preview and the split run use the same engi
 - A rule gets all it asks for or nothing. One asking for more than is left is `skipped_insufficient_funds`, and later rules still run. A percentage that rounds to 0 kobo is `skipped_zero_amount`.
 - Allocations never add up to more than the salary.
 
+### Salary Splits
+
+- A confirmed salary pay-in is split by your active rules as soon as it is recorded. Without identity verification or an active rule it stays in the salary account, unsplit
+- Each pay-in is split at most once, however often the webhook is delivered
+- A split spends only that pay-in: salary left over from earlier months is never swept into it
+- Wallets are paid at once. A beneficiary's share moves to your payout hold, money on its way to the bank, until its transfer settles
+- Whatever isn't allocated stays in the salary account
+- Status: `pending` while a transfer is waiting, `successful` when every rule was paid, `partially_completed` when some were and others were skipped or failed, `failed` when none were
+- Each split records every rule as it was (name, destination, method, amount, priority), so history survives later edits and deletes
+
 ### Dashboard & Transaction History
 
 - Dashboard summary: salary account, balance, received amount, allocated amount, Wallet balances, remaining salary, next expected salary/split date, verification prompts
@@ -332,7 +342,7 @@ paysplit/
 │   ├── app/          # Composition root and wiring
 │   ├── contracts/    # Interfaces, DTOs, sentinel errors
 │   ├── platform/     # Shared infrastructure (config, database, httpx, logging)
-│   └── modules/      # One module per concern (auth, kyc, wallet, beneficiary, salary, rules, transfers, webhooks, notify, audit, jobs)
+│   └── modules/      # One module per concern (auth, kyc, wallet, beneficiary, salary, rules, splits, transfers, webhooks, notify, audit, jobs)
 ├── api/              # Generated OpenAPI spec and embedded spec
 ├── cmd/paysplit-admin/  # Operator CLI for admin operations
 ├── migrations/       # SQL migrations (one file per module, in FK order)
