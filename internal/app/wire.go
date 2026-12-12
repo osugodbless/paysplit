@@ -20,6 +20,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/payins"
 	"github.com/osugodbless/paysplit/internal/modules/rules"
 	"github.com/osugodbless/paysplit/internal/modules/salary"
+	"github.com/osugodbless/paysplit/internal/modules/splits"
 	"github.com/osugodbless/paysplit/internal/modules/splits/engine"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
 	"github.com/osugodbless/paysplit/internal/modules/webhooks"
@@ -107,6 +108,13 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})
 	verification.AddApprovalListener(salaries.ApprovalListener())
+	// Each new income is split by the user's active rules once it commits.
+	splitRuns := splits.New(splits.Deps{
+		DB: pool, UoW: uow, Ledger: books, Incomes: salaries.Incomes(), Rules: splitRules.Locker(),
+		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Eligibility: verification.Eligibility(),
+		Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
+	})
+	salaries.AddIncomeListener(splitRuns.IncomeListener())
 	if err := accounts.AddOnboardingCheck(salaries.OnboardingCheck()); err != nil {
 		return wired{}, fmt.Errorf("wire salary onboarding: %w", err)
 	}
