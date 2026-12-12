@@ -223,9 +223,10 @@ func TestHandleProtectedRoutesNeedABearerToken(t *testing.T) {
 		{"unknown token", "Bearer tok-999", "invalid_session", `Bearer error="invalid_token"`},
 		{"refresh token", "Bearer " + tok.RefreshToken, "invalid_session", `Bearer error="invalid_token"`},
 	}
-	for _, path := range []string{"/v1/auth/logout", "/v1/auth/logout-all", "/v1/auth/password/change"} {
+	for _, route := range []string{"POST /v1/auth/logout", "POST /v1/auth/logout-all", "POST /v1/auth/password/change", "GET /v1/me", "PATCH /v1/me"} {
+		method, path, _ := strings.Cut(route, " ")
 		for _, tt := range tests {
-			rec := e.postWith(t, path, "", tt.header)
+			rec := e.send(t, method, path, "", tt.header)
 			if rec.Code != http.StatusUnauthorized || decode(t, rec.Body.Bytes()).Error.Code != tt.wantCode ||
 				rec.Header().Get("WWW-Authenticate") != tt.wantChallenge {
 				t.Errorf("%s %s: %d %v %s", path, tt.name, rec.Code, rec.Header(), rec.Body)

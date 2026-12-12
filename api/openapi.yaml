@@ -104,6 +104,71 @@ definitions:
         example: security_alert
         type: string
     type: object
+  contracts.OnboardingProgress:
+    properties:
+      complete:
+        example: false
+        type: boolean
+      next_step:
+        description: NextStep is the first step not done, or "" when all are.
+        example: profile
+        type: string
+      steps:
+        items:
+          $ref: '#/definitions/contracts.OnboardingStep'
+        type: array
+    type: object
+  contracts.OnboardingStep:
+    properties:
+      done:
+        example: false
+        type: boolean
+      name:
+        enum:
+        - email
+        - profile
+        - kyc
+        - salary_account
+        example: profile
+        type: string
+    type: object
+  contracts.ProfileResponse:
+    properties:
+      country:
+        description: Empty until the profile is set up.
+        example: NG
+        type: string
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      email:
+        example: ada@example.com
+        type: string
+      email_verified:
+        example: true
+        type: boolean
+      first_name:
+        example: Ada
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f
+        type: string
+      last_name:
+        example: Lovelace
+        type: string
+      onboarding:
+        $ref: '#/definitions/contracts.OnboardingProgress'
+      phone:
+        description: 'Masked: the country code and the last four digits only.'
+        example: +234******4567
+        type: string
+      role:
+        enum:
+        - user
+        - admin
+        example: user
+        type: string
+    type: object
   contracts.RefreshRequest:
     properties:
       refresh_token:
@@ -177,6 +242,29 @@ definitions:
         example: Bearer
         type: string
     type: object
+  contracts.UpdateProfileRequest:
+    properties:
+      country:
+        description: ISO 3166-1 alpha-2. Only NG is supported for now.
+        enum:
+        - NG
+        example: NG
+        type: string
+      first_name:
+        example: Ada
+        maxLength: 100
+        type: string
+      last_name:
+        example: Lovelace
+        maxLength: 100
+        type: string
+      phone:
+        description: |-
+          A Nigerian mobile number: 08031234567, +2348031234567 or 2348031234567.
+          Spaces, dashes and brackets are ignored.
+        example: 0803 123 4567
+        type: string
+    type: object
   contracts.UserResponse:
     properties:
       created_at:
@@ -225,6 +313,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.NotificationPage'
+    type: object
+  httpx.Envelope-contracts_ProfileResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.ProfileResponse'
     type: object
   httpx.Envelope-contracts_SignupResponse:
     properties:
@@ -769,6 +862,83 @@ paths:
       summary: Liveness
       tags:
       - health
+  /v1/me:
+    get:
+      description: |-
+        Returns the signed-in user's profile with the phone number masked, and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.
+        Clients resume onboarding at next_step; completed steps are never repeated.
+      operationId: getProfile
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_ProfileResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get the caller's profile
+      tags:
+      - profile
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.
+        Only Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.
+        Every change is recorded in the audit log with the names of the fields changed, never their values.
+      operationId: updateProfile
+      parameters:
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.UpdateProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_ProfileResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Update the caller's profile
+      tags:
+      - profile
   /v1/notifications:
     get:
       description: |-

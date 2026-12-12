@@ -18,4 +18,6 @@ func (h *Handler) RegisterAuthRoutes(mux httpx.Routes) {
 	mux.HandleFunc("POST /v1/auth/password/forgot", h.handleForgotPassword)
 	mux.HandleFunc("POST /v1/auth/password/reset", h.handleResetPassword)
 	mux.Handle("POST /v1/auth/password/change", authed(http.HandlerFunc(h.handleChangePassword)))
+	mux.Handle("GET /v1/me", authed(http.HandlerFunc(h.handleGetProfile)))
+	mux.Handle("PATCH /v1/me", authed(http.HandlerFunc(h.handleUpdateProfile)))
 }

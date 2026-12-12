@@ -686,6 +686,118 @@
                 }
             }
         },
+        "/v1/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the signed-in user's profile with the phone number masked, and onboarding progress: the steps email, profile, kyc and salary_account in order, the first step not done, and whether all are done.\nClients resume onboarding at next_step; completed steps are never repeated.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Get the caller's profile",
+                "operationId": "getProfile",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ProfileResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nEvery change is recorded in the audit log with the names of the fields changed, never their values.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Update the caller's profile",
+                "operationId": "updateProfile",
+                "parameters": [
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.UpdateProfileRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ProfileResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/notifications": {
             "get": {
                 "security": [
@@ -1027,6 +1139,95 @@
                 }
             }
         },
+        "contracts.OnboardingProgress": {
+            "type": "object",
+            "properties": {
+                "complete": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "next_step": {
+                    "description": "NextStep is the first step not done, or \"\" when all are.",
+                    "type": "string",
+                    "example": "profile"
+                },
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.OnboardingStep"
+                    }
+                }
+            }
+        },
+        "contracts.OnboardingStep": {
+            "type": "object",
+            "properties": {
+                "done": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "name": {
+                    "type": "string",
+                    "enum": [
+                        "email",
+                        "profile",
+                        "kyc",
+                        "salary_account"
+                    ],
+                    "example": "profile"
+                }
+            }
+        },
+        "contracts.ProfileResponse": {
+            "type": "object",
+            "properties": {
+                "country": {
+                    "description": "Empty until the profile is set up.",
+                    "type": "string",
+                    "example": "NG"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                },
+                "email_verified": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "first_name": {
+                    "type": "string",
+                    "example": "Ada"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f"
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Lovelace"
+                },
+                "onboarding": {
+                    "$ref": "#/definitions/contracts.OnboardingProgress"
+                },
+                "phone": {
+                    "description": "Masked: the country code and the last four digits only.",
+                    "type": "string",
+                    "example": "+234******4567"
+                },
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "admin"
+                    ],
+                    "example": "user"
+                }
+            }
+        },
         "contracts.RefreshRequest": {
             "type": "object",
             "properties": {
@@ -1128,6 +1329,34 @@
                 }
             }
         },
+        "contracts.UpdateProfileRequest": {
+            "type": "object",
+            "properties": {
+                "country": {
+                    "description": "ISO 3166-1 alpha-2. Only NG is supported for now.",
+                    "type": "string",
+                    "enum": [
+                        "NG"
+                    ],
+                    "example": "NG"
+                },
+                "first_name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Ada"
+                },
+                "last_name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "Lovelace"
+                },
+                "phone": {
+                    "description": "A Nigerian mobile number: 08031234567, +2348031234567 or 2348031234567.\nSpaces, dashes and brackets are ignored.",
+                    "type": "string",
+                    "example": "0803 123 4567"
+                }
+            }
+        },
         "contracts.UserResponse": {
             "type": "object",
             "properties": {
@@ -1196,6 +1425,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.NotificationPage"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_ProfileResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.ProfileResponse"
                 }
             }
         },
