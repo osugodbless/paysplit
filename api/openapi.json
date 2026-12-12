@@ -1207,6 +1207,100 @@
                 }
             }
         },
+        "/v1/kyc/identity": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Checks the BVN or NIN against the first and last name on the caller's profile with the identity provider for their country (Nigeria only for now; set the country on the profile first). A match passes the identity check: the user is approved, or moved on to liveness where it is required. No match, or an unknown number, sets action_required with a reason to show; the user can correct their name or the number and try again. The answer is the new verification status either way. Five answered checks per 24 hours. Only the last four digits are kept; a keyed hash stops one BVN or NIN being verified on two accounts.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "kyc"
+                ],
+                "summary": "Verify a BVN or NIN",
+                "operationId": "submitKYCIdentity",
+                "parameters": [
+                    {
+                        "description": "The BVN or NIN",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.KYCIdentityRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_KYCStatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "identity_in_use or kyc_transition_not_allowed (already verified)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "profile_incomplete, unsupported_country, verification_unavailable or kyc_attempts_exceeded",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "integer",
+                                "description": "Seconds to wait before trying again"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/kyc/status": {
             "get": {
                 "security": [
@@ -2406,6 +2500,25 @@
                 "email": {
                     "type": "string",
                     "example": "ada@example.com"
+                }
+            }
+        },
+        "contracts.KYCIdentityRequest": {
+            "type": "object",
+            "properties": {
+                "method": {
+                    "description": "bvn or nin.",
+                    "type": "string",
+                    "enum": [
+                        "bvn",
+                        "nin"
+                    ],
+                    "example": "bvn"
+                },
+                "number": {
+                    "description": "11 digits. Only the last four are kept.",
+                    "type": "string",
+                    "example": "22222222222"
                 }
             }
         },

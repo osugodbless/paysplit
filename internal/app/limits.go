@@ -7,8 +7,8 @@ import (
 )
 
 // rateLimits caps the public routes that send email, check passwords or
-// check codes, and the routes that call the payment provider on every
-// request. Per IP stops one client hammering; per email stops many clients
+// check codes, and the routes that call the payment or identity provider
+// on every request. Per IP stops one client hammering; per email stops many clients
 // ganging up on one account. These sit in front of the per-account lockout
 // and code limits in the auth module.
 func rateLimits() []ratelimit.Route {
@@ -28,5 +28,6 @@ func rateLimits() []ratelimit.Route {
 			PerEmail: ratelimit.Rule{Burst: 5, Every: 3 * time.Minute}},
 		{Pattern: "POST /v1/beneficiaries/resolve", PerIP: perMinute(20)},
 		{Pattern: "POST /v1/beneficiaries", PerIP: perMinute(10)},
+		{Pattern: "POST /v1/kyc/identity", PerIP: perMinute(10)},
 	}
 }

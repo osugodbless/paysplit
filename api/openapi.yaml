@@ -233,6 +233,20 @@ definitions:
         example: ada@example.com
         type: string
     type: object
+  contracts.KYCIdentityRequest:
+    properties:
+      method:
+        description: bvn or nin.
+        enum:
+        - bvn
+        - nin
+        example: bvn
+        type: string
+      number:
+        description: 11 digits. Only the last four are kept.
+        example: "22222222222"
+        type: string
+    type: object
   contracts.KYCNextStep:
     properties:
       code:
@@ -1815,6 +1829,76 @@ paths:
       summary: Liveness
       tags:
       - health
+  /v1/kyc/identity:
+    post:
+      consumes:
+      - application/json
+      description: 'Checks the BVN or NIN against the first and last name on the caller''s
+        profile with the identity provider for their country (Nigeria only for now;
+        set the country on the profile first). A match passes the identity check:
+        the user is approved, or moved on to liveness where it is required. No match,
+        or an unknown number, sets action_required with a reason to show; the user
+        can correct their name or the number and try again. The answer is the new
+        verification status either way. Five answered checks per 24 hours. Only the
+        last four digits are kept; a keyed hash stops one BVN or NIN being verified
+        on two accounts.'
+      operationId: submitKYCIdentity
+      parameters:
+      - description: The BVN or NIN
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.KYCIdentityRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_KYCStatusResponse'
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: identity_in_use or kyc_transition_not_allowed (already verified)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: profile_incomplete, unsupported_country, verification_unavailable
+            or kyc_attempts_exceeded
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_requests
+          headers:
+            Retry-After:
+              description: Seconds to wait before trying again
+              type: integer
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Verify a BVN or NIN
+      tags:
+      - kyc
   /v1/kyc/status:
     get:
       description: 'The caller''s identity verification status, which checks have

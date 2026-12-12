@@ -72,6 +72,9 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 	} else {
 		logger.Warn("identity verification is off: DOJAH_APP_ID, DOJAH_SECRET_KEY and DOJAH_BASE_URL are not set")
 	}
+	if cfg.KYC.IdentityHashKey == "" {
+		logger.Warn("identity submission is off: KYC_IDENTITY_HASH_KEY is not set")
+	}
 	if cfg.Paystack.WebhookSecret == "" {
 		logger.Warn("paystack webhooks are refused: PAYSTACK_WEBHOOK_SECRET is not set")
 	}
