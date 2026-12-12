@@ -45,9 +45,16 @@ func hashCode(tokenID uuid.UUID, code string) []byte {
 	return h.Sum(nil)
 }
 
-// issueCode replaces the user's live code and emails the new one. It
-// reports false, sending nothing, when a concurrent request issued first.
-func (s *AuthService) issueCode(ctx context.Context, userID uuid.UUID, now time.Time) (bool, error) {
+// codeNotice is the notice that carries each purpose's code.
+var codeNotice = map[contracts.TokenPurpose]contracts.NotificationType{
+	contracts.TokenEmailVerification: contracts.NotifyEmailVerification,
+	contracts.TokenPasswordReset:     contracts.NotifyPasswordReset,
+}
+
+// issueCode replaces the user's live code for the purpose and emails the new
+// one. It reports false, sending nothing, when a concurrent request issued
+// first.
+func (s *AuthService) issueCode(ctx context.Context, userID uuid.UUID, purpose contracts.TokenPurpose, now time.Time) (bool, error) {
 	code, err := s.newCode()
 	if err != nil {
 		return false, fmt.Errorf("generate code: %w", err)
@@ -56,11 +63,11 @@ func (s *AuthService) issueCode(ctx context.Context, userID uuid.UUID, now time.
 	if err != nil {
 		return false, fmt.Errorf("generate token id: %w", err)
 	}
-	if err := s.store.ConsumeLiveTokens(ctx, userID, contracts.TokenEmailVerification, now); err != nil {
+	if err := s.store.ConsumeLiveTokens(ctx, userID, purpose, now); err != nil {
 		return false, err
 	}
 	err = s.store.InsertToken(ctx, &contracts.Token{
-		ID: id, UserID: userID, Purpose: contracts.TokenEmailVerification,
+		ID: id, UserID: userID, Purpose: purpose,
 		CodeHash: hashCode(id, code), ExpiresAt: now.Add(codeTTL), CreatedAt: now,
 	})
 	if errors.Is(err, contracts.ErrLiveTokenExists) {
@@ -70,7 +77,7 @@ func (s *AuthService) issueCode(ctx context.Context, userID uuid.UUID, now time.
 		return false, err
 	}
 	err = s.notifier.Notify(ctx, contracts.Notification{
-		UserID: userID, Type: contracts.NotifyEmailVerification, EventKey: id.String(),
+		UserID: userID, Type: codeNotice[purpose], EventKey: id.String(),
 		Data: map[string]string{"code": code, "minutes": strconv.Itoa(int(codeTTL / time.Minute))},
 	})
 	return err == nil, err
@@ -100,39 +107,10 @@ func (s *AuthService) VerifyEmail(ctx context.Context, in contracts.VerifyEmailI
 		if err != nil {
 			return err
 		}
-		tok, err := s.store.LockLiveToken(ctx, user.ID, contracts.TokenEmailVerification)
-		if errors.Is(err, contracts.ErrTokenNotFound) {
-			result = contracts.ErrInvalidVerificationCode
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-
 		now := s.clock.Now()
-		switch {
-		case !now.Before(tok.ExpiresAt):
-			tok.ConsumedAt = &now
+		ok, err := s.useCode(ctx, user.ID, contracts.TokenEmailVerification, code, now)
+		if err != nil || !ok {
 			result = contracts.ErrInvalidVerificationCode
-			return s.store.UpdateToken(ctx, tok)
-		case subtle.ConstantTimeCompare(tok.CodeHash, hashCode(tok.ID, code)) != 1:
-			tok.Attempts++
-			result = contracts.ErrInvalidVerificationCode
-			if tok.Attempts < maxCodeAttempts {
-				return s.store.UpdateToken(ctx, tok)
-			}
-			tok.ConsumedAt = &now
-			if err := s.store.UpdateToken(ctx, tok); err != nil {
-				return err
-			}
-			return s.auditor.Record(ctx, contracts.AuditEvent{
-				ActorType: contracts.ActorAnonymous, Action: "auth.verification_code_burned",
-				EntityType: "user", EntityID: user.ID,
-			})
-		}
-
-		tok.ConsumedAt = &now
-		if err := s.store.UpdateToken(ctx, tok); err != nil {
 			return err
 		}
 		if err := s.store.MarkEmailVerified(ctx, user.ID, now); err != nil {
@@ -180,25 +158,71 @@ func (s *AuthService) ResendVerification(ctx context.Context, email string) erro
 		if user.EmailVerifiedAt != nil {
 			return nil
 		}
-		// Read the recent codes only once concurrent resends have finished.
-		if err := s.store.LockUser(ctx, user.ID); err != nil {
-			return err
-		}
-		now := s.clock.Now()
-		n, latest, err := s.store.RecentTokens(ctx, user.ID, contracts.TokenEmailVerification, now.Add(-24*time.Hour))
-		if err != nil {
-			return err
-		}
-		if n >= maxCodesPerDay || (n > 0 && now.Sub(latest) < resendCooldown) {
-			return nil
-		}
-		_, err = s.issueCode(ctx, user.ID, now)
-		return err
+		return s.sendCode(ctx, user.ID, contracts.TokenEmailVerification)
 	})
 	if err != nil {
 		return fmt.Errorf("resend verification: %w", err)
 	}
 	return nil
+}
+
+// burnAction is the audit action for a code burned by wrong guesses.
+var burnAction = map[contracts.TokenPurpose]string{
+	contracts.TokenEmailVerification: "auth.verification_code_burned",
+	contracts.TokenPasswordReset:     "auth.reset_code_burned",
+}
+
+// useCode consumes the user's live code for the purpose if code matches. It
+// reports false for a missing, expired or wrong code. A wrong guess is
+// counted, and the fifth burns the code. The caller must save the changes
+// even though it fails its own call.
+func (s *AuthService) useCode(ctx context.Context, userID uuid.UUID, purpose contracts.TokenPurpose, code string, now time.Time) (bool, error) {
+	tok, err := s.store.LockLiveToken(ctx, userID, purpose)
+	if errors.Is(err, contracts.ErrTokenNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case !now.Before(tok.ExpiresAt):
+		tok.ConsumedAt = &now
+		return false, s.store.UpdateToken(ctx, tok)
+	case subtle.ConstantTimeCompare(tok.CodeHash, hashCode(tok.ID, code)) != 1:
+		tok.Attempts++
+		if tok.Attempts < maxCodeAttempts {
+			return false, s.store.UpdateToken(ctx, tok)
+		}
+		tok.ConsumedAt = &now
+		if err := s.store.UpdateToken(ctx, tok); err != nil {
+			return false, err
+		}
+		return false, s.auditor.Record(ctx, contracts.AuditEvent{
+			ActorType: contracts.ActorAnonymous, Action: burnAction[purpose],
+			EntityType: "user", EntityID: userID,
+		})
+	}
+	tok.ConsumedAt = &now
+	return true, s.store.UpdateToken(ctx, tok)
+}
+
+// sendCode issues a new code for the purpose at most once a minute and
+// maxCodesPerDay times a day. It must run inside a unit of work.
+func (s *AuthService) sendCode(ctx context.Context, userID uuid.UUID, purpose contracts.TokenPurpose) error {
+	// Read the recent codes only once concurrent requests have finished.
+	if err := s.store.LockUser(ctx, userID); err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	n, latest, err := s.store.RecentTokens(ctx, userID, purpose, now.Add(-24*time.Hour))
+	if err != nil {
+		return err
+	}
+	if n >= maxCodesPerDay || (n > 0 && now.Sub(latest) < resendCooldown) {
+		return nil
+	}
+	_, err = s.issueCode(ctx, userID, purpose, now)
+	return err
 }
 
 func isCode(s string) bool {

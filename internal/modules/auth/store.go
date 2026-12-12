@@ -166,14 +166,14 @@ func (s *store) LockUser(ctx context.Context, id uuid.UUID) error {
 }
 
 const sessionColumns = `id, family_id, user_id, access_hash, refresh_hash, access_expires_at,
-	refresh_expires_at, created_at, rotated_at, revoked_at, parent_id`
+	refresh_expires_at, created_at, rotated_at, revoked_at, parent_id, user_agent`
 
 func (s *store) CreateSession(ctx context.Context, ss *contracts.Session) error {
 	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO auth.sessions (`+sessionColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		ss.ID, ss.FamilyID, ss.UserID, ss.AccessHash, ss.RefreshHash, ss.AccessExpiresAt,
-		ss.RefreshExpiresAt, ss.CreatedAt, ss.RotatedAt, ss.RevokedAt, ss.ParentID)
+		ss.RefreshExpiresAt, ss.CreatedAt, ss.RotatedAt, ss.RevokedAt, ss.ParentID, ss.UserAgent)
 	if err != nil {
 		return fmt.Errorf("create session: %w", err)
 	}
@@ -263,4 +263,67 @@ func (s *store) PrincipalByAccess(ctx context.Context, accessHash []byte, now ti
 		return contracts.Principal{}, fmt.Errorf("find session: %w", err)
 	}
 	return p, nil
+}
+
+func (s *store) SetPassword(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.users
+		SET password_hash = $2, failed_logins = 0, locked_until = NULL, updated_at = $3
+		WHERE id = $1`, userID, hash, at)
+	if err != nil {
+		return fmt.Errorf("set password: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrUserNotFound
+	}
+	return nil
+}
+
+func (s *store) LoginFailures(ctx context.Context, userID uuid.UUID) (int, *time.Time, error) {
+	var (
+		n     int
+		until *time.Time
+	)
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT failed_logins, locked_until FROM auth.users WHERE id = $1`, userID).Scan(&n, &until)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil, contracts.ErrUserNotFound
+	}
+	if err != nil {
+		return 0, nil, fmt.Errorf("read login failures: %w", err)
+	}
+	return n, until, nil
+}
+
+func (s *store) SetLoginFailures(ctx context.Context, userID uuid.UUID, failures int, lockedUntil *time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.users SET failed_logins = $2, locked_until = $3 WHERE id = $1`, userID, failures, lockedUntil)
+	if err != nil {
+		return fmt.Errorf("set login failures: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrUserNotFound
+	}
+	return nil
+}
+
+func (s *store) RevokeOtherSessions(ctx context.Context, userID, keepFamily uuid.UUID, at time.Time) error {
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE auth.sessions SET revoked_at = $3
+		WHERE user_id = $1 AND family_id <> $2 AND revoked_at IS NULL`, userID, keepFamily, at)
+	if err != nil {
+		return fmt.Errorf("revoke other sessions: %w", err)
+	}
+	return nil
+}
+
+func (s *store) SessionHistory(ctx context.Context, userID uuid.UUID, userAgent string, since time.Time) (bool, bool, error) {
+	var anySession, known bool
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT count(*) > 0, coalesce(bool_or(user_agent = $2), false)
+		FROM auth.sessions WHERE user_id = $1 AND created_at >= $3`, userID, userAgent, since).Scan(&anySession, &known)
+	if err != nil {
+		return false, false, fmt.Errorf("read session history: %w", err)
+	}
+	return anySession, known, nil
 }

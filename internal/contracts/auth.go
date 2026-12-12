@@ -27,6 +27,15 @@ type AuthService interface {
 	Logout(ctx context.Context, p Principal) error
 	// LogoutAll ends every session the caller's user has.
 	LogoutAll(ctx context.Context, p Principal) error
+	// ForgotPassword emails a reset code. It returns nil whether or not the
+	// email is registered.
+	ForgotPassword(ctx context.Context, email string) error
+	// ResetPassword sets a new password with a reset code and ends every
+	// session. It returns ErrInvalidResetCode for an unknown email too.
+	ResetPassword(ctx context.Context, in ResetPasswordInput) error
+	// ChangePassword checks the current password, sets the new one and ends
+	// the user's other logins.
+	ChangePassword(ctx context.Context, p Principal, in ChangePasswordInput) error
 }
 
 type AuthStore interface {
@@ -67,6 +76,17 @@ type AuthStore interface {
 	// token hash, with the user's current role, or ErrSessionNotFound.
 	PrincipalByAccess(ctx context.Context, accessHash []byte, now time.Time) (Principal, error)
 
+	// SetPassword stores a new password hash and clears any login lockout.
+	SetPassword(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error
+	// LoginFailures returns the consecutive failed logins and the lockout end.
+	LoginFailures(ctx context.Context, userID uuid.UUID) (int, *time.Time, error)
+	SetLoginFailures(ctx context.Context, userID uuid.UUID, failures int, lockedUntil *time.Time) error
+	// RevokeOtherSessions ends the user's sessions outside keepFamily.
+	RevokeOtherSessions(ctx context.Context, userID, keepFamily uuid.UUID, at time.Time) error
+	// SessionHistory reports whether the user has any session created at or
+	// after since, and whether one of them came from userAgent.
+	SessionHistory(ctx context.Context, userID uuid.UUID, userAgent string, since time.Time) (any, known bool, err error)
+
 	// UpdateToken saves the attempt count and consumed time.
 	UpdateToken(ctx context.Context, t *Token) error
 	// RecentTokens counts the user's tokens for the purpose created at or
@@ -76,7 +96,10 @@ type AuthStore interface {
 
 type TokenPurpose string
 
-const TokenEmailVerification TokenPurpose = "email_verification" //nolint:gosec // a purpose name, not a credential
+const (
+	TokenEmailVerification TokenPurpose = "email_verification" //nolint:gosec // a purpose name, not a credential
+	TokenPasswordReset     TokenPurpose = "password_reset"     //nolint:gosec // a purpose name, not a credential
+)
 
 // Token is a one-time code sent by email. Live means not consumed; a live
 // token can still be expired.
@@ -94,6 +117,19 @@ type Token struct {
 type VerifyEmailInput struct {
 	Email string
 	Code  string
+}
+
+type ResetPasswordInput struct {
+	Email           string
+	Code            string
+	Password        string
+	ConfirmPassword string
+}
+
+type ChangePasswordInput struct {
+	CurrentPassword string
+	NewPassword     string
+	ConfirmPassword string
 }
 
 type SignUpInput struct {
@@ -125,6 +161,24 @@ type VerifyEmailRequest struct {
 
 type ResendVerificationRequest struct {
 	Email string `json:"email" example:"ada@example.com"`
+}
+
+type ForgotPasswordRequest struct {
+	Email string `json:"email" example:"ada@example.com"`
+}
+
+type ResetPasswordRequest struct {
+	Email string `json:"email" example:"ada@example.com"`
+	// Code is the six digits from the reset email.
+	Code            string `json:"code" example:"042917"`
+	Password        string `json:"password" example:"new-horse-battery-staple"`
+	ConfirmPassword string `json:"confirm_password" example:"new-horse-battery-staple"`
+}
+
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password" example:"correct-horse-battery"`
+	NewPassword     string `json:"new_password" example:"new-horse-battery-staple"`
+	ConfirmPassword string `json:"confirm_password" example:"new-horse-battery-staple"`
 }
 
 type MessageResponse struct {

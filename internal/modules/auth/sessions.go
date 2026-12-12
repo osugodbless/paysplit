@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
 	"github.com/osugodbless/paysplit/internal/platform/validator"
 )
 
@@ -49,7 +50,7 @@ func hashToken(token string) []byte {
 // issueSession stores a new session in the family, replacing parent if it is
 // set, and returns its tokens.
 // The access token never outlives the family.
-func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UUID, parent *uuid.UUID, now, familyEnd time.Time) (contracts.TokenPair, error) {
+func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UUID, parent *uuid.UUID, userAgent string, now, familyEnd time.Time) (contracts.TokenPair, error) {
 	access, err := s.newToken()
 	if err != nil {
 		return contracts.TokenPair{}, fmt.Errorf("generate access token: %w", err)
@@ -72,6 +73,7 @@ func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UU
 		ID: id, FamilyID: familyID, UserID: userID,
 		AccessHash: hashToken(access), RefreshHash: hashToken(refresh),
 		AccessExpiresAt: accessEnd, RefreshExpiresAt: familyEnd, CreatedAt: now, ParentID: parent,
+		UserAgent: userAgent,
 	}); err != nil {
 		return contracts.TokenPair{}, err
 	}
@@ -84,27 +86,39 @@ func (s *AuthService) issueSession(ctx context.Context, userID, familyID uuid.UU
 // revoke then sees every session, even one a concurrent refresh is adding,
 // and concurrent revokes cannot deadlock.
 
-// startSession opens a new login family for the user.
-func (s *AuthService) startSession(ctx context.Context, user *contracts.User) (contracts.TokenPair, error) {
+// startSession opens a new login family for the user. It must run inside a
+// unit of work holding the user's lock. A login from a user agent the user
+// hasn't signed in from in newDeviceWindow alerts the owner; the very
+// first login doesn't.
+func (s *AuthService) startSession(ctx context.Context, user *contracts.User, now time.Time) (contracts.TokenPair, error) {
 	familyID, err := s.newID()
 	if err != nil {
 		return contracts.TokenPair{}, fmt.Errorf("generate session family id: %w", err)
 	}
-	var pair contracts.TokenPair
-	err = s.uow.Do(ctx, func(ctx context.Context) error {
-		if err := s.store.LockUser(ctx, user.ID); err != nil {
-			return err
-		}
-		now := s.clock.Now()
-		var err error
-		if pair, err = s.issueSession(ctx, user.ID, familyID, nil, now, now.Add(refreshTTL)); err != nil {
-			return err
-		}
-		return s.auditor.Record(ctx, contracts.AuditEvent{
-			ActorType: contracts.ActorUser, ActorID: user.ID, Action: "auth.login",
-			EntityType: "session", EntityID: familyID,
+	var userAgent string
+	if c, ok := httpx.ClientFrom(ctx); ok {
+		userAgent = c.UserAgent
+	}
+	seen, known, err := s.store.SessionHistory(ctx, user.ID, userAgent, now.Add(-newDeviceWindow))
+	if err != nil {
+		return contracts.TokenPair{}, err
+	}
+	pair, err := s.issueSession(ctx, user.ID, familyID, nil, userAgent, now, now.Add(refreshTTL))
+	if err != nil {
+		return contracts.TokenPair{}, err
+	}
+	if err := s.auditor.Record(ctx, contracts.AuditEvent{
+		ActorType: contracts.ActorUser, ActorID: user.ID, Action: "auth.login",
+		EntityType: "session", EntityID: familyID,
+	}); err != nil {
+		return contracts.TokenPair{}, err
+	}
+	if seen && !known {
+		err = s.notifier.Notify(ctx, contracts.Notification{
+			UserID: user.ID, Type: contracts.NotifySecurityAlert, EventKey: "new_login:" + familyID.String(),
+			Data: map[string]string{"message": newDeviceMessage(userAgent, now)},
 		})
-	})
+	}
 	return pair, err
 }
 
@@ -159,7 +173,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contrac
 			if err != nil || retry {
 				// A retry gets a new pair beside the one it lost.
 				if err == nil {
-					pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, &sess.ID, now, sess.RefreshExpiresAt)
+					pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, &sess.ID, sess.UserAgent, now, sess.RefreshExpiresAt)
 				}
 				return err
 			}
@@ -175,7 +189,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (contrac
 		if err != nil {
 			return err
 		}
-		pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, &sess.ID, now, sess.RefreshExpiresAt)
+		pair, err = s.issueSession(ctx, sess.UserID, sess.FamilyID, &sess.ID, sess.UserAgent, now, sess.RefreshExpiresAt)
 		return err
 	})
 	if err != nil {

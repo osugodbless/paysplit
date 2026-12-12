@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/validator"
@@ -82,7 +85,7 @@ func (s *AuthService) SignUp(ctx context.Context, in contracts.SignUpInput) erro
 		}); err != nil {
 			return fmt.Errorf("sign up: %w", err)
 		}
-		if _, err := s.issueCode(ctx, id, now); err != nil {
+		if _, err := s.issueCode(ctx, id, contracts.TokenEmailVerification, now); err != nil {
 			return fmt.Errorf("sign up: %w", err)
 		}
 		return nil
@@ -151,6 +154,10 @@ func checkName(v *validator.Validator, field, label, name string) {
 	}
 }
 
+// Login starts a session. Five wrong passwords in a row lock the account
+// for lockoutDuration; while locked even the right password gets
+// ErrInvalidCredentials, so a lock doesn't reveal that the email exists. The
+// owner is alerted when the lock starts.
 func (s *AuthService) Login(ctx context.Context, email, password string) (*contracts.LoginResult, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 
@@ -170,20 +177,77 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*contr
 	if err != nil {
 		return nil, fmt.Errorf("login: %w", err)
 	}
-
+	// Hash before the lock check, so a locked account answers as slowly.
 	ok, err := s.hasher.Verify(user.PasswordHash, password)
 	if err != nil {
 		return nil, fmt.Errorf("login: %w", err)
 	}
-	if !ok {
-		return nil, contracts.ErrInvalidCredentials
-	}
-	if user.EmailVerifiedAt == nil {
-		return nil, contracts.ErrEmailNotVerified
-	}
-	pair, err := s.startSession(ctx, user)
+
+	var (
+		pair   contracts.TokenPair
+		result error
+	)
+	err = s.uow.Do(ctx, func(ctx context.Context) error {
+		result = nil
+		if err := s.store.LockUser(ctx, user.ID); err != nil {
+			return err
+		}
+		failures, lockedUntil, err := s.store.LoginFailures(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		switch {
+		case lockedUntil != nil && now.Before(*lockedUntil):
+			result = contracts.ErrInvalidCredentials
+			return nil
+		case !ok:
+			result = contracts.ErrInvalidCredentials
+			return s.loginFailed(ctx, user.ID, failures+1, now)
+		}
+		if failures > 0 || lockedUntil != nil {
+			if err := s.store.SetLoginFailures(ctx, user.ID, 0, nil); err != nil {
+				return err
+			}
+		}
+		if user.EmailVerifiedAt == nil {
+			result = contracts.ErrEmailNotVerified
+			return nil
+		}
+		pair, err = s.startSession(ctx, user, now)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("login: %w", err)
 	}
+	if result != nil {
+		return nil, result
+	}
 	return &contracts.LoginResult{User: user, Tokens: pair}, nil
+}
+
+// loginFailed counts a wrong password, locking the account at
+// maxLoginFailures.
+func (s *AuthService) loginFailed(ctx context.Context, userID uuid.UUID, failures int, now time.Time) error {
+	if err := s.auditor.Record(ctx, contracts.AuditEvent{
+		ActorType: contracts.ActorAnonymous, Action: "auth.login_failed", EntityType: "user", EntityID: userID,
+	}); err != nil {
+		return err
+	}
+	if failures < maxLoginFailures {
+		return s.store.SetLoginFailures(ctx, userID, failures, nil)
+	}
+	until := now.Add(lockoutDuration)
+	if err := s.store.SetLoginFailures(ctx, userID, 0, &until); err != nil {
+		return err
+	}
+	if err := s.auditor.Record(ctx, contracts.AuditEvent{
+		ActorType: contracts.ActorAnonymous, Action: "auth.account_locked", EntityType: "user", EntityID: userID,
+	}); err != nil {
+		return err
+	}
+	return s.notifier.Notify(ctx, contracts.Notification{
+		UserID: userID, Type: contracts.NotifySecurityAlert, EventKey: "locked:" + until.UTC().Format(time.RFC3339Nano),
+		Data: map[string]string{"message": lockedMessage},
+	})
 }

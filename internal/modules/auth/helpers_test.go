@@ -40,6 +40,8 @@ type memStore struct {
 	err      error // returned by every call when set
 	// lostOwner makes GetUserByEmail miss, as if a taken email's row vanished.
 	lostOwner bool
+	failures  map[uuid.UUID]int
+	locked    map[uuid.UUID]time.Time
 }
 
 func (s *memStore) CreateUser(_ context.Context, u *contracts.User) error {
@@ -268,6 +270,73 @@ func (s *memStore) RevokeFamily(_ context.Context, familyID uuid.UUID, at time.T
 
 func (s *memStore) RevokeUserSessions(_ context.Context, userID uuid.UUID, at time.Time) error {
 	return s.revokeWhere(at, func(ss *contracts.Session) bool { return ss.UserID == userID })
+}
+
+func (s *memStore) SetPassword(_ context.Context, id uuid.UUID, hash string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, u := range s.users {
+		if u.ID == id {
+			u.PasswordHash, u.UpdatedAt = hash, at
+			delete(s.failures, id)
+			delete(s.locked, id)
+			return nil
+		}
+	}
+	return contracts.ErrUserNotFound
+}
+
+func (s *memStore) LoginFailures(_ context.Context, id uuid.UUID) (int, *time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return 0, nil, s.err
+	}
+	var until *time.Time
+	if t, ok := s.locked[id]; ok {
+		until = &t
+	}
+	return s.failures[id], until, nil
+}
+
+func (s *memStore) SetLoginFailures(_ context.Context, id uuid.UUID, n int, until *time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if s.failures == nil {
+		s.failures, s.locked = map[uuid.UUID]int{}, map[uuid.UUID]time.Time{}
+	}
+	s.failures[id] = n
+	delete(s.locked, id)
+	if until != nil {
+		s.locked[id] = *until
+	}
+	return nil
+}
+
+func (s *memStore) RevokeOtherSessions(_ context.Context, userID, keep uuid.UUID, at time.Time) error {
+	return s.revokeWhere(at, func(ss *contracts.Session) bool { return ss.UserID == userID && ss.FamilyID != keep })
+}
+
+func (s *memStore) SessionHistory(_ context.Context, userID uuid.UUID, ua string, since time.Time) (bool, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return false, false, s.err
+	}
+	var seen, known bool
+	for _, ss := range s.sessions {
+		if ss.UserID == userID && !ss.CreatedAt.Before(since) {
+			seen = true
+			known = known || ss.UserAgent == ua
+		}
+	}
+	return seen, known, nil
 }
 
 func (s *memStore) PrincipalByAccess(_ context.Context, h []byte, now time.Time) (contracts.Principal, error) {

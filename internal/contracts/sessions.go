@@ -58,6 +58,8 @@ type Session struct {
 	RevokedAt        *time.Time
 	// ParentID is the session this one replaced; nil for a login.
 	ParentID *uuid.UUID
+	// UserAgent is the client's at login, carried through refreshes.
+	UserAgent string
 }
 
 type RefreshRequest struct {

@@ -636,3 +636,146 @@ func TestRevokeDuringRefreshCatchesTheNewSession(t *testing.T) {
 		})
 	}
 }
+
+func TestStorePasswordAndLockout(t *testing.T) {
+	t.Parallel()
+	s, _, u, _ := sessionFixture(t)
+	ctx := t.Context()
+	if n, until, err := s.LoginFailures(ctx, u.ID); err != nil || n != 0 || until != nil {
+		t.Fatalf("fresh user: %d, %v, %v", n, until, err)
+	}
+	lock := start.Add(lockoutDuration)
+	if err := s.SetLoginFailures(ctx, u.ID, 3, &lock); err != nil {
+		t.Fatal(err)
+	}
+	if n, until, err := s.LoginFailures(ctx, u.ID); err != nil || n != 3 || until == nil || !until.Equal(lock) {
+		t.Errorf("after set: %d, %v, %v", n, until, err)
+	}
+	if err := s.SetPassword(ctx, u.ID, "$2a$04$new", start.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetUserByID(ctx, u.ID)
+	if got.PasswordHash != "$2a$04$new" || !got.UpdatedAt.Equal(start.Add(time.Hour)) {
+		t.Errorf("after SetPassword: %+v", got)
+	}
+	if n, until, _ := s.LoginFailures(ctx, u.ID); n != 0 || until != nil {
+		t.Errorf("SetPassword kept the lockout: %d, %v", n, until)
+	}
+	missing := uuid.Must(uuid.NewV7())
+	for name, err := range map[string]error{
+		"SetPassword":      s.SetPassword(ctx, missing, "x", start),
+		"SetLoginFailures": s.SetLoginFailures(ctx, missing, 1, nil),
+	} {
+		if !errors.Is(err, contracts.ErrUserNotFound) {
+			t.Errorf("%s on a missing user = %v", name, err)
+		}
+	}
+	if _, _, err := s.LoginFailures(ctx, missing); !errors.Is(err, contracts.ErrUserNotFound) {
+		t.Errorf("LoginFailures on a missing user = %v", err)
+	}
+	if err := s.InsertToken(ctx, &contracts.Token{ID: uuid.Must(uuid.NewV7()), UserID: u.ID, Purpose: contracts.TokenPasswordReset,
+		CodeHash: make([]byte, 32), ExpiresAt: start.Add(codeTTL), CreatedAt: start}); err != nil {
+		t.Errorf("a reset token: %v", err)
+	}
+}
+
+func TestStoreSessionDevicesAndOtherSessions(t *testing.T) {
+	t.Parallel()
+	s, _, u, session := sessionFixture(t)
+	ctx := t.Context()
+	if seen, known, err := s.SessionHistory(ctx, u.ID, "Phone/1.0", start.Add(-time.Hour)); err != nil || seen || known {
+		t.Fatalf("no sessions: %v %v %v", seen, known, err)
+	}
+	mine := session("a1", "r1")
+	mine.UserAgent = "Phone/1.0"
+	other := session("a2", "r2")
+	other.FamilyID = uuid.Must(uuid.NewV7())
+	for _, ss := range []*contracts.Session{mine, other} {
+		if err := s.CreateSession(ctx, ss); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.LockSessionByRefresh(ctx, hashToken("r1"))
+	if err != nil || got.UserAgent != "Phone/1.0" {
+		t.Errorf("user agent round trip: %+v, %v", got, err)
+	}
+	for _, tt := range []struct {
+		ua          string
+		since       time.Time
+		seen, known bool
+	}{
+		{"Phone/1.0", start, true, true},
+		{"Laptop/2.0", start, true, false},
+		{"Phone/1.0", start.Add(time.Second), false, false},
+	} {
+		seen, known, err := s.SessionHistory(ctx, u.ID, tt.ua, tt.since)
+		if err != nil || seen != tt.seen || known != tt.known {
+			t.Errorf("SessionHistory(%q, %v) = %v, %v, %v", tt.ua, tt.since, seen, known, err)
+		}
+	}
+	if err := s.RevokeOtherSessions(ctx, u.ID, mine.FamilyID, start.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PrincipalByAccess(ctx, hashToken("a1"), start); err != nil {
+		t.Errorf("kept family: %v", err)
+	}
+	if _, err := s.PrincipalByAccess(ctx, hashToken("a2"), start); !errors.Is(err, contracts.ErrSessionNotFound) {
+		t.Errorf("other family: %v", err)
+	}
+}
+
+func TestConcurrentWrongPasswordsLockOnce(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	svc, n := dbService(t, pool)
+	if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	const tries = 3 * maxLoginFailures
+	var wg sync.WaitGroup
+	for range tries {
+		wg.Go(func() {
+			if _, err := svc.Login(t.Context(), knownEmail, wrongPassword); err != contracts.ErrInvalidCredentials {
+				t.Errorf("wrong password = %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	locks := 0
+	for _, s := range n.Sent() {
+		if s.Type == contracts.NotifySecurityAlert {
+			locks++
+		}
+	}
+	if locks != 1 {
+		t.Errorf("%d lock alerts for %d concurrent failures, want 1", locks, tries)
+	}
+	u, err := svc.store.GetUserByEmail(t.Context(), knownEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failures, until, _ := svc.store.LoginFailures(t.Context(), u.ID); failures != 0 || until == nil {
+		t.Errorf("after the lock: failures %d, locked until %v", failures, until)
+	}
+}
+
+func TestConcurrentWrongPasswordsAreAllCounted(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	svc, _ := dbService(t, pool)
+	if err := svc.SignUp(t.Context(), validSignUp()); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range maxLoginFailures - 1 {
+		wg.Go(func() { _, _ = svc.Login(t.Context(), knownEmail, wrongPassword) })
+	}
+	wg.Wait()
+	u, err := svc.store.GetUserByEmail(t.Context(), knownEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failures, until, _ := svc.store.LoginFailures(t.Context(), u.ID); failures != maxLoginFailures-1 || until != nil {
+		t.Errorf("failures %d, locked until %v; want %d, none", failures, until, maxLoginFailures-1)
+	}
+}
