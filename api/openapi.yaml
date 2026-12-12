@@ -876,12 +876,40 @@ definitions:
     type: object
   contracts.RuleRef:
     properties:
+      amount:
+        description: Kobo; null for percentage rules.
+        example: 5000000
+        type: integer
+        x-nullable: true
+      basis_points:
+        description: Basis points (2500 is 25%); null for fixed rules.
+        example: 2500
+        type: integer
+        x-nullable: true
       id:
         example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80
         type: string
+      method:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleMethod'
+        enum:
+        - fixed
+        - percentage
+        example: percentage
       name:
         example: Monthly salary split
         type: string
+      priority:
+        example: 1
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleStatus'
+        enum:
+        - draft
+        - active
+        - paused
+        example: active
     type: object
   contracts.RuleResponse:
     properties:

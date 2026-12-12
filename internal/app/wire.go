@@ -97,6 +97,9 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	// An active rule keeps its wallet or beneficiary from being deleted.
 	wallets.AddDeleteGuard(splitRules.WalletGuard())
 	beneficiaries.AddDeleteGuard(splitRules.BeneficiaryGuard())
+	// Their detail views show the rule that pays them.
+	wallets.SetRuleSource(splitRules.WalletRules())
+	beneficiaries.SetRuleSource(splitRules.BeneficiaryRules())
 
 	salaries := salary.New(salary.Deps{
 		DB: pool, UoW: uow, Ledger: books, Payments: payments, Eligibility: verification.Eligibility(),
