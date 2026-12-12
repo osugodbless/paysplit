@@ -5,7 +5,7 @@
     ],
     "swagger": "2.0",
     "info": {
-        "description": "Splits a salary into wallets and beneficiary transfers by rules. Payments run on Paystack test mode only.\nEvery body is a JSON envelope: {\"data\": ...} on success, {\"error\": {...}} on failure. Money is integer kobo.",
+        "description": "PaySplit splits a user's salary into wallets and beneficiary transfers by rules. Payments run on Paystack in test mode only.\nNo real money moves for now.",
         "title": "PaySplit API",
         "contact": {},
         "version": "1.0"
@@ -519,6 +519,302 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/payins": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The newest 50 pay-ins, from every admin, newest first; user_id narrows them to one user. Each is processing, confirmed (with its income) or failed (with a reason), as recorded; open one to check a processing pay-in with Paystack.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List test salary pay-ins",
+                "operationId": "listAdminPayins",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Only this user's pay-ins",
+                        "name": "user_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_PayinListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sends a test salary payment to an eligible user's salary account through Paystack, in test mode only: a test bank charge for the user's Paystack customer. No real money moves. Amount is kobo, from 10000 (₦100.00) to 1000000000 (₦10,000,000.00).\nThe pay-in comes back processing. It is confirmed only after Paystack's charge.success event reaches POST /v1/webhooks/paystack, the payment is verified with Paystack and the salary account records the income, exactly as for a real salary; follow it with GET /v1/admin/payins/{id}. A charge Paystack refuses or declines comes back failed with a reason.\nOnly for a user who passed identity verification and has an active salary account (422 payin_kyc_required or payin_no_salary_account). Needs an Idempotency-Key: a retry with the same key and body returns the first answer and starts no second payment. Audited as payin.initiated.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Start a test salary pay-in",
+                "operationId": "createAdminPayin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Unique per pay-in, 1 to 255 visible ASCII characters",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "The user and the amount",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.CreatePayinRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_PayinResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields), malformed_body or idempotency_key_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "idempotency_in_progress",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "payin_kyc_required, payin_no_salary_account or idempotency_key_reused",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/payins/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One pay-in and what came of it. status is confirmed only once the salary account has recorded the income, which is returned with its ledger journal. A pay-in still processing is checked with Paystack first, so a declined charge shows as failed. split is null until split runs exist for the income.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get a test salary pay-in",
+                "operationId": "getAdminPayin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Pay-in id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_PayinResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "payin_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/users/{id}/payin-eligibility": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What an admin checks before a test salary pay-in: the user, their identity verification status, their salary account and the active split rules a confirmed pay-in would run, in execution order (destination, method, value, priority).\neligible is true only for a user who passed identity verification and has an active salary account; otherwise block says why (payin_kyc_required or payin_no_salary_account) and a pay-in for them is refused with the same code. Admin accounts are 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Review a user for a test pay-in",
+                "operationId": "adminPayinEligibility",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_PayinEligibilityResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3370,6 +3666,22 @@
                 }
             }
         },
+        "contracts.CreatePayinRequest": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo, from 10000 (₦100.00) to 1000000000 (₦10,000,000.00).",
+                    "type": "integer",
+                    "maximum": 1000000000,
+                    "minimum": 10000,
+                    "example": 50000000
+                },
+                "user_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                }
+            }
+        },
         "contracts.CreateRuleRequest": {
             "type": "object",
             "properties": {
@@ -3752,6 +4064,193 @@
                         "salary_account"
                     ],
                     "example": "profile"
+                }
+            }
+        },
+        "contracts.PayinBlock": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "payin_kyc_required"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "this user hasn't passed identity verification"
+                }
+            }
+        },
+        "contracts.PayinEligibilityResponse": {
+            "type": "object",
+            "properties": {
+                "active_rules": {
+                    "description": "The rules a confirmed pay-in would run, in execution order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.RuleResponse"
+                    }
+                },
+                "block": {
+                    "description": "Null when eligible.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.PayinBlock"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "eligible": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "kyc_status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.KYCStatus"
+                        }
+                    ],
+                    "example": "approved"
+                },
+                "salary_account": {
+                    "$ref": "#/definitions/contracts.SalaryAccountResponse"
+                },
+                "user": {
+                    "$ref": "#/definitions/contracts.PayinUser"
+                }
+            }
+        },
+        "contracts.PayinListResponse": {
+            "type": "object",
+            "properties": {
+                "payins": {
+                    "description": "Newest first, at most 50.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.PayinResponse"
+                    }
+                }
+            }
+        },
+        "contracts.PayinResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo: 50000000 is ₦500,000.00.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0"
+                },
+                "income": {
+                    "description": "The recorded income; null until confirmed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.SalaryIncome"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "initiated_by": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e50"
+                },
+                "provider_status": {
+                    "description": "The provider's last answer to the charge, such as success.",
+                    "type": "string",
+                    "example": "success"
+                },
+                "reason": {
+                    "description": "Why it failed; empty otherwise.",
+                    "type": "string",
+                    "example": ""
+                },
+                "reference": {
+                    "description": "The provider reference; the income and its journal carry it too.",
+                    "type": "string",
+                    "example": "payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0"
+                },
+                "split": {
+                    "description": "The split the income started; null until split runs exist for it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.PayinSplit"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "status": {
+                    "enum": [
+                        "processing",
+                        "confirmed",
+                        "failed"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.PayinStatus"
+                        }
+                    ],
+                    "example": "confirmed"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:04Z"
+                },
+                "user_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                }
+            }
+        },
+        "contracts.PayinSplit": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ed0"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "successful"
+                }
+            }
+        },
+        "contracts.PayinStatus": {
+            "type": "string",
+            "enum": [
+                "processing",
+                "confirmed",
+                "failed"
+            ],
+            "x-enum-varnames": [
+                "PayinProcessing",
+                "PayinConfirmed",
+                "PayinFailed"
+            ]
+        },
+        "contracts.PayinUser": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                },
+                "first_name": {
+                    "type": "string",
+                    "example": "Ada"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Lovelace"
                 }
             }
         },
@@ -4138,6 +4637,41 @@
                 "SalaryAccountActive",
                 "SalaryAccountFailed"
             ]
+        },
+        "contracts.SalaryIncome": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo: 50000000 is ₦500,000.00.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"
+                },
+                "journal_id": {
+                    "description": "The ledger journal that credited the salary account.",
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0"
+                },
+                "paid_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:05Z"
+                },
+                "recorded_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:06Z"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0"
+                },
+                "user_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                }
+            }
         },
         "contracts.SignupRequest": {
             "type": "object",
@@ -4664,6 +5198,30 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.NotificationPage"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_PayinEligibilityResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.PayinEligibilityResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_PayinListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.PayinListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_PayinResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.PayinResponse"
                 }
             }
         },
