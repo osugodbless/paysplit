@@ -505,12 +505,16 @@ func TestCheckDestination(t *testing.T) {
 func TestNeedsSignIn(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	for _, path := range []string{"/v1/rules", "/v1/rules/destination", "/v1/rules/" + uuid.NewString()} {
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	id := uuid.NewString()
+	for _, route := range [][2]string{{http.MethodGet, "/v1/rules"}, {http.MethodGet, "/v1/rules/destination"},
+		{http.MethodGet, "/v1/rules/" + id}, {http.MethodPost, "/v1/rules"},
+		{http.MethodPatch, "/v1/rules/" + id + "/priority"}} {
+		req := httptest.NewRequestWithContext(t.Context(), route[0], route[1], strings.NewReader(`{"amount":500,"priority":1}`))
+		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		e.mux.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s: %d", path, rec.Code)
+			t.Errorf("%s %s: %d", route[0], route[1], rec.Code)
 		}
 	}
 }

@@ -42,4 +42,5 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("GET /v1/rules", authed(http.HandlerFunc(m.handler.handleList)))
 	mux.Handle("GET /v1/rules/destination", authed(http.HandlerFunc(m.handler.handleDestination)))
 	mux.Handle("GET /v1/rules/{id}", authed(http.HandlerFunc(m.handler.handleGet)))
+	mux.Handle("PATCH /v1/rules/{id}/priority", authed(http.HandlerFunc(m.handler.handlePriority)))
 }

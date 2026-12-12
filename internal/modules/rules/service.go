@@ -217,3 +217,40 @@ func (s *Service) ActiveRules(ctx context.Context, userID uuid.UUID) ([]contract
 	}
 	return out, nil
 }
+
+// ChangePriority moves one of the caller's rules to a new priority. Within
+// a priority the older rule still runs first, so moving a rule doesn't
+// jump it ahead of older rules there.
+func (s *Service) ChangePriority(ctx context.Context, p contracts.Principal, id uuid.UUID, priority int) (contracts.RuleResponse, error) {
+	if priority < 1 || priority > 10 {
+		return contracts.RuleResponse{}, validator.NewValidatorError(map[string]string{"priority": "Priority must be from 1 (runs first) to 10"})
+	}
+	var r rule
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.store.lockUser(ctx, p.UserID); err != nil {
+			return err
+		}
+		old, err := s.store.get(ctx, p.UserID, id)
+		if err != nil {
+			return err
+		}
+		if old.Priority == priority {
+			r = old
+			return nil
+		}
+		if r, err = s.store.setPriority(ctx, p.UserID, id, priority, s.now()); err != nil {
+			return err
+		}
+		return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: contracts.ActorUser, ActorID: p.UserID,
+			Action: "rule.priority_changed", EntityType: "split_rule", EntityID: id, Metadata: map[string]string{
+				"from": strconv.Itoa(old.Priority), "to": strconv.Itoa(priority)}})
+	})
+	if err != nil {
+		return contracts.RuleResponse{}, fmt.Errorf("change rule priority: %w", err)
+	}
+	name, err := s.destinationName(ctx, r)
+	if err != nil {
+		return contracts.RuleResponse{}, err
+	}
+	return response(r, name), nil
+}

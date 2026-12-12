@@ -139,3 +139,42 @@ func (h *Handler) handleDestination(w http.ResponseWriter, r *http.Request) {
 	}
 	h.res.Data(w, r, http.StatusOK, out)
 }
+
+// handlePriority godoc
+//
+//	@Summary		Change a split rule's priority
+//	@ID				changeRulePriority
+//	@Description	Moves one of the caller's rules to another priority: 1 runs first, 10 last. Within a priority the older rule still runs first, so a moved rule doesn't jump ahead of older rules there. Setting the priority it already has changes nothing. The rule list shows the new order.
+//	@Tags			rules
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string								true	"Rule id"	format(uuid)
+//	@Param			body	body		contracts.ChangeRulePriorityRequest	true	"The new priority"
+//	@Success		200		{object}	httpx.Envelope[contracts.RuleResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404		{object}	httpx.ErrorEnvelope	"rule_not_found"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/{id}/priority [patch]
+func (h *Handler) handlePriority(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrRuleNotFound)
+		return
+	}
+	var req contracts.ChangeRulePriorityRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	rule, err := h.service.ChangePriority(r.Context(), p, id, req.Priority)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, rule)
+}
