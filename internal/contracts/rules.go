@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -84,4 +85,10 @@ var (
 type RuleListResponse struct {
 	// In execution order: priority, then oldest first.
 	Rules []RuleResponse `json:"rules"`
+}
+
+// RuleReader lets other modules read a user's rules.
+type RuleReader interface {
+	// ActiveRules returns the user's active rules in execution order.
+	ActiveRules(ctx context.Context, userID uuid.UUID) ([]RuleResponse, error)
 }
