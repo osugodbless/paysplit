@@ -19,9 +19,12 @@ type Deps struct {
 	Clock         contracts.Clock
 	IDs           contracts.IDGenerator
 	// Allocate is the split engine's arithmetic, for previews.
-	Allocate  contracts.Allocator
-	Verifier  contracts.SessionVerifier
-	Responder *httpx.Responder
+	Allocate contracts.Allocator
+	// Eligibility gates activating and resuming rules on identity
+	// verification.
+	Eligibility contracts.Eligibility
+	Verifier    contracts.SessionVerifier
+	Responder   *httpx.Responder
 }
 
 type Module struct {
@@ -31,9 +34,15 @@ type Module struct {
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, wallets: d.Wallets, beneficiaries: d.Beneficiaries,
-		auditor: d.Auditor, clock: d.Clock, ids: d.IDs, allocate: d.Allocate}
+		auditor: d.Auditor, clock: d.Clock, ids: d.IDs, allocate: d.Allocate, eligibility: d.Eligibility}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
+
+// WalletGuard blocks deleting a wallet an active rule pays into.
+func (m *Module) WalletGuard() contracts.WalletGuard { return m.service }
+
+// BeneficiaryGuard blocks deleting a beneficiary an active rule pays.
+func (m *Module) BeneficiaryGuard() contracts.BeneficiaryGuard { return m.service }
 
 // Reader lets other modules read a user's rules.
 func (m *Module) Reader() contracts.RuleReader { return m.service }
@@ -46,4 +55,8 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/rules/preview", authed(http.HandlerFunc(m.handler.handlePreview)))
 	mux.Handle("GET /v1/rules/{id}", authed(http.HandlerFunc(m.handler.handleGet)))
 	mux.Handle("PATCH /v1/rules/{id}/priority", authed(http.HandlerFunc(m.handler.handlePriority)))
+	mux.Handle("POST /v1/rules/{id}/activate", authed(http.HandlerFunc(m.handler.handleActivate)))
+	mux.Handle("POST /v1/rules/{id}/pause", authed(http.HandlerFunc(m.handler.handlePause)))
+	mux.Handle("POST /v1/rules/{id}/resume", authed(http.HandlerFunc(m.handler.handleResume)))
+	mux.Handle("DELETE /v1/rules/{id}", authed(http.HandlerFunc(m.handler.handleDelete)))
 }

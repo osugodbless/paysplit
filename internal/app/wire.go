@@ -73,11 +73,6 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 
-	splitRules := rules.New(rules.Deps{
-		DB: pool, UoW: uow, Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Auditor: auditor,
-		Clock: clk, IDs: ids, Allocate: engine.Allocate, Verifier: accounts.SessionVerifier(), Responder: responder,
-	})
-
 	hashKey, err := hex.DecodeString(kycCfg.IdentityHashKey.Reveal())
 	if err != nil {
 		return wired{}, fmt.Errorf("wire kyc: identity hash key: %w", err)
@@ -93,6 +88,15 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	if err := accounts.AddOnboardingCheck(verification.OnboardingCheck()); err != nil {
 		return wired{}, fmt.Errorf("wire kyc onboarding: %w", err)
 	}
+
+	splitRules := rules.New(rules.Deps{
+		DB: pool, UoW: uow, Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Auditor: auditor,
+		Clock: clk, IDs: ids, Allocate: engine.Allocate, Eligibility: verification.Eligibility(),
+		Verifier: accounts.SessionVerifier(), Responder: responder,
+	})
+	// An active rule keeps its wallet or beneficiary from being deleted.
+	wallets.AddDeleteGuard(splitRules.WalletGuard())
+	beneficiaries.AddDeleteGuard(splitRules.BeneficiaryGuard())
 
 	salaries := salary.New(salary.Deps{
 		DB: pool, UoW: uow, Ledger: books, Payments: payments, Eligibility: verification.Eligibility(),

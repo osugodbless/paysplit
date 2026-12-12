@@ -3258,9 +3258,19 @@ paths:
   /v1/rules:
     get:
       description: 'The caller''s rules in execution order: priority 1 first, then
-        the older rule first within a priority. A destination''s name is null once
-        it is deleted.'
+        the older rule first within a priority. Leave out status for all rules, or
+        pass draft, active or paused for those only. Deleted rules are never listed.
+        A destination''s name is null once it is deleted.'
       operationId: listRules
+      parameters:
+      - description: Only rules with this status
+        enum:
+        - draft
+        - active
+        - paused
+        in: query
+        name: status
+        type: string
       produces:
       - application/json
       responses:
@@ -3268,6 +3278,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/httpx.Envelope-contracts_RuleListResponse'
+        "400":
+          description: invalid_input (see fields)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
           schema:
@@ -3346,6 +3360,43 @@ paths:
       tags:
       - rules
   /v1/rules/{id}:
+    delete:
+      description: Removes one of the caller's rules, in any status. It stops running
+        at once, leaves the rule list and GET returns 404 for it; its wallet or beneficiary
+        can then take a new rule. Splits that already ran it keep their record of
+        it.
+      operationId: deleteRule
+      parameters:
+      - description: Rule id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: rule_not_found, also for a rule already deleted
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Delete a split rule
+      tags:
+      - rules
     get:
       description: One of the caller's rules. Another user's rule is 404, as a missing
         one is.
@@ -3383,6 +3434,106 @@ paths:
       security:
       - BearerAuth: []
       summary: Get a split rule
+      tags:
+      - rules
+  /v1/rules/{id}/activate:
+    post:
+      description: Lets a draft rule run on future salaries. Review it first with
+        GET /v1/rules/{id}. The caller must have passed identity verification (403
+        kyc_required otherwise; see GET /v1/kyc/status) and the rule's wallet or beneficiary
+        must still exist (422 rule_destination_deleted). Activating an active rule
+        changes nothing; a paused rule is resumed instead (409 rule_status_conflict).
+      operationId: activateRule
+      parameters:
+      - description: Rule id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: kyc_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: rule_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: rule_status_conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: rule_destination_deleted
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Activate a split rule
+      tags:
+      - rules
+  /v1/rules/{id}/pause:
+    post:
+      description: Stops an active rule running on future salaries until it is resumed.
+        Splits already done are kept. Pausing a paused rule changes nothing; a draft
+        can't be paused (409 rule_status_conflict).
+      operationId: pauseRule
+      parameters:
+      - description: Rule id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: rule_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: rule_status_conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Pause a split rule
       tags:
       - rules
   /v1/rules/{id}/priority:
@@ -3441,6 +3592,60 @@ paths:
       security:
       - BearerAuth: []
       summary: Change a split rule's priority
+      tags:
+      - rules
+  /v1/rules/{id}/resume:
+    post:
+      description: 'Lets a paused rule run again, on the same checks as activation:
+        the caller must be verified (403 kyc_required) and the destination must still
+        exist (422 rule_destination_deleted). Resuming an active rule changes nothing;
+        a draft is activated instead (409 rule_status_conflict).'
+      operationId: resumeRule
+      parameters:
+      - description: Rule id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: kyc_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: rule_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: rule_status_conflict
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: rule_destination_deleted
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Resume a split rule
       tags:
       - rules
   /v1/rules/destination:

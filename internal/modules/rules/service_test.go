@@ -87,12 +87,13 @@ type env struct {
 	pool    *pgxpool.Pool
 	svc     *Service
 	alloc   *allocator
+	kyc     *kyc
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	e := &env{pool: pool, t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{}, alloc: &allocator{},
+	e := &env{pool: pool, t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{}, alloc: &allocator{}, kyc: &kyc{approved: map[uuid.UUID]bool{}},
 		wallets: &destinations{kind: contracts.RuleToWallet, by: map[uuid.UUID]struct {
 			owner uuid.UUID
 			name  string
@@ -103,7 +104,7 @@ func newEnv(t *testing.T) *env {
 		}{}}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Wallets: wallets{e.wallets}, Beneficiaries: beneficiaries{e.benefs},
-		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Allocate: e.alloc.allocate, Verifier: verifier{}, Responder: httpx.NewResponder(log)})
+		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Allocate: e.alloc.allocate, Eligibility: e.kyc, Verifier: verifier{}, Responder: httpx.NewResponder(log)})
 	e.svc = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
@@ -509,7 +510,9 @@ func TestNeedsSignIn(t *testing.T) {
 	id := uuid.NewString()
 	for _, route := range [][2]string{{http.MethodGet, "/v1/rules"}, {http.MethodGet, "/v1/rules/destination"},
 		{http.MethodGet, "/v1/rules/" + id}, {http.MethodPost, "/v1/rules"}, {http.MethodPost, "/v1/rules/preview"},
-		{http.MethodPatch, "/v1/rules/" + id + "/priority"}} {
+		{http.MethodPatch, "/v1/rules/" + id + "/priority"}, {http.MethodPost, "/v1/rules/" + id + "/activate"},
+		{http.MethodPost, "/v1/rules/" + id + "/pause"}, {http.MethodPost, "/v1/rules/" + id + "/resume"},
+		{http.MethodDelete, "/v1/rules/" + id}} {
 		req := httptest.NewRequestWithContext(t.Context(), route[0], route[1], strings.NewReader(`{"amount":500,"priority":1}`))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()

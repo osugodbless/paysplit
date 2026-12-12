@@ -35,6 +35,7 @@ type Service struct {
 	clock         contracts.Clock
 	ids           contracts.IDGenerator
 	allocate      contracts.Allocator
+	eligibility   contracts.Eligibility
 }
 
 // Create saves a draft rule for one of the caller's wallets or
@@ -97,14 +98,24 @@ func (s *Service) Get(ctx context.Context, p contracts.Principal, id uuid.UUID) 
 	return response(r, name), nil
 }
 
-// List returns the caller's rules in execution order.
-func (s *Service) List(ctx context.Context, p contracts.Principal) (contracts.RuleListResponse, error) {
+// List returns the caller's rules in execution order, only those with
+// status when it is set.
+func (s *Service) List(ctx context.Context, p contracts.Principal, status contracts.RuleStatus) (contracts.RuleListResponse, error) {
+	switch status {
+	case "", contracts.RuleDraft, contracts.RuleActive, contracts.RulePaused:
+	default:
+		return contracts.RuleListResponse{}, validator.NewValidatorError(map[string]string{
+			"status": "Status must be draft, active or paused, or left out for all"})
+	}
 	rs, err := s.store.list(ctx, p.UserID)
 	if err != nil {
 		return contracts.RuleListResponse{}, err
 	}
 	out := contracts.RuleListResponse{Rules: make([]contracts.RuleResponse, 0, len(rs))}
 	for _, r := range rs {
+		if status != "" && r.Status != status {
+			continue
+		}
 		name, err := s.destinationName(ctx, r)
 		if err != nil {
 			return contracts.RuleListResponse{}, err

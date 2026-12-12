@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -58,18 +59,20 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 //
 //	@Summary		List split rules
 //	@ID				listRules
-//	@Description	The caller's rules in execution order: priority 1 first, then the older rule first within a priority. A destination's name is null once it is deleted.
+//	@Description	The caller's rules in execution order: priority 1 first, then the older rule first within a priority. Leave out status for all rules, or pass draft, active or paused for those only. Deleted rules are never listed. A destination's name is null once it is deleted.
 //	@Tags			rules
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Success		200	{object}	httpx.Envelope[contracts.RuleListResponse]
-//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
-//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
-//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Param			status	query		string	false	"Only rules with this status"	Enums(draft, active, paused)
+//	@Success		200		{object}	httpx.Envelope[contracts.RuleListResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/rules [get]
 func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 	p, _ := httpx.PrincipalFrom(r.Context())
-	out, err := h.service.List(r.Context(), p)
+	out, err := h.service.List(r.Context(), p, contracts.RuleStatus(r.URL.Query().Get("status")))
 	if err != nil {
 		h.res.Error(w, r, err)
 		return
@@ -210,4 +213,110 @@ func (h *Handler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.res.Data(w, r, http.StatusOK, out)
+}
+
+// handleActivate godoc
+//
+//	@Summary		Activate a split rule
+//	@ID				activateRule
+//	@Description	Lets a draft rule run on future salaries. Review it first with GET /v1/rules/{id}. The caller must have passed identity verification (403 kyc_required otherwise; see GET /v1/kyc/status) and the rule's wallet or beneficiary must still exist (422 rule_destination_deleted). Activating an active rule changes nothing; a paused rule is resumed instead (409 rule_status_conflict).
+//	@Tags			rules
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Rule id"	format(uuid)
+//	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
+//	@Failure		409	{object}	httpx.ErrorEnvelope	"rule_status_conflict"
+//	@Failure		422	{object}	httpx.ErrorEnvelope	"rule_destination_deleted"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/{id}/activate [post]
+func (h *Handler) handleActivate(w http.ResponseWriter, r *http.Request) {
+	h.move(w, r, h.service.Activate)
+}
+
+// handlePause godoc
+//
+//	@Summary		Pause a split rule
+//	@ID				pauseRule
+//	@Description	Stops an active rule running on future salaries until it is resumed. Splits already done are kept. Pausing a paused rule changes nothing; a draft can't be paused (409 rule_status_conflict).
+//	@Tags			rules
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Rule id"	format(uuid)
+//	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
+//	@Failure		409	{object}	httpx.ErrorEnvelope	"rule_status_conflict"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/{id}/pause [post]
+func (h *Handler) handlePause(w http.ResponseWriter, r *http.Request) { h.move(w, r, h.service.Pause) }
+
+// handleResume godoc
+//
+//	@Summary		Resume a split rule
+//	@ID				resumeRule
+//	@Description	Lets a paused rule run again, on the same checks as activation: the caller must be verified (403 kyc_required) and the destination must still exist (422 rule_destination_deleted). Resuming an active rule changes nothing; a draft is activated instead (409 rule_status_conflict).
+//	@Tags			rules
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Rule id"	format(uuid)
+//	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
+//	@Failure		409	{object}	httpx.ErrorEnvelope	"rule_status_conflict"
+//	@Failure		422	{object}	httpx.ErrorEnvelope	"rule_destination_deleted"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/{id}/resume [post]
+func (h *Handler) handleResume(w http.ResponseWriter, r *http.Request) {
+	h.move(w, r, h.service.Resume)
+}
+
+func (h *Handler) move(w http.ResponseWriter, r *http.Request,
+	fn func(context.Context, contracts.Principal, uuid.UUID) (contracts.RuleResponse, error)) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrRuleNotFound)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	rule, err := fn(r.Context(), p, id)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, rule)
+}
+
+// handleDelete godoc
+//
+//	@Summary		Delete a split rule
+//	@ID				deleteRule
+//	@Description	Removes one of the caller's rules, in any status. It stops running at once, leaves the rule list and GET returns 404 for it; its wallet or beneficiary can then take a new rule. Splits that already ran it keep their record of it.
+//	@Tags			rules
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Rule id"	format(uuid)
+//	@Success		204	"Deleted"
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found, also for a rule already deleted"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/{id} [delete]
+func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrRuleNotFound)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	if err := h.service.Delete(r.Context(), p, id); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
