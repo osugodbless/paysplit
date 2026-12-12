@@ -185,6 +185,23 @@ func (s *store) entries(ctx context.Context, accountID uuid.UUID, before *uuid.U
 	return out, nil
 }
 
+func (s *store) totals(ctx context.Context, accountID uuid.UUID) (contracts.AccountTotals, error) {
+	var t contracts.AccountTotals
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT COALESCE(sum(e.amount), 0),
+		       COALESCE(sum(e.amount) FILTER (WHERE e.amount > 0 AND j.kind <> $2), 0),
+		       COALESCE(-sum(e.amount) FILTER (WHERE e.amount < 0 AND j.kind <> $2), 0),
+		       COALESCE(sum(e.amount) FILTER (WHERE e.amount > 0 AND j.kind = $2), 0),
+		       COALESCE(-sum(e.amount) FILTER (WHERE e.amount < 0 AND j.kind = $2), 0)
+		  FROM ledger.entries e JOIN ledger.journals j ON j.id = e.journal_id
+		 WHERE e.account_id = $1`, accountID, kindReversal).
+		Scan(&t.Balance, &t.In, &t.Out, &t.ReversalIn, &t.ReversalOut)
+	if err != nil {
+		return t, fmt.Errorf("ledger totals: %w", err)
+	}
+	return t, nil
+}
+
 func nonNil(m map[string]string) map[string]string {
 	if m == nil {
 		return map[string]string{}

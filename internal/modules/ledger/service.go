@@ -208,6 +208,13 @@ func (s *Service) Entries(ctx context.Context, accountID uuid.UUID, before *uuid
 	return s.store.entries(ctx, accountID, before, limit)
 }
 
+func (s *Service) Totals(ctx context.Context, accountID uuid.UUID) (contracts.AccountTotals, error) {
+	if _, err := s.store.account(ctx, accountID); err != nil {
+		return contracts.AccountTotals{}, err
+	}
+	return s.store.totals(ctx, accountID)
+}
+
 func validate(in contracts.PostJournal) error {
 	switch {
 	case in.Reference == "" || len(in.Reference) > maxReference:

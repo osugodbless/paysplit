@@ -28,6 +28,19 @@ type Ledger interface {
 	// Entries lists an account's entries, newest first, before the cursor
 	// entry when one is given.
 	Entries(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]LedgerEntry, error)
+	// Totals sums an account's entries in one snapshot.
+	Totals(ctx context.Context, accountID uuid.UUID) (AccountTotals, error)
+}
+
+// AccountTotals splits an account's movements by direction, keeping
+// reversal journals apart so callers can net them against what they undo.
+// Balance = In - Out + ReversalIn - ReversalOut. All values are kobo.
+type AccountTotals struct {
+	Balance     int64
+	In          int64
+	Out         int64
+	ReversalIn  int64
+	ReversalOut int64
 }
 
 // System account kinds.

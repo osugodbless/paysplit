@@ -440,3 +440,42 @@ func TestAccounts(t *testing.T) {
 		t.Errorf("unknown account: %v", err)
 	}
 }
+
+func TestTotals(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	salary, wallet := f.open("salary"), f.open("wallet")
+	if got, err := f.ledger.Totals(t.Context(), wallet.ID); err != nil || got != (contracts.AccountTotals{}) {
+		t.Fatalf("new account: %+v, %v", got, err)
+	}
+	f.fund(salary.ID, 10_000)
+	alloc := func(ref string, n int64) contracts.Journal {
+		j, err := f.ledger.Post(t.Context(), move(ref, salary.ID, wallet.ID, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	a1, _ := alloc("a1", 3000), alloc("a2", 2001)
+	back, err := f.ledger.Post(t.Context(), move("back", wallet.ID, salary.ID, 999))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ledger.Reverse(t.Context(), a1.ID, "a1:rev", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ledger.Reverse(t.Context(), back.ID, "back:rev", ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.ledger.Totals(t.Context(), wallet.ID)
+	want := contracts.AccountTotals{Balance: 2001, In: 5001, Out: 999, ReversalIn: 999, ReversalOut: 3000}
+	if err != nil || got != want {
+		t.Errorf("totals = %+v, %v; want %+v", got, err, want)
+	}
+	if got.Balance != f.balance(wallet.ID) || got.Balance != got.In-got.Out+got.ReversalIn-got.ReversalOut {
+		t.Errorf("totals disagree with the balance: %+v", got)
+	}
+	if _, err := f.ledger.Totals(t.Context(), uuid.Must(uuid.NewV7())); !errors.Is(err, contracts.ErrLedgerAccountNotFound) {
+		t.Errorf("unknown account: %v", err)
+	}
+}
