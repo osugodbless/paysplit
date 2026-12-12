@@ -35,6 +35,7 @@ type Service struct {
 	clock         contracts.Clock
 	ids           contracts.IDGenerator
 	allocate      contracts.Allocator
+	eligibility   contracts.Eligibility
 }
 
 // Create saves a draft rule for one of the caller's wallets or

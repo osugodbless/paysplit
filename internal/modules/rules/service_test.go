@@ -87,12 +87,13 @@ type env struct {
 	pool    *pgxpool.Pool
 	svc     *Service
 	alloc   *allocator
+	kyc     *kyc
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	e := &env{pool: pool, t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{}, alloc: &allocator{},
+	e := &env{pool: pool, t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{}, alloc: &allocator{}, kyc: &kyc{approved: map[uuid.UUID]bool{}},
 		wallets: &destinations{kind: contracts.RuleToWallet, by: map[uuid.UUID]struct {
 			owner uuid.UUID
 			name  string
@@ -103,7 +104,7 @@ func newEnv(t *testing.T) *env {
 		}{}}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Wallets: wallets{e.wallets}, Beneficiaries: beneficiaries{e.benefs},
-		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Allocate: e.alloc.allocate, Verifier: verifier{}, Responder: httpx.NewResponder(log)})
+		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Allocate: e.alloc.allocate, Eligibility: e.kyc, Verifier: verifier{}, Responder: httpx.NewResponder(log)})
 	e.svc = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)

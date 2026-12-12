@@ -160,3 +160,18 @@ func (s *store) setPriority(ctx context.Context, userID, id uuid.UUID, priority 
 	}
 	return r, nil
 }
+
+// setStatus moves the user's live rule to status and returns it.
+func (s *store) setStatus(ctx context.Context, userID, id uuid.UUID, status contracts.RuleStatus, now time.Time) (rule, error) {
+	r, err := scanRule(database.FromContext(ctx, s.db).QueryRow(ctx, `
+		UPDATE rules.split_rules SET status = $3, updated_at = $4
+		 WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
+		RETURNING `+ruleColumns, id, userID, status, now))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return rule{}, contracts.ErrRuleNotFound
+	}
+	if err != nil {
+		return rule{}, fmt.Errorf("set rule status: %w", err)
+	}
+	return r, nil
+}
