@@ -138,6 +138,24 @@ curl -X POST localhost:8080/v1/auth/logout -H 'Authorization: Bearer <access_tok
 - **Lockout:** 5 wrong passwords in a row pause sign-in for 15 minutes and email the owner once. During the pause even the right password gets the same `401 invalid_credentials`, so a lock doesn't reveal that the email has an account. A successful login or a password reset clears the count.
 - **New-device alert:** a login from a user agent the account hasn't signed in from in 90 days emails the owner. The very first login doesn't. Refreshed sessions keep the device they started on.
 
+#### Rate limits
+
+The public auth routes are limited per client IP and per email in the JSON body, with a token bucket: a burst, then one more request per interval.
+
+| Route | Per IP | Per email |
+| --- | --- | --- |
+| `POST /v1/auth/signup` | 5, then 1 per 12 min | 3, then 1 per 20 min |
+| `POST /v1/auth/login` | 20, then 1 per 3 s | 10, then 1 per 90 s |
+| `POST /v1/auth/verify-email` | 10, then 1 per 6 s | 5, then 1 per 3 min |
+| `POST /v1/auth/resend-verification` | 10, then 1 per 6 s | 3, then 1 per 5 min |
+| `POST /v1/auth/password/forgot` | 10, then 1 per 6 s | 3, then 1 per 5 min |
+| `POST /v1/auth/password/reset` | 10, then 1 per 6 s | 5, then 1 per 3 min |
+
+- Over a limit: `429 too_many_requests` with a `Retry-After` header in seconds.
+- The email is matched case-insensitively, so one account can't be targeted from many IPs.
+- The rules live in `internal/app/limits.go`. Buckets are in memory, so each instance counts on its own and a restart resets them.
+- Behind a proxy every client shares the proxy's IP, because `X-Forwarded-For` is ignored.
+
 #### Passwords
 
 ```sh

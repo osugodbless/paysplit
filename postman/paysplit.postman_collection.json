@@ -243,7 +243,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([202, 400, 415, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([202, 400, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -389,7 +389,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 400, 415, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([200, 400, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -535,7 +535,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([202, 400, 415, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([202, 400, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -681,7 +681,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 415, 500, 503]).to.include(pm.response.code));",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 415, 429, 500, 503]).to.include(pm.response.code));",
                   "if (pm.response.code === 200) {",
                   "  const d = pm.response.json().data;",
                   "  pm.collectionVariables.set('accessToken', d.access_token);",
@@ -1242,7 +1242,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([202, 400, 415, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([202, 400, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -1391,7 +1391,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 400, 415, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([200, 400, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
