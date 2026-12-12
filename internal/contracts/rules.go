@@ -92,3 +92,39 @@ type RuleReader interface {
 	// ActiveRules returns the user's active rules in execution order.
 	ActiveRules(ctx context.Context, userID uuid.UUID) ([]RuleResponse, error)
 }
+
+type ChangeRulePriorityRequest struct {
+	// 1 runs first, 10 last. Within a priority the older rule runs first.
+	Priority int `json:"priority" example:"2" minimum:"1" maximum:"10"`
+}
+
+type RulePreviewRequest struct {
+	// A salary to try the rules on, in kobo: 50000000 is ₦500,000.00.
+	Amount int64 `json:"amount" example:"50000000" minimum:"1" maximum:"100000000000"`
+	// Also try draft rules, as if they were active. Paused rules are always
+	// left out.
+	IncludeDrafts bool `json:"include_drafts" example:"true"`
+}
+
+type RulePreviewLine struct {
+	Rule RuleResponse `json:"rule"`
+	// Kobo the rule asks for: its fixed amount, or its share of the whole
+	// salary rounded down to the kobo.
+	Requested int64 `json:"requested" example:"12500000"`
+	// Kobo left for this rule after the rules before it.
+	Available int64 `json:"available" example:"50000000"`
+	// Kobo it would get: all it asks for, or 0 when skipped.
+	Amount  int64             `json:"amount" example:"12500000"`
+	Outcome AllocationOutcome `json:"outcome" example:"allocated" enums:"allocated,skipped_insufficient_funds,skipped_zero_amount"`
+}
+
+type RulePreviewResponse struct {
+	// Kobo.
+	Amount int64 `json:"amount" example:"50000000"`
+	// In execution order.
+	Lines []RulePreviewLine `json:"lines"`
+	// Kobo the rules would take in total.
+	Allocated int64 `json:"allocated" example:"12500000"`
+	// Kobo that would stay in the salary account.
+	Remaining int64 `json:"remaining" example:"37500000"`
+}
