@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -69,7 +70,7 @@ func (s *Service) Create(ctx context.Context, p contracts.Principal, in contract
 		if err != nil {
 			return err
 		}
-		now := s.clock.Now().UTC()
+		now := s.now()
 		w = contracts.Wallet{ID: id, UserID: p.UserID, Name: name, Category: category, TargetAmount: in.TargetAmount,
 			Description: description, LedgerAccountID: account.ID, CreatedAt: now, UpdatedAt: now}
 		if err := s.store.insert(ctx, w); err != nil {
@@ -144,7 +145,7 @@ func (s *Service) Update(ctx context.Context, p contracts.Principal, id uuid.UUI
 		if len(changed) == 0 {
 			return nil
 		}
-		next.UpdatedAt = s.clock.Now().UTC()
+		next.UpdatedAt = s.now()
 		if err := s.store.update(ctx, next); err != nil {
 			return err
 		}
@@ -179,7 +180,7 @@ func (s *Service) Delete(ctx context.Context, p contracts.Principal, id uuid.UUI
 				return err
 			}
 		}
-		if err := s.store.softDelete(ctx, id, s.clock.Now().UTC()); err != nil {
+		if err := s.store.softDelete(ctx, id, s.now()); err != nil {
 			return err
 		}
 		return s.audit(ctx, p, "wallet.deleted", id, nil)
@@ -262,3 +263,7 @@ func walletResponse(w contracts.Wallet) contracts.WalletResponse {
 	return contracts.WalletResponse{ID: w.ID, Name: w.Name, Category: w.Category, TargetAmount: w.TargetAmount,
 		Description: w.Description, Balance: w.Balance, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
 }
+
+// now is truncated to what PostgreSQL stores, so a response matches the
+// row it wrote.
+func (s *Service) now() time.Time { return s.clock.Now().UTC().Truncate(time.Microsecond) }

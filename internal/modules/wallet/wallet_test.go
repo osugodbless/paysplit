@@ -126,10 +126,14 @@ func TestCreate(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	ada := user()
+	e.svc.clock = fakes.NewClock(start.Add(123456789 * time.Nanosecond))
 	target := int64(50_000_000)
 	w, err := e.svc.Create(t.Context(), ada, contracts.CreateWalletRequest{Name: "  Rent ", Category: "RENT", TargetAmount: &target, Description: " January "})
 	if err != nil || w.Name != "Rent" || w.Category != "rent" || *w.TargetAmount != target || w.Description != "January" || w.Balance != 0 {
 		t.Fatalf("create: %+v, %v", w, err)
+	}
+	if stored, err := e.svc.Get(t.Context(), ada.UserID, w.ID); err != nil || !stored.CreatedAt.Equal(w.CreatedAt) {
+		t.Errorf("created_at %v, stored %v", w.CreatedAt, stored.CreatedAt)
 	}
 	acct, err := e.ledger.Account(t.Context(), w.LedgerAccountID)
 	if err != nil || *acct.OwnerID != ada.UserID || acct.Kind != "wallet" {
