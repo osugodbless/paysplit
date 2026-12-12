@@ -4585,6 +4585,310 @@
       ]
     },
     {
+      "name": "Salary",
+      "item": [
+        {
+          "name": "Get the salary account",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/salary-account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "salary-account"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The caller's dedicated salary account: status (not_started, pending, active or failed), the account number, name and bank to give their employer once active, and its balance in kobo (50000000 is \u20a6500,000.00). next_step says what to do when it isn't active; reason says why the last attempt failed. In test mode the bank is Paystack's Test Bank."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200,  401,  500,  503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/salary-account",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "salary-account"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"status\": \"active\",\n    \"account_number\": \"1238602326\",\n    \"account_name\": \"TEST-MANAGED-ACCOUNT\",\n    \"bank_name\": \"Test Bank\",\n    \"balance\": 0,\n    \"reason\": \"\",\n    \"next_step\": null,\n    \"updated_at\": \"2026-12-12T10:38:16.851645Z\"\n  }\n}"
+            },
+            {
+              "name": "200 not started",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/salary-account",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "salary-account"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"status\": \"not_started\",\n    \"account_number\": null,\n    \"account_name\": null,\n    \"bank_name\": null,\n    \"balance\": 0,\n    \"reason\": \"\",\n    \"next_step\": {\n      \"code\": \"verify_identity\",\n      \"message\": \"Verify your identity to get your salary account.\"\n    },\n    \"updated_at\": null\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Open the salary account",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/salary-account",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "salary-account"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Opens the caller's dedicated salary account with the payment provider. PaySplit does this by itself as soon as identity verification is approved; call this to retry after a failure. Needs an approved user with a phone number on their profile. Safe to repeat: an active account, or an attempt under way, comes back as it is, and the provider never opens a second account for the same user. A provider failure is not an error here: the account comes back as failed, with a reason and next_step retry. No money moves."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200,  401,  403,  422,  429,  500,  503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/salary-account",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "salary-account"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"status\": \"active\",\n    \"account_number\": \"1238602326\",\n    \"account_name\": \"TEST-MANAGED-ACCOUNT\",\n    \"bank_name\": \"Test Bank\",\n    \"balance\": 0,\n    \"reason\": \"\",\n    \"next_step\": null,\n    \"updated_at\": \"2026-12-12T10:38:16.851645Z\"\n  }\n}"
+            },
+            {
+              "name": "200 failed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/salary-account",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "salary-account"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"status\": \"failed\",\n    \"account_number\": null,\n    \"account_name\": null,\n    \"bank_name\": null,\n    \"balance\": 0,\n    \"reason\": \"We couldn't open your salary account just now. Try again in a few minutes.\",\n    \"next_step\": {\n      \"code\": \"retry\",\n      \"message\": \"We couldn't open your salary account just now. Try again in a few minutes.\"\n    },\n    \"updated_at\": \"2026-12-12T10:38:16.851645Z\"\n  }\n}"
+            },
+            {
+              "name": "403 kyc_required",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/salary-account",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "salary-account"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"kyc_required\",\n    \"message\": \"verify your identity before doing this; see GET /v1/kyc/status for the next step\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Webhooks",
       "item": [
         {
