@@ -2,8 +2,6 @@
 
 PaySplit calls only the Paystack endpoints listed here, in test mode only. The client in `internal/providers/paystack` keeps the same list as an allowlist and refuses anything else, and `TestAllowlistMatchesDocs` fails when the two drift apart.
 
-Each endpoint's method, path and parameters come from the Paystack MCP (`get_paystack_operation`). Response shapes come from the response examples in [PaystackOSS/doc-code-snippets](https://github.com/PaystackOSS/doc-code-snippets/tree/main/src/api), the snippet source the Paystack MCP points to, and from test-mode calls made through the MCP.
-
 | Method | Path | MCP operation | Why PaySplit needs it | Side effects in test mode | Called from | Approved |
 | --- | --- | --- | --- | --- | --- | --- |
 | GET | /bank | `bank_list` | List Nigerian banks that accept transfers, so a user can pick a beneficiary's bank | None (read only) | `paystack.Client.ListBanks` | 2026-12-12 |
