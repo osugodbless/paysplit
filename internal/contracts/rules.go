@@ -79,7 +79,11 @@ var (
 		"this destination already has a split rule; change that rule instead")
 	ErrRulePercentOver = NewError(ErrBusinessRule, "rule_percentages_over_100",
 		"your percentage rules would add up to more than 100%")
-	ErrTooManyRules = NewError(ErrBusinessRule, "too_many_rules", "you have reached the limit of 50 split rules")
+	ErrTooManyRules       = NewError(ErrBusinessRule, "too_many_rules", "you have reached the limit of 50 split rules")
+	ErrRuleStatusConflict = NewError(ErrConflict, "rule_status_conflict",
+		"this rule can't do that from its current status: activate a draft, pause an active rule, resume a paused one")
+	ErrRuleDestinationGone = NewError(ErrBusinessRule, "rule_destination_deleted",
+		"this rule's wallet or beneficiary was deleted; delete the rule and make a new one")
 )
 
 type RuleListResponse struct {

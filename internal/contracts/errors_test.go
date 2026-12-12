@@ -62,6 +62,8 @@ var domainErrors = []struct {
 	{"ErrRuleNotFound", contracts.ErrRuleNotFound, contracts.ErrNotFound, "rule_not_found", "split rule not found"},
 	{"ErrRuleExists", contracts.ErrRuleExists, contracts.ErrConflict, "rule_exists", "this destination already has a split rule; change that rule instead"},
 	{"ErrRulePercentOver", contracts.ErrRulePercentOver, contracts.ErrBusinessRule, "rule_percentages_over_100", "your percentage rules would add up to more than 100%"},
+	{"ErrRuleStatusConflict", contracts.ErrRuleStatusConflict, contracts.ErrConflict, "rule_status_conflict", "this rule can't do that from its current status: activate a draft, pause an active rule, resume a paused one"},
+	{"ErrRuleDestinationGone", contracts.ErrRuleDestinationGone, contracts.ErrBusinessRule, "rule_destination_deleted", "this rule's wallet or beneficiary was deleted; delete the rule and make a new one"},
 	{"ErrTooManyRules", contracts.ErrTooManyRules, contracts.ErrBusinessRule, "too_many_rules", "you have reached the limit of 50 split rules"},
 	{"ErrPayinNotFound", contracts.ErrPayinNotFound, contracts.ErrNotFound, "payin_not_found", "pay-in not found"},
 	{"ErrPayinKYCRequired", contracts.ErrPayinKYCRequired, contracts.ErrBusinessRule, "payin_kyc_required", "this user hasn't passed identity verification"},
