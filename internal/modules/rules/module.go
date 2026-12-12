@@ -18,8 +18,10 @@ type Deps struct {
 	Auditor       contracts.Auditor
 	Clock         contracts.Clock
 	IDs           contracts.IDGenerator
-	Verifier      contracts.SessionVerifier
-	Responder     *httpx.Responder
+	// Allocate is the split engine's arithmetic, for previews.
+	Allocate  contracts.Allocator
+	Verifier  contracts.SessionVerifier
+	Responder *httpx.Responder
 }
 
 type Module struct {
@@ -29,7 +31,7 @@ type Module struct {
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, wallets: d.Wallets, beneficiaries: d.Beneficiaries,
-		auditor: d.Auditor, clock: d.Clock, ids: d.IDs}
+		auditor: d.Auditor, clock: d.Clock, ids: d.IDs, allocate: d.Allocate}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 
@@ -41,6 +43,7 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/rules", authed(http.HandlerFunc(m.handler.handleCreate)))
 	mux.Handle("GET /v1/rules", authed(http.HandlerFunc(m.handler.handleList)))
 	mux.Handle("GET /v1/rules/destination", authed(http.HandlerFunc(m.handler.handleDestination)))
+	mux.Handle("POST /v1/rules/preview", authed(http.HandlerFunc(m.handler.handlePreview)))
 	mux.Handle("GET /v1/rules/{id}", authed(http.HandlerFunc(m.handler.handleGet)))
 	mux.Handle("PATCH /v1/rules/{id}/priority", authed(http.HandlerFunc(m.handler.handlePriority)))
 }

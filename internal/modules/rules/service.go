@@ -22,6 +22,8 @@ const (
 	maxBasisPoints = 10000
 	// maxAmount bounds a fixed rule: ₦1,000,000,000.00.
 	maxAmount = 100_000_000_000
+	// maxPreview bounds a preview salary, as a fixed rule is bounded.
+	maxPreview = maxAmount
 )
 
 type Service struct {
@@ -32,6 +34,7 @@ type Service struct {
 	auditor       contracts.Auditor
 	clock         contracts.Clock
 	ids           contracts.IDGenerator
+	allocate      contracts.Allocator
 }
 
 // Create saves a draft rule for one of the caller's wallets or
@@ -253,4 +256,56 @@ func (s *Service) ChangePriority(ctx context.Context, p contracts.Principal, id 
 		return contracts.RuleResponse{}, err
 	}
 	return response(r, name), nil
+}
+
+// Preview shows what the caller's active rules, and drafts when asked,
+// would do with a salary of the given amount, using the split engine's
+// arithmetic. Nothing is saved or moved.
+func (s *Service) Preview(ctx context.Context, p contracts.Principal, req contracts.RulePreviewRequest) (contracts.RulePreviewResponse, error) {
+	if req.Amount < 1 || req.Amount > maxPreview {
+		return contracts.RulePreviewResponse{}, validator.NewValidatorError(map[string]string{
+			"amount": "Amount must be from 1 to 100000000000 kobo"})
+	}
+	rs, err := s.store.list(ctx, p.UserID)
+	if err != nil {
+		return contracts.RulePreviewResponse{}, err
+	}
+	picked := make([]rule, 0, len(rs))
+	in := make([]contracts.AllocationRule, 0, len(rs))
+	for _, r := range rs {
+		if r.Status != contracts.RuleActive && (r.Status != contracts.RuleDraft || !req.IncludeDrafts) {
+			continue
+		}
+		a := contracts.AllocationRule{RuleID: r.ID, Method: r.Method}
+		if r.Amount != nil {
+			a.Amount = *r.Amount
+		}
+		if r.BasisPoints != nil {
+			a.BasisPoints = int64(*r.BasisPoints)
+		}
+		picked = append(picked, r)
+		in = append(in, a)
+	}
+	plan, err := s.allocate(req.Amount, req.Amount, in)
+	if err != nil {
+		return contracts.RulePreviewResponse{}, fmt.Errorf("preview rules: %w", err)
+	}
+	if len(plan.Allocations) != len(picked) {
+		return contracts.RulePreviewResponse{}, fmt.Errorf("preview rules: %d allocations for %d rules", len(plan.Allocations), len(picked))
+	}
+	out := contracts.RulePreviewResponse{Amount: req.Amount, Allocated: plan.Allocated, Remaining: plan.Remaining,
+		Lines: make([]contracts.RulePreviewLine, 0, len(picked))}
+	for i, r := range picked {
+		a := plan.Allocations[i]
+		if a.RuleID != r.ID {
+			return contracts.RulePreviewResponse{}, fmt.Errorf("preview rules: allocation %d is for rule %s, not %s", i, a.RuleID, r.ID)
+		}
+		name, err := s.destinationName(ctx, r)
+		if err != nil {
+			return contracts.RulePreviewResponse{}, err
+		}
+		out.Lines = append(out.Lines, contracts.RulePreviewLine{Rule: response(r, name), Requested: a.Requested,
+			Available: a.Available, Amount: a.Amount, Outcome: a.Outcome})
+	}
+	return out, nil
 }

@@ -178,3 +178,36 @@ func (h *Handler) handlePriority(w http.ResponseWriter, r *http.Request) {
 	}
 	h.res.Data(w, r, http.StatusOK, rule)
 }
+
+// handlePreview godoc
+//
+//	@Summary		Preview split rules on a salary
+//	@ID				previewRules
+//	@Description	Shows what the caller's active rules would do with a salary of amount kobo (50000000 is ₦500,000.00), with the same arithmetic as a real split. Set include_drafts to try draft rules too; paused rules are left out. Nothing is saved and no money moves.
+//	@Description	Rules run in priority order. Percentages are of the whole salary however much earlier rules took, rounded down to the kobo. A rule gets all it asks for or nothing: one asking for more than is left is skipped_insufficient_funds, and later rules still get their turn. A percentage that rounds to 0 kobo is skipped_zero_amount. What is left stays in the salary account.
+//	@Tags			rules
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		contracts.RulePreviewRequest	true	"The salary to try"
+//	@Success		200		{object}	httpx.Envelope[contracts.RulePreviewResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/rules/preview [post]
+func (h *Handler) handlePreview(w http.ResponseWriter, r *http.Request) {
+	var req contracts.RulePreviewRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	out, err := h.service.Preview(r.Context(), p, req)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}

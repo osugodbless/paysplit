@@ -86,12 +86,13 @@ type env struct {
 	mux     *http.ServeMux
 	pool    *pgxpool.Pool
 	svc     *Service
+	alloc   *allocator
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	e := &env{pool: pool, t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{},
+	e := &env{pool: pool, t: t, clock: fakes.NewClock(start), auditor: &fakes.Auditor{}, alloc: &allocator{},
 		wallets: &destinations{kind: contracts.RuleToWallet, by: map[uuid.UUID]struct {
 			owner uuid.UUID
 			name  string
@@ -102,7 +103,7 @@ func newEnv(t *testing.T) *env {
 		}{}}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Wallets: wallets{e.wallets}, Beneficiaries: beneficiaries{e.benefs},
-		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log)})
+		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Allocate: e.alloc.allocate, Verifier: verifier{}, Responder: httpx.NewResponder(log)})
 	e.svc = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
@@ -507,7 +508,7 @@ func TestNeedsSignIn(t *testing.T) {
 	e := newEnv(t)
 	id := uuid.NewString()
 	for _, route := range [][2]string{{http.MethodGet, "/v1/rules"}, {http.MethodGet, "/v1/rules/destination"},
-		{http.MethodGet, "/v1/rules/" + id}, {http.MethodPost, "/v1/rules"},
+		{http.MethodGet, "/v1/rules/" + id}, {http.MethodPost, "/v1/rules"}, {http.MethodPost, "/v1/rules/preview"},
 		{http.MethodPatch, "/v1/rules/" + id + "/priority"}} {
 		req := httptest.NewRequestWithContext(t.Context(), route[0], route[1], strings.NewReader(`{"amount":500,"priority":1}`))
 		req.Header.Set("Content-Type", "application/json")
