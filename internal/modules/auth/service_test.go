@@ -25,7 +25,7 @@ func TestSignUpCreatesAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.FirstName != "Ada" || u.LastName != "Lovelace" || u.EmailVerifiedAt != nil ||
+	if u.FirstName != "Ada" || u.LastName != "Lovelace" || u.EmailVerifiedAt != nil || u.Role != contracts.RoleUser ||
 		!u.CreatedAt.Equal(start) || !u.UpdatedAt.Equal(start) || u.ID == uuid.Nil {
 		t.Errorf("user = %+v", u)
 	}

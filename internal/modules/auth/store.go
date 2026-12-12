@@ -19,16 +19,16 @@ type store struct {
 	db database.Querier
 }
 
-const userColumns = `id, first_name, last_name, email, password_hash, email_verified_at, created_at, updated_at`
+const userColumns = `id, first_name, last_name, email, password_hash, email_verified_at, created_at, updated_at, role`
 
 // CreateUser uses ON CONFLICT so a taken email doesn't abort the
 // surrounding transaction.
 func (s *store) CreateUser(ctx context.Context, u *contracts.User) error {
 	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO auth.users (`+userColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (email) DO NOTHING`,
-		u.ID, u.FirstName, u.LastName, u.Email, u.PasswordHash, u.EmailVerifiedAt, u.CreatedAt, u.UpdatedAt)
+		u.ID, u.FirstName, u.LastName, u.Email, u.PasswordHash, u.EmailVerifiedAt, u.CreatedAt, u.UpdatedAt, u.Role)
 	if err != nil {
 		return fmt.Errorf("create user: %w", err)
 	}

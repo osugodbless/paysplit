@@ -22,7 +22,7 @@ import (
 func dbUser(email string) *contracts.User {
 	return &contracts.User{
 		ID: uuid.Must(uuid.NewV7()), FirstName: "Ada", LastName: "Lovelace", Email: email,
-		PasswordHash: "$2a$04$hash", CreatedAt: start, UpdatedAt: start,
+		PasswordHash: "$2a$04$hash", CreatedAt: start, UpdatedAt: start, Role: contracts.RoleUser,
 	}
 }
 
@@ -39,7 +39,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	} {
 		got, err := get()
 		if err != nil || got.ID != want.ID || got.FirstName != "Ada" || got.LastName != "Lovelace" ||
-			got.PasswordHash != want.PasswordHash || got.EmailVerifiedAt != nil ||
+			got.PasswordHash != want.PasswordHash || got.EmailVerifiedAt != nil || got.Role != contracts.RoleUser ||
 			!got.CreatedAt.Equal(start) || !got.UpdatedAt.Equal(start) {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}

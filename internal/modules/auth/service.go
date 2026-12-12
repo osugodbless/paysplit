@@ -64,7 +64,7 @@ func (s *AuthService) SignUp(ctx context.Context, in contracts.SignUpInput) erro
 	now := s.clock.Now()
 	user := &contracts.User{
 		ID: id, FirstName: in.FirstName, LastName: in.LastName, Email: in.Email,
-		PasswordHash: hash, CreatedAt: now, UpdatedAt: now,
+		PasswordHash: hash, CreatedAt: now, UpdatedAt: now, Role: contracts.RoleUser,
 	}
 
 	return s.uow.Do(ctx, func(ctx context.Context) error {
