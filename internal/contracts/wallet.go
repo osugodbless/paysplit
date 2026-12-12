@@ -69,6 +69,63 @@ type WalletResponse struct {
 	UpdatedAt time.Time `json:"updated_at" example:"2026-12-12T09:00:00Z"`
 }
 
+// WalletPendingSource reports money on its way out of a wallet that the
+// balance does not show as gone yet.
+type WalletPendingSource interface {
+	PendingForWallet(ctx context.Context, userID, walletID uuid.UUID) (int64, error)
+}
+
+// WalletRuleSource finds the split rule that funds a wallet, or nil.
+type WalletRuleSource interface {
+	RuleForWallet(ctx context.Context, userID, walletID uuid.UUID) (*WalletRuleRef, error)
+}
+
+type WalletRuleRef struct {
+	ID   uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"`
+	Name string    `json:"name" example:"Monthly salary split"`
+}
+
+type WalletDetailResponse struct {
+	WalletResponse
+	// Null when the wallet has no target.
+	TargetProgress *TargetProgress `json:"target_progress"`
+	// Kobo moved into the wallet, net of reversals.
+	TotalAllocated int64 `json:"total_allocated" example:"15000000"`
+	// Kobo moved back to the salary account, net of reversals.
+	TotalReturned int64 `json:"total_returned" example:"2500000"`
+	// Kobo on its way out and not yet settled.
+	PendingAmount int64 `json:"pending_amount" example:"0"`
+	// Null when no split rule funds the wallet.
+	SplitRule *WalletRuleRef `json:"split_rule"`
+	// The newest entries; the full history is GET /v1/wallets/{id}/activity.
+	RecentActivity []WalletActivity `json:"recent_activity"`
+}
+
+type TargetProgress struct {
+	// Balance over target in basis points, rounded down and capped at 10000.
+	ProgressBps int64 `json:"progress_bps" example:"2500"`
+	// Kobo still needed; 0 once reached.
+	Remaining int64 `json:"remaining" example:"37500000"`
+	Reached   bool  `json:"reached" example:"false"`
+}
+
+type WalletActivity struct {
+	ID uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"`
+	// Signed kobo: positive came into the wallet.
+	Amount int64 `json:"amount" example:"12500000"`
+	// Kobo in the wallet after this entry.
+	BalanceAfter int64     `json:"balance_after" example:"12500000"`
+	Kind         string    `json:"kind" example:"split_allocation"`
+	Description  string    `json:"description" example:"December salary split"`
+	CreatedAt    time.Time `json:"created_at" example:"2026-12-12T09:00:00Z"`
+}
+
+type WalletActivityResponse struct {
+	Activity []WalletActivity `json:"activity"`
+	// Pass as before to get the next page; null on the last page.
+	NextBefore *uuid.UUID `json:"next_before" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"`
+}
+
 type WalletListResponse struct {
 	Wallets []WalletResponse `json:"wallets"`
 }
