@@ -20,6 +20,11 @@ const (
 	NotifySecurityAlert       NotificationType = "security_alert"
 	NotifyEmailVerification   NotificationType = "email_verification"
 	NotifyPasswordReset       NotificationType = "password_reset"
+	NotifySplitExecuted       NotificationType = "split_executed"
+	// Some rules asked for more than was left of the salary.
+	NotifySplitInsufficientFunds NotificationType = "split_insufficient_funds"
+	// A payout that never reached the provider is being sent again.
+	NotifyTransferRetrying NotificationType = "transfer_retrying"
 )
 
 // Notification is one event to tell a user about.
@@ -43,7 +48,7 @@ type Notifier interface {
 // NotificationResponse is one entry in the inbox.
 type NotificationResponse struct {
 	ID        string           `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70"`
-	Type      NotificationType `json:"type" example:"security_alert" swaggertype:"string" enums:"welcome,verification_result,salary_received,disbursement_receipt,transfer_failed,monthly_summary,security_alert"`
+	Type      NotificationType `json:"type" example:"security_alert" swaggertype:"string" enums:"welcome,verification_result,salary_received,disbursement_receipt,transfer_failed,transfer_retrying,split_executed,split_insufficient_funds,monthly_summary,security_alert"`
 	Title     string           `json:"title" example:"New sign-in to your PaySplit account"`
 	Body      string           `json:"body" example:"A sign-in token for your PaySplit account was used twice, so we signed that session out."`
 	CreatedAt time.Time        `json:"created_at" example:"2026-12-12T09:00:00Z"`
