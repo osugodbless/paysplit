@@ -55,11 +55,33 @@ type failed struct {
 	reason contracts.PayoutFailure
 }
 
-// outcomes records failed payouts; err, if set, is returned instead.
+// outcomes records settled payouts; err, if set, is returned instead.
 type outcomes struct {
-	mu    sync.Mutex
-	calls []failed
-	err   error
+	mu       sync.Mutex
+	calls    []failed
+	paid     []uuid.UUID
+	reversed []uuid.UUID
+	err      error
+}
+
+func (o *outcomes) PayoutSucceeded(_ context.Context, itemID uuid.UUID) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.err != nil {
+		return o.err
+	}
+	o.paid = append(o.paid, itemID)
+	return nil
+}
+
+func (o *outcomes) PayoutReversed(_ context.Context, itemID uuid.UUID) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.err != nil {
+		return o.err
+	}
+	o.reversed = append(o.reversed, itemID)
+	return nil
 }
 
 func (o *outcomes) PayoutFailed(_ context.Context, itemID uuid.UUID, reason contracts.PayoutFailure) error {

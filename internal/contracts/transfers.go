@@ -95,10 +95,17 @@ type Payouts interface {
 	Queue(ctx context.Context, in PayoutRequest) error
 }
 
-// PayoutOutcomes settles split items as their payouts end.
+// PayoutOutcomes settles split items as their payouts end, each in the
+// caller's unit of work. Settling an item the same way twice does nothing.
 type PayoutOutcomes interface {
-	// PayoutFailed moves the item's held money back to the salary account
-	// and marks the item failed, in the caller's unit of work. A second
-	// call for the same item does nothing.
+	// PayoutSucceeded moves a pending item's held money out to the
+	// beneficiary and marks the item successful.
+	PayoutSucceeded(ctx context.Context, itemID uuid.UUID) error
+	// PayoutFailed moves a pending item's held money back to the salary
+	// account and marks the item failed.
 	PayoutFailed(ctx context.Context, itemID uuid.UUID, reason PayoutFailure) error
+	// PayoutReversed returns the item's money to the salary account, from
+	// the payout hold if it was pending or from the payout if it was paid,
+	// and marks the item failed as reversed.
+	PayoutReversed(ctx context.Context, itemID uuid.UUID) error
 }

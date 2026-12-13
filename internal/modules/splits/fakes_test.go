@@ -30,6 +30,20 @@ func (l *ledger) OpenAccount(_ context.Context, in contracts.OpenAccountInput) (
 	return *a, nil
 }
 
+// SystemAccount opens the kind's system account once; it may go negative.
+func (l *ledger) SystemAccount(_ context.Context, kind string) (contracts.LedgerAccount, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, a := range l.accounts {
+		if a.OwnerID == nil && a.Kind == kind {
+			return *a, nil
+		}
+	}
+	a := &contracts.LedgerAccount{ID: uuid.Must(uuid.NewV7()), Kind: kind, Name: kind, Currency: "NGN", AllowNegative: true}
+	l.accounts[a.ID] = a
+	return *a, nil
+}
+
 func (l *ledger) Account(_ context.Context, id uuid.UUID) (contracts.LedgerAccount, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -134,3 +134,144 @@ func TestPayoutFailedRefusesWhatIsNotPending(t *testing.T) {
 		t.Errorf("run %+v", got)
 	}
 }
+
+// settled is a run with Mum's 3,000 pending and Rent's 2,000 paid, from a
+// 10,000 income.
+func settled(t *testing.T) (*env, user, uuid.UUID, Run) {
+	t.Helper()
+	e := newEnv(t)
+	u := e.user(10_000)
+	in := e.income(u, 10_000)
+	e.rule(u, "Mum", contracts.RuleToBeneficiary, e.beneficiary(u, "Mum"), contracts.RuleFixed, 3_000, 1)
+	w, _ := e.wallet(u, "Rent")
+	e.rule(u, "Rent", contracts.RuleToWallet, w, contracts.RuleFixed, 2_000, 2)
+	r, err := e.svc.Run(t.Context(), u.id, in, TriggerAutomatic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, u, in, r
+}
+
+func (e *env) payout() uuid.UUID {
+	a, _ := e.ledger.SystemAccount(e.t.Context(), contracts.AccountExternalPayout)
+	return a.ID
+}
+
+func TestPayoutOutcomes(t *testing.T) {
+	t.Parallel()
+	type balances struct{ salary, hold, payout int64 }
+	tests := []struct {
+		name string
+		// steps run in order on Mum's item; each is run twice to show a
+		// repeat changes nothing.
+		steps    []string
+		want     balances
+		item     ItemStatus
+		reason   contracts.PayoutFailure
+		run      RunStatus
+		toBenefs int64
+		journals int
+	}{
+		{"paid", []string{"paid"}, balances{5_000, 0, 3_000}, ItemSuccessful, "", RunSuccessful, 3_000, 2},
+		{"reversed while pending", []string{"reversed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutReversed, RunPartiallyCompleted, 0, 2},
+		{"reversed after it was paid", []string{"paid", "reversed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutReversed, RunPartiallyCompleted, 0, 3},
+		{"failed late", []string{"failed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutProviderFailed, RunPartiallyCompleted, 0, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, u, in, r := settled(t)
+			mum := r.Items[0].ID
+			for _, step := range tt.steps {
+				for range 2 {
+					var err error
+					switch step {
+					case "paid":
+						err = e.svc.PayoutSucceeded(t.Context(), mum)
+					case "reversed":
+						err = e.svc.PayoutReversed(t.Context(), mum)
+					case "failed":
+						err = e.svc.PayoutFailed(t.Context(), mum, contracts.PayoutProviderFailed)
+					}
+					if err != nil {
+						t.Fatalf("%s: %v", step, err)
+					}
+				}
+			}
+			hold, _ := e.svc.store.holdAccount(t.Context(), u.id)
+			got := balances{e.ledger.balance(u.salary), e.ledger.balance(hold), e.ledger.balance(e.payout())}
+			if got != tt.want {
+				t.Errorf("balances %+v, want %+v", got, tt.want)
+			}
+			if n := e.ledger.count(); n != tt.journals {
+				t.Errorf("%d journals, want %d", n, tt.journals)
+			}
+			stored := e.stored(in)
+			it := stored.Items[0]
+			var reason contracts.PayoutFailure
+			if it.FailureReason != nil {
+				reason = *it.FailureReason
+			}
+			if it.Status != tt.item || reason != tt.reason || stored.Status != tt.run || stored.ToBeneficiaries != tt.toBenefs ||
+				stored.ToWallets+stored.ToBeneficiaries+stored.Remainder != stored.Base {
+				t.Errorf("item %s %q, run %+v", it.Status, reason, stored)
+			}
+		})
+	}
+}
+
+// A settled outcome is never undone by an earlier one arriving late.
+func TestPayoutOutcomesNeverGoBack(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		first  string
+		then   string
+		wantOK bool
+	}{
+		{"paid after reversal", "reversed", "paid", false},
+		{"paid after failure", "failed", "paid", false},
+		{"failed after it was paid", "paid", "failed", false},
+		{"reversed after failure", "failed", "reversed", true},
+		{"failed after reversal", "reversed", "failed", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, _, in, r := settled(t)
+			mum := r.Items[0].ID
+			do := func(step string) error {
+				switch step {
+				case "paid":
+					return e.svc.PayoutSucceeded(t.Context(), mum)
+				case "reversed":
+					return e.svc.PayoutReversed(t.Context(), mum)
+				default:
+					return e.svc.PayoutFailed(t.Context(), mum, contracts.PayoutProviderFailed)
+				}
+			}
+			if err := do(tt.first); err != nil {
+				t.Fatal(err)
+			}
+			before, journals := e.stored(in), e.ledger.count()
+			if err := do(tt.then); (err == nil) != tt.wantOK {
+				t.Errorf("then %s: %v", tt.then, err)
+			}
+			after := e.stored(in)
+			if after.Items[0].Status != before.Items[0].Status || after.Status != before.Status || e.ledger.count() != journals {
+				t.Errorf("state moved: %s -> %s, %d -> %d journals", before.Items[0].Status, after.Items[0].Status, journals, e.ledger.count())
+			}
+		})
+	}
+}
+
+func TestAWalletItemIsNeverReversed(t *testing.T) {
+	t.Parallel()
+	e, _, in, r := settled(t)
+	if err := e.svc.PayoutReversed(t.Context(), r.Items[1].ID); err == nil {
+		t.Error("a paid wallet item was reversed")
+	}
+	if got := e.stored(in); got.Items[1].Status != ItemSuccessful || e.ledger.count() != 1 {
+		t.Errorf("run %+v", got)
+	}
+}
