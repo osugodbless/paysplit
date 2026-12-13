@@ -24,3 +24,18 @@ func TestHistoryFailureUndoesTheRun(t *testing.T) {
 		t.Error("the run was kept without its history")
 	}
 }
+
+func TestFailureMessage(t *testing.T) {
+	t.Parallel()
+	tests := map[contracts.PayoutFailure]string{
+		contracts.PayoutRejected: "Paystack refused it. The money is back in your salary account.",
+		contracts.PayoutKYCRequired: "Your identity needs to be verified first. The money is back in your salary account." +
+			" Verify your identity before your next split.",
+		"something new": "It couldn't be completed. The money is back in your salary account.",
+	}
+	for reason, want := range tests {
+		if got := failureMessage(reason); got != want {
+			t.Errorf("%s: %q", reason, got)
+		}
+	}
+}

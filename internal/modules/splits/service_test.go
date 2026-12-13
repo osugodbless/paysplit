@@ -233,8 +233,12 @@ func TestRunSplitsAnIncome(t *testing.T) {
 		item   Item
 		dest   uuid.UUID
 		amount int64
-	}{{r.Items[1], rent, 30_000_000}, {r.Items[2], travel, 10_000_000}} {
+		acct   uuid.UUID
+	}{{r.Items[1], rent, 30_000_000, rentAcct}, {r.Items[2], travel, 10_000_000, travelAcct}} {
 		x := h[i]
+		if *x.SplitRunID != r.ID || x.RuleName != w.item.RuleName || *x.JournalID != *r.JournalID || *x.LedgerAccountID != w.acct {
+			t.Errorf("history %d settlement: %+v", i, x)
+		}
 		if x.UserID != u.id || x.Source != contracts.SourceSplitItem || x.SourceID != w.item.ID ||
 			x.Type != contracts.TransactionWalletAllocation || x.Status != contracts.TransactionSuccessful || x.Amount != w.amount ||
 			x.Reference != w.item.ID.String() || x.Category != "savings" || x.DestinationType != contracts.DestinationWallet ||

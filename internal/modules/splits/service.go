@@ -212,7 +212,7 @@ func (s *Service) item(ctx context.Context, r Run, i int, rule contracts.RuleRes
 		if err != nil {
 			return Item{}, nil, fmt.Errorf("wallet of rule %s: %w", rule.ID, err)
 		}
-		it.DestinationName, it.category = w.Name, w.Category
+		it.DestinationName, it.category, it.walletAccount = w.Name, w.Category, w.LedgerAccountID
 		if a.Outcome == contracts.AllocationAllocated {
 			entry = &contracts.PostEntry{AccountID: w.LedgerAccountID, Amount: a.Amount}
 		}

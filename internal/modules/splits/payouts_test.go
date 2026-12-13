@@ -188,6 +188,11 @@ func TestPayoutOutcomes(t *testing.T) {
 			t.Parallel()
 			e, u, in, r := settled(t)
 			mum := r.Items[0].ID
+			// Transfers records the row when it queues the payout.
+			if err := e.history.Record(t.Context(), contracts.HistoryEntry{Source: contracts.SourceSplitItem, SourceID: mum,
+				Status: contracts.TransactionPending}); err != nil {
+				t.Fatal(err)
+			}
 			for _, step := range tt.steps {
 				for range 2 {
 					var err error
@@ -221,6 +226,26 @@ func TestPayoutOutcomes(t *testing.T) {
 			if it.Status != tt.item || reason != tt.reason || stored.Status != tt.run || stored.ToBeneficiaries != tt.toBenefs ||
 				stored.ToWallets+stored.ToBeneficiaries+stored.Remainder != stored.Base {
 				t.Errorf("item %s %q, run %+v", it.Status, reason, stored)
+			}
+			var row contracts.HistoryEntry
+			for _, h := range e.history.Entries() {
+				if h.SourceID == mum {
+					row = h
+				}
+			}
+			wantStatus := map[ItemStatus]contracts.TransactionStatus{ItemSuccessful: contracts.TransactionSuccessful,
+				ItemFailed: contracts.TransactionFailed}[tt.item]
+			if tt.reason == contracts.PayoutReversed {
+				wantStatus = contracts.TransactionReversed
+			}
+			if row.Status != wantStatus || (tt.item == ItemFailed) != (e.history.Failure(row.Source, mum) != "") {
+				t.Errorf("history %s %q, want %s", row.Status, e.history.Failure(row.Source, mum), wantStatus)
+			}
+			if slices.Contains(tt.steps, "paid") {
+				j := e.ledger.journals["payout-paid:"+mum.String()]
+				if row.JournalID == nil || *row.JournalID != j.ID || *row.LedgerAccountID != e.payout() {
+					t.Errorf("settlement %+v, journal %s", row.Settlement, j.ID)
+				}
 			}
 			want := append([]contracts.NotificationType{contracts.NotifySplitExecuted}, tt.notices...)
 			if got := types(e.notes.of(u.id)); !slices.Equal(got, want) {
