@@ -2460,6 +2460,118 @@
                 }
             }
         },
+        "/v1/notifications/preferences": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every kind of notice, in the order settings show them, with whether it is emailed. Optional notices (salary received, disbursement receipts, split reminders, monthly summaries) are emailed until switched off. Mandatory notices (security, service and account notices) are always emailed. Every notice also appears in the inbox, whatever its preference, and preferences never change how money moves.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Get notification preferences",
+                "operationId": "getNotificationPreferences",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_NotificationPreferencesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Switches email on or off for the notices named; the others keep their setting. All changes apply or none do. Only optional notices can be switched off: salary_received, disbursement_receipt, split_reminder and monthly_summary. Switching a mandatory notice off is refused (422 notification_mandatory); switching one on changes nothing. Returns every preference.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notifications"
+                ],
+                "summary": "Change notification preferences",
+                "operationId": "updateNotificationPreferences",
+                "parameters": [
+                    {
+                        "description": "The notices to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.UpdateNotificationPreferencesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_NotificationPreferencesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input: an empty list, an unknown type or a type named twice",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "notification_mandatory: a mandatory notice can't be switched off",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/notifications/read-all": {
             "post": {
                 "security": [
@@ -5368,6 +5480,73 @@
                 }
             }
         },
+        "contracts.NotificationPreference": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "A summary of last month's salary and splits"
+                },
+                "email": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "mandatory": {
+                    "description": "Mandatory notices (security, service and account notices) are always\nemailed and can't be switched off.",
+                    "type": "boolean",
+                    "example": false
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "welcome",
+                        "verification_result",
+                        "salary_received",
+                        "split_executed",
+                        "split_insufficient_funds",
+                        "split_reminder",
+                        "disbursement_receipt",
+                        "transfer_retrying",
+                        "transfer_failed",
+                        "monthly_summary",
+                        "security_alert",
+                        "email_verification",
+                        "password_reset"
+                    ],
+                    "example": "monthly_summary"
+                }
+            }
+        },
+        "contracts.NotificationPreferenceUpdate": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "salary_received",
+                        "disbursement_receipt",
+                        "split_reminder",
+                        "monthly_summary"
+                    ],
+                    "example": "monthly_summary"
+                }
+            }
+        },
+        "contracts.NotificationPreferencesResponse": {
+            "type": "object",
+            "properties": {
+                "preferences": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.NotificationPreference"
+                    }
+                }
+            }
+        },
         "contracts.NotificationResponse": {
             "type": "object",
             "properties": {
@@ -5404,6 +5583,7 @@
                         "transfer_retrying",
                         "split_executed",
                         "split_insufficient_funds",
+                        "split_reminder",
                         "monthly_summary",
                         "security_alert"
                     ],
@@ -7165,6 +7345,17 @@
                 }
             }
         },
+        "contracts.UpdateNotificationPreferencesRequest": {
+            "type": "object",
+            "properties": {
+                "preferences": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.NotificationPreferenceUpdate"
+                    }
+                }
+            }
+        },
         "contracts.UpdateProfileRequest": {
             "type": "object",
             "properties": {
@@ -7572,6 +7763,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.NotificationPage"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_NotificationPreferencesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.NotificationPreferencesResponse"
                 }
             }
         },

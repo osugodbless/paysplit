@@ -617,6 +617,59 @@ definitions:
         example: 3
         type: integer
     type: object
+  contracts.NotificationPreference:
+    properties:
+      description:
+        example: A summary of last month's salary and splits
+        type: string
+      email:
+        example: true
+        type: boolean
+      mandatory:
+        description: |-
+          Mandatory notices (security, service and account notices) are always
+          emailed and can't be switched off.
+        example: false
+        type: boolean
+      type:
+        enum:
+        - welcome
+        - verification_result
+        - salary_received
+        - split_executed
+        - split_insufficient_funds
+        - split_reminder
+        - disbursement_receipt
+        - transfer_retrying
+        - transfer_failed
+        - monthly_summary
+        - security_alert
+        - email_verification
+        - password_reset
+        example: monthly_summary
+        type: string
+    type: object
+  contracts.NotificationPreferenceUpdate:
+    properties:
+      email:
+        example: false
+        type: boolean
+      type:
+        enum:
+        - salary_received
+        - disbursement_receipt
+        - split_reminder
+        - monthly_summary
+        example: monthly_summary
+        type: string
+    type: object
+  contracts.NotificationPreferencesResponse:
+    properties:
+      preferences:
+        items:
+          $ref: '#/definitions/contracts.NotificationPreference'
+        type: array
+    type: object
   contracts.NotificationResponse:
     properties:
       body:
@@ -647,6 +700,7 @@ definitions:
         - transfer_retrying
         - split_executed
         - split_insufficient_funds
+        - split_reminder
         - monthly_summary
         - security_alert
         example: security_alert
@@ -1948,6 +2002,13 @@ definitions:
         example: Monthly upkeep
         type: string
     type: object
+  contracts.UpdateNotificationPreferencesRequest:
+    properties:
+      preferences:
+        items:
+          $ref: '#/definitions/contracts.NotificationPreferenceUpdate'
+        type: array
+    type: object
   contracts.UpdateProfileRequest:
     properties:
       country:
@@ -2242,6 +2303,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.NotificationPage'
+    type: object
+  httpx.Envelope-contracts_NotificationPreferencesResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.NotificationPreferencesResponse'
     type: object
   httpx.Envelope-contracts_PayinEligibilityResponse:
     properties:
@@ -4166,6 +4232,89 @@ paths:
       security:
       - BearerAuth: []
       summary: Mark a notification read
+      tags:
+      - notifications
+  /v1/notifications/preferences:
+    get:
+      description: Every kind of notice, in the order settings show them, with whether
+        it is emailed. Optional notices (salary received, disbursement receipts, split
+        reminders, monthly summaries) are emailed until switched off. Mandatory notices
+        (security, service and account notices) are always emailed. Every notice also
+        appears in the inbox, whatever its preference, and preferences never change
+        how money moves.
+      operationId: getNotificationPreferences
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_NotificationPreferencesResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get notification preferences
+      tags:
+      - notifications
+    put:
+      consumes:
+      - application/json
+      description: 'Switches email on or off for the notices named; the others keep
+        their setting. All changes apply or none do. Only optional notices can be
+        switched off: salary_received, disbursement_receipt, split_reminder and monthly_summary.
+        Switching a mandatory notice off is refused (422 notification_mandatory);
+        switching one on changes nothing. Returns every preference.'
+      operationId: updateNotificationPreferences
+      parameters:
+      - description: The notices to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.UpdateNotificationPreferencesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_NotificationPreferencesResponse'
+        "400":
+          description: 'invalid_input: an empty list, an unknown type or a type named
+            twice'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: 'notification_mandatory: a mandatory notice can''t be switched
+            off'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Change notification preferences
       tags:
       - notifications
   /v1/notifications/read-all:
