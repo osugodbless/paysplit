@@ -207,6 +207,16 @@ How a split shares out a salary (the preview and the split run use the same engi
 - Status: `pending` while a transfer is waiting, `successful` when every rule was paid, `partially_completed` when some were and others were skipped or failed, `failed` when none were
 - Each split records every rule as it was (name, destination, method, amount, priority), so history survives later edits and deletes
 
+#### Run Now
+
+Salary that arrived before you were verified or had an active rule waits, unsplit, until you split it by hand:
+
+- `GET /v1/splits/run-now` lists waiting salary payments, oldest first (at most 12), each with what splitting it alone would do now: every active rule in order, what it asks for and what it would get
+- `POST /v1/splits/run-now` with `{"income_id": "..."}` splits one payment, or with `{"all": true}` splits all of them oldest first, up to 12 per call, each against what the ones before it left. With `all`, the splits succeed or fail together
+- Each payment gets its own split, recorded with trigger `manual`. The result lists every item as `successful`, `pending`, `failed` or `skipped`, with counts
+- A payment is never split twice: one that already has a split gets `409 income_already_split`, and nothing left gets `422 nothing_to_split`. What a split doesn't take stays in the salary account and is never split again
+- Needs an `Idempotency-Key`, so a double click returns the first result
+
 ### Beneficiary Transfers
 
 - Each beneficiary share a split holds is queued as a transfer in the same transaction, and a background worker sends it through Paystack (`POST /transfer`, test mode) within a few seconds
