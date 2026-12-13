@@ -492,3 +492,48 @@ func TestRunNowSplitsWaitingSalary(t *testing.T) {
 		t.Errorf("%d runs, %d manual, wallet %d", runs, manual, wallet)
 	}
 }
+
+// A split shows in the history and its detail follows the payout to the
+// bank, after the rule and beneficiary are gone.
+func TestSplitHistoryAndDetail(t *testing.T) {
+	t.Parallel()
+	f := newFlow(t)
+	tok, customer := f.verifiedUser("ada.history@example.com")
+	mum := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/beneficiaries", tok, map[string]string{"name": "Mum",
+		"category": "family", "bank_code": "044", "account_number": "0123456789"}))
+	r := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/rules", tok, map[string]any{"name": "Mum",
+		"destination_type": "beneficiary", "destination_id": mum, "method": "fixed", "amount": 2_000_000, "priority": 1}))
+	f.must(http.StatusOK, http.MethodPost, "/v1/rules/"+r+"/activate", tok, nil)
+	f.payIn(customer, "T-flow-8", 10_000_000, "")
+	f.waitFor(`SELECT count(*) = 1 FROM transfers.transfers WHERE status = 'submitted'`)
+
+	var list contracts.SplitRunListResponse
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodGet, "/v1/splits?limit=1", tok, nil), &list)
+	if len(list.Runs) != 1 || list.NextBefore != nil || list.Runs[0].ToBeneficiaries != 2_000_000 || list.Runs[0].Status != "pending" {
+		t.Fatalf("history %+v", list)
+	}
+	f.must(http.StatusOK, http.MethodPost, "/v1/rules/"+r+"/pause", tok, nil)
+	f.must(http.StatusNoContent, http.MethodDelete, "/v1/rules/"+r, tok, nil)
+
+	var detail contracts.SplitRunResponse
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodGet, "/v1/splits/"+list.Runs[0].ID.String(), tok, nil), &detail)
+	if len(detail.Items) != 1 {
+		t.Fatalf("detail %+v", detail)
+	}
+	it := detail.Items[0]
+	if it.RuleName != "Mum" || it.DestinationName != "Mum" || *it.Amount != 2_000_000 || it.Status != "pending" ||
+		it.Transfer == nil || it.Transfer.Status != "submitted" || it.Transfer.Attempt != 1 {
+		t.Errorf("item %+v transfer %+v", it, it.Transfer)
+	}
+
+	other, _ := f.verifiedUser("bola.history@example.com")
+	if code, _ := f.do(http.MethodGet, "/v1/splits/"+list.Runs[0].ID.String(), other, nil); code != http.StatusNotFound {
+		t.Errorf("someone else's split: %d", code)
+	}
+	if code, _ := f.do(http.MethodGet, "/v1/splits/not-a-uuid", tok, nil); code != http.StatusNotFound {
+		t.Errorf("bad id: %d", code)
+	}
+	if code, _ := f.do(http.MethodGet, "/v1/splits?limit=0", tok, nil); code != http.StatusBadRequest {
+		t.Errorf("limit 0: %d", code)
+	}
+}
