@@ -108,6 +108,7 @@ type env struct {
 	kyc      *kyc
 	outcomes *outcomes
 	auditor  *fakes.Auditor
+	notes    *notices
 	clock    *fakes.Clock
 }
 
@@ -115,9 +116,9 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
 	e := &env{t: t, pool: pool, provider: fakes.NewPaymentProvider(), kyc: &kyc{approved: map[uuid.UUID]bool{}},
-		outcomes: &outcomes{}, auditor: &fakes.Auditor{}, clock: fakes.NewClock(start)}
+		outcomes: &outcomes{}, auditor: &fakes.Auditor{}, notes: &notices{}, clock: fakes.NewClock(start)}
 	e.m = New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Sender: e.provider, Verifier: e.provider, Eligibility: e.kyc,
-		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		Auditor: e.auditor, Notifier: e.notes, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	e.m.SetPayoutOutcomes(e.outcomes)
 	return e
 }
@@ -473,4 +474,23 @@ func TestConcurrentWorkers(t *testing.T) {
 	if got := e.outcomes.failed(); len(got) != 3 {
 		t.Errorf("%d payouts released, want 3", len(got))
 	}
+}
+
+// notices records every Notify call, repeats included.
+type notices struct {
+	mu   sync.Mutex
+	sent []contracts.Notification
+}
+
+func (n *notices) Notify(_ context.Context, note contracts.Notification) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.sent = append(n.sent, note)
+	return nil
+}
+
+func (n *notices) all() []contracts.Notification {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Clone(n.sent)
 }

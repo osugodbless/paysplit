@@ -43,6 +43,7 @@ type Service struct {
 	eligibility contracts.Eligibility
 	outcomes    contracts.PayoutOutcomes
 	auditor     contracts.Auditor
+	notifier    contracts.Notifier
 	clock       contracts.Clock
 	ids         contracts.IDGenerator
 	log         *slog.Logger

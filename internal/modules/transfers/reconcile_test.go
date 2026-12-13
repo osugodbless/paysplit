@@ -3,6 +3,7 @@ package transfers
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -120,6 +121,15 @@ func TestNeverReachedIsRetried(t *testing.T) {
 	if _, _, failed := e.settled(); len(failed) != 0 {
 		t.Errorf("the money was released on a retry: %v", failed)
 	}
+	again := e.reconcile()
+	if again.Retried != 0 {
+		t.Errorf("a second pass retried again %+v", again)
+	}
+	if got := e.notes.all(); len(got) != 1 || got[0].Type != contracts.NotifyTransferRetrying ||
+		got[0].EventKey != item.String()+":2" || !maps.Equal(got[0].Data,
+		map[string]string{"amount_kobo": "5000000", "attempt": "2", "max_attempts": "3"}) {
+		t.Errorf("notices %+v", got)
+	}
 
 	e.provider.Fail = nil
 	if n := e.send(); n != 0 {
@@ -164,6 +174,15 @@ func TestReleasedAfterMaxAttempts(t *testing.T) {
 	}
 	if _, _, got := e.settled(); !slices.Equal(got, []failed{{item, contracts.PayoutNotSent}}) {
 		t.Errorf("released %v", got)
+	}
+	// The last attempt isn't retried, so its notice is the failure the
+	// split sends, not another retry.
+	var keys []string
+	for _, n := range e.notes.all() {
+		keys = append(keys, n.EventKey)
+	}
+	if want := []string{item.String() + ":2", item.String() + ":3"}; !slices.Equal(keys, want) {
+		t.Errorf("retry notices %v, want %v", keys, want)
 	}
 }
 
