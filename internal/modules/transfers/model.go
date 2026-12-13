@@ -43,6 +43,10 @@ type Transfer struct {
 	FailureReason *contracts.PayoutFailure
 	LastError     *string
 	SentAt        *time.Time
+	// When a sending, submitted or unknown transfer is next checked with
+	// the provider; nil otherwise.
+	NextCheckAt   *time.Time
+	CheckAttempts int
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }

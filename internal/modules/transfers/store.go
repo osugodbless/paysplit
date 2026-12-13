@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/database"
 )
 
@@ -17,26 +18,27 @@ type store struct {
 }
 
 const columns = `id, user_id, run_id, item_id, beneficiary_id, recipient_code, amount, reason, attempt, reference, status,
-	transfer_code, failure_reason, last_error, sent_at, created_at, updated_at`
+	transfer_code, failure_reason, last_error, sent_at, next_check_at, check_attempts, created_at, updated_at`
 
 func scan(row pgx.Row) (Transfer, error) {
 	var t Transfer
 	err := row.Scan(&t.ID, &t.UserID, &t.RunID, &t.ItemID, &t.BeneficiaryID, &t.RecipientCode, &t.Amount, &t.Reason,
-		&t.Attempt, &t.Reference, &t.Status, &t.TransferCode, &t.FailureReason, &t.LastError, &t.SentAt, &t.CreatedAt,
-		&t.UpdatedAt)
+		&t.Attempt, &t.Reference, &t.Status, &t.TransferCode, &t.FailureReason, &t.LastError, &t.SentAt, &t.NextCheckAt,
+		&t.CheckAttempts, &t.CreatedAt, &t.UpdatedAt)
 	return t, err
 }
 
-// insertQueued adds the item's next attempt, unless the item already has a
-// live transfer. It reports whether it added one.
-func (s *store) insertQueued(ctx context.Context, t Transfer) (bool, error) {
+// insertQueued adds the item's next attempt, sent no earlier than due,
+// unless the item already has a live transfer. It reports whether it added
+// one.
+func (s *store) insertQueued(ctx context.Context, t Transfer, due time.Time) (bool, error) {
 	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO transfers.transfers (id, user_id, run_id, item_id, beneficiary_id, recipient_code, amount, reason,
 		                                 attempt, reference, status, next_attempt_at, created_at, updated_at)
-		SELECT $1, $2, $3, $4, $5, $6, $7, $8, COALESCE(MAX(attempt), 0) + 1, $9, 'queued', $10, $10, $10
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, COALESCE(MAX(attempt), 0) + 1, $9, 'queued', $10, $11, $11
 		  FROM transfers.transfers WHERE item_id = $4
 		ON CONFLICT DO NOTHING`,
-		t.ID, t.UserID, t.RunID, t.ItemID, t.BeneficiaryID, t.RecipientCode, t.Amount, t.Reason, t.Reference, t.CreatedAt)
+		t.ID, t.UserID, t.RunID, t.ItemID, t.BeneficiaryID, t.RecipientCode, t.Amount, t.Reason, t.Reference, due, t.CreatedAt)
 	if err != nil {
 		return false, fmt.Errorf("queue transfer: %w", err)
 	}
@@ -84,9 +86,10 @@ func (s *store) sentSince(ctx context.Context, userID uuid.UUID, since time.Time
 func (s *store) move(ctx context.Context, t Transfer, from Status) error {
 	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		UPDATE transfers.transfers
-		   SET status = $3, transfer_code = $4, failure_reason = $5, last_error = $6, sent_at = $7, updated_at = $8
+		   SET status = $3, transfer_code = $4, failure_reason = $5, last_error = $6, sent_at = $7, next_check_at = $8,
+		       updated_at = $9
 		 WHERE id = $1 AND status = $2`,
-		t.ID, from, t.Status, t.TransferCode, t.FailureReason, t.LastError, t.SentAt, t.UpdatedAt)
+		t.ID, from, t.Status, t.TransferCode, t.FailureReason, t.LastError, t.SentAt, t.NextCheckAt, t.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("transfer %s to %s: %w", from, t.Status, err)
 	}
@@ -94,6 +97,48 @@ func (s *store) move(ctx context.Context, t Transfer, from Status) error {
 		return fmt.Errorf("transfer %s is no longer %s", t.ID, from)
 	}
 	return nil
+}
+
+// claimCheck takes the transfer due a check longest ago that no other
+// reconciler holds, counts the check and leases it until leaseUntil, so a
+// check cut short runs again. It returns nil when none is due.
+func (s *store) claimCheck(ctx context.Context, now, leaseUntil time.Time) (*Transfer, error) {
+	t, err := scan(database.FromContext(ctx, s.db).QueryRow(ctx, `
+		UPDATE transfers.transfers SET next_check_at = $2, check_attempts = check_attempts + 1
+		 WHERE id = (SELECT id FROM transfers.transfers WHERE next_check_at <= $1
+		              ORDER BY next_check_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
+		RETURNING `+columns, now, leaseUntil))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("claim transfer check: %w", err)
+	}
+	return &t, nil
+}
+
+// reschedule sets when a transfer still in progress is checked next.
+func (s *store) reschedule(ctx context.Context, id uuid.UUID, at time.Time, lastErr *string) error {
+	if _, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE transfers.transfers SET next_check_at = $2, last_error = COALESCE($3, last_error)
+		 WHERE id = $1 AND next_check_at IS NOT NULL`, id, at, lastErr); err != nil {
+		return fmt.Errorf("reschedule transfer check: %w", err)
+	}
+	return nil
+}
+
+// insertMismatch records a disagreement once and reports whether it is new.
+func (s *store) insertMismatch(ctx context.Context, id uuid.UUID, m contracts.TransferMismatch, at time.Time) (bool, error) {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		INSERT INTO transfers.mismatches (id, transfer_id, kind, local_status, provider_status, local_amount, provider_amount,
+		                                  detected_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (transfer_id, kind, local_status, provider_status) DO NOTHING`,
+		id, m.TransferID, m.Kind, m.LocalStatus, m.ProviderStatus, m.LocalAmount, m.ProviderAmount, at)
+	if err != nil {
+		return false, fmt.Errorf("record transfer mismatch: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // postpone puts a queued transfer back until at, with the error that
