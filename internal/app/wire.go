@@ -127,6 +127,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		DB: pool, UoW: uow, Ledger: books, Incomes: salaries.Incomes(), Rules: splitRules.Locker(),
 		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Payouts: payouts.Payouts(),
 		Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
+		Sessions: accounts.SessionVerifier(), Responder: responder, Idempotency: keys.Middleware(),
 	})
 	salaries.AddIncomeListener(splitRuns.IncomeListener())
 	// A payout that is not sent returns its money through the split.
@@ -162,7 +163,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	})
 
 	return wired{
-		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, testPayins, payouts, hooks,
+		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, splitRuns, testPayins, payouts, hooks,
 			notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
 			payouts.Worker().Run, payouts.Reconciler().Run},
