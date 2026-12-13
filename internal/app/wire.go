@@ -119,13 +119,14 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	}
 	payouts := transfers.New(transfers.Deps{
 		DB: pool, UoW: uow, Sender: sender, Verifier: verifier, Eligibility: verification.Eligibility(), Auditor: auditor,
-		Clock: clk, IDs: ids, Log: logger, Sessions: accounts.SessionVerifier(), Responder: responder,
+		Notifier: notifications.Notifier(), Clock: clk, IDs: ids, Log: logger, Sessions: accounts.SessionVerifier(),
+		Responder: responder,
 	})
 	// Each new income is split by the user's active rules once it commits;
 	// beneficiary shares are queued as transfers in the same transaction.
 	splitRuns := splits.New(splits.Deps{
 		DB: pool, UoW: uow, Ledger: books, Incomes: salaries.Incomes(), Rules: splitRules.Locker(),
-		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Payouts: payouts.Payouts(), PayoutStatuses: payouts.PayoutStatuses(),
+		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Payouts: payouts.Payouts(), PayoutStatuses: payouts.PayoutStatuses(), Notifier: notifications.Notifier(),
 		Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
 		Sessions: accounts.SessionVerifier(), Responder: responder, Idempotency: keys.Middleware(),
 	})

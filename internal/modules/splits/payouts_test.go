@@ -171,11 +171,17 @@ func TestPayoutOutcomes(t *testing.T) {
 		run      RunStatus
 		toBenefs int64
 		journals int
+		// notices after the run's own, each sent once despite the repeats.
+		notices []contracts.NotificationType
 	}{
-		{"paid", []string{"paid"}, balances{5_000, 0, 3_000}, ItemSuccessful, "", RunSuccessful, 3_000, 2},
-		{"reversed while pending", []string{"reversed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutReversed, RunPartiallyCompleted, 0, 2},
-		{"reversed after it was paid", []string{"paid", "reversed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutReversed, RunPartiallyCompleted, 0, 3},
-		{"failed late", []string{"failed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutProviderFailed, RunPartiallyCompleted, 0, 2},
+		{"paid", []string{"paid"}, balances{5_000, 0, 3_000}, ItemSuccessful, "", RunSuccessful, 3_000, 2,
+			[]contracts.NotificationType{contracts.NotifyDisbursementReceipt}},
+		{"reversed while pending", []string{"reversed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutReversed, RunPartiallyCompleted, 0, 2,
+			[]contracts.NotificationType{contracts.NotifyTransferFailed}},
+		{"reversed after it was paid", []string{"paid", "reversed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutReversed, RunPartiallyCompleted, 0, 3,
+			[]contracts.NotificationType{contracts.NotifyDisbursementReceipt, contracts.NotifyTransferFailed}},
+		{"failed late", []string{"failed"}, balances{8_000, 0, 0}, ItemFailed, contracts.PayoutProviderFailed, RunPartiallyCompleted, 0, 2,
+			[]contracts.NotificationType{contracts.NotifyTransferFailed}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -215,6 +221,10 @@ func TestPayoutOutcomes(t *testing.T) {
 			if it.Status != tt.item || reason != tt.reason || stored.Status != tt.run || stored.ToBeneficiaries != tt.toBenefs ||
 				stored.ToWallets+stored.ToBeneficiaries+stored.Remainder != stored.Base {
 				t.Errorf("item %s %q, run %+v", it.Status, reason, stored)
+			}
+			want := append([]contracts.NotificationType{contracts.NotifySplitExecuted}, tt.notices...)
+			if got := types(e.notes.of(u.id)); !slices.Equal(got, want) {
+				t.Errorf("notices %v, want %v", got, want)
 			}
 		})
 	}

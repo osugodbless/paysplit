@@ -241,6 +241,18 @@ Salary that arrived before you were verified or had an active rule waits, unspli
 - A transfer only moves forward, so a repeated or late event never undoes a newer outcome
 - Every attempt has its own reference, and a split item never has more than one live transfer
 
+### Split and Transfer Notifications
+
+Each notice lands in your inbox (`GET /v1/notifications`) and is emailed:
+
+- **Your salary was split:** what went to wallets and beneficiaries and what stays in the salary account, once per split
+- **Some split rules were skipped:** the rules there wasn't enough salary left for, once per split
+- **Transfer sent:** a receipt for each beneficiary payout that settles as paid
+- **Transfer failed:** a payout that was refused, failed or reversed, with the reason, once its money is back in the salary account
+- **Sending a transfer again:** a payout that never reached the bank and is being sent again, with the attempt number
+
+A notice is written in the same transaction as the change it reports and is keyed by the split, item or attempt, so repeated webhooks or reconciler passes never send it twice. Notices carry amounts and beneficiary names, never account numbers. Transfer receipts are optional email; the others are always sent.
+
 ### Dashboard & Transaction History
 
 - Dashboard summary: salary account, balance, received amount, allocated amount, Wallet balances, remaining salary, next expected salary/split date, verification prompts

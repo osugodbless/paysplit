@@ -40,7 +40,10 @@ func (s *Service) PayoutSucceeded(ctx context.Context, itemID uuid.UUID) error {
 			Entries: []contracts.PostEntry{{AccountID: hold, Amount: -it.Actual}, {AccountID: out.ID, Amount: it.Actual}}}); err != nil {
 			return fmt.Errorf("pay out held money: %w", err)
 		}
-		return s.save(ctx, r, it, ItemSuccessful, nil)
+		if err := s.save(ctx, r, it, ItemSuccessful, nil); err != nil {
+			return err
+		}
+		return s.noticePaid(ctx, r, it)
 	})
 }
 
@@ -134,7 +137,10 @@ func (s *Service) returnToSalary(ctx context.Context, r *Run, it *Item, from uui
 	r.ToBeneficiaries -= amount
 	r.Remainder += amount
 	it.Actual = 0
-	return s.save(ctx, r, it, ItemFailed, &reason)
+	if err := s.save(ctx, r, it, ItemFailed, &reason); err != nil {
+		return err
+	}
+	return s.noticeFailed(ctx, r, it, amount, reason)
 }
 
 // save moves the item to status and stores it with its run's new status.

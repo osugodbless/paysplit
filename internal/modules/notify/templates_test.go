@@ -22,8 +22,17 @@ func TestRender(t *testing.T) {
 			"Salary received", "We received ₦500,000.00 in your salary account."},
 		{contracts.NotifyDisbursementReceipt, map[string]string{"amount_kobo": "500050", "recipient": "Mum"},
 			"Transfer sent", "₦5,000.50 was sent to Mum."},
-		{contracts.NotifyTransferFailed, map[string]string{"amount_kobo": "0", "recipient": "Landlord"},
-			"Transfer failed", "₦0.00 to Landlord could not be sent. No money left your account."},
+		{contracts.NotifyTransferFailed, map[string]string{"amount_kobo": "2000000", "recipient": "Landlord", "reason": "the bank reversed it"},
+			"Transfer failed", "₦20,000.00 to Landlord didn't go through: the bank reversed it. The money is back in your salary account."},
+		{contracts.NotifyTransferRetrying, map[string]string{"amount_kobo": "2000000", "attempt": "2", "max_attempts": "3"},
+			"Sending a transfer again",
+			"A transfer of ₦20,000.00 didn't reach the bank, so we're sending it again (attempt 2 of 3). It can only be paid once."},
+		{contracts.NotifySplitExecuted, map[string]string{"base_kobo": "10000000", "allocated_kobo": "5000000",
+			"remainder_kobo": "5000000", "pending": "1"}, "Your salary was split",
+			"₦50,000.00 of ₦100,000.00 went to your wallets and beneficiaries, and ₦50,000.00 stays in your salary account. Your beneficiary transfers are on their way."},
+		{contracts.NotifySplitInsufficientFunds, map[string]string{"base_kobo": "10000000", "rules": "Holiday, Car"},
+			"Some split rules were skipped",
+			"There wasn't enough left of ₦100,000.00 for Holiday, Car, so nothing was paid to them. That money stays in your salary account."},
 		{contracts.NotifyMonthlySummary, map[string]string{"month": "November 2026", "received_kobo": "100", "allocated_kobo": "99"},
 			"Your November 2026 summary", "In November 2026 you received ₦1.00 and split ₦0.99."},
 		{contracts.NotifySecurityAlert, map[string]string{"message": "New sign-in from Lagos."},
@@ -59,10 +68,21 @@ func TestRenderRejects(t *testing.T) {
 		{"amount not a number", contracts.NotifySalaryReceived, map[string]string{"amount_kobo": "5k"}},
 		{"negative amount", contracts.NotifySalaryReceived, map[string]string{"amount_kobo": "-1"}},
 		{"amount in naira format", contracts.NotifySalaryReceived, map[string]string{"amount_kobo": "5,000.00"}},
+		{"split without pending", contracts.NotifySplitExecuted, map[string]string{"base_kobo": "1", "allocated_kobo": "1", "remainder_kobo": "0"}},
 	}
 	for _, tt := range tests {
 		if _, err := render(tt.typ, tt.data); !errors.Is(err, contracts.ErrInvalidInput) {
 			t.Errorf("%s: err = %v, want ErrInvalidInput", tt.name, err)
 		}
+	}
+}
+
+func TestSplitExecutedWithoutTransfers(t *testing.T) {
+	t.Parallel()
+	got, err := render(contracts.NotifySplitExecuted, map[string]string{"base_kobo": "10000000", "allocated_kobo": "0",
+		"remainder_kobo": "10000000", "pending": "0"})
+	want := "₦0.00 of ₦100,000.00 went to your wallets and beneficiaries, and ₦100,000.00 stays in your salary account."
+	if err != nil || got.body != want {
+		t.Errorf("got %q, %v", got.body, err)
 	}
 }

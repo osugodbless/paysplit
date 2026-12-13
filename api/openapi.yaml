@@ -491,6 +491,9 @@ definitions:
         - salary_received
         - disbursement_receipt
         - transfer_failed
+        - transfer_retrying
+        - split_executed
+        - split_insufficient_funds
         - monthly_summary
         - security_alert
         example: security_alert

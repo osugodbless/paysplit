@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 )
@@ -175,7 +178,7 @@ func (s *Service) notFound(ctx context.Context, t Transfer) (outcome, *contracts
 		}
 		s.log.InfoContext(ctx, "transfer never sent, retrying", "transfer_id", cur.ID, "item_id", cur.ItemID,
 			"next_attempt", cur.Attempt+1)
-		return nil
+		return s.noticeRetry(ctx, next.UserID, cur.ItemID, cur.Amount, cur.Attempt+1)
 	})
 	if err != nil {
 		return outcomeError, nil, err
@@ -214,4 +217,15 @@ func (r *Reconciler) Run(ctx context.Context) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// noticeRetry tells the user a payout is being sent again, once per attempt.
+func (s *Service) noticeRetry(ctx context.Context, userID, itemID uuid.UUID, amount int64, attempt int) error {
+	if err := s.notifier.Notify(ctx, contracts.Notification{UserID: userID, Type: contracts.NotifyTransferRetrying,
+		EventKey: itemID.String() + ":" + strconv.Itoa(attempt), Data: map[string]string{
+			"amount_kobo": strconv.FormatInt(amount, 10), "attempt": strconv.Itoa(attempt),
+			"max_attempts": strconv.Itoa(maxAttempts)}}); err != nil {
+		return fmt.Errorf("notify transfer retrying: %w", err)
+	}
+	return nil
 }

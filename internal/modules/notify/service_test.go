@@ -123,7 +123,7 @@ func TestMandatoryNoticesCannotBeSwitchedOff(t *testing.T) {
 		t.Error("table accepted a preference for a mandatory type")
 	}
 	n := contracts.Notification{UserID: ada, Type: contracts.NotifyTransferFailed, EventKey: "t-1",
-		Data: map[string]string{"amount_kobo": "100", "recipient": "Mum"}}
+		Data: map[string]string{"amount_kobo": "100", "recipient": "Mum", "reason": "the bank refused it"}}
 	if err := e.m.Notifier().Notify(t.Context(), n); err != nil {
 		t.Fatal(err)
 	}

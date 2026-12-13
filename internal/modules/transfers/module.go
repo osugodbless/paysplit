@@ -20,6 +20,7 @@ type Deps struct {
 	Verifier    contracts.TransferVerifier
 	Eligibility contracts.Eligibility
 	Auditor     contracts.Auditor
+	Notifier    contracts.Notifier
 	Clock       contracts.Clock
 	IDs         contracts.IDGenerator
 	Log         *slog.Logger
@@ -34,7 +35,7 @@ type Module struct {
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, sender: d.Sender, verifier: d.Verifier, eligibility: d.Eligibility,
-		auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}
+		auditor: d.Auditor, notifier: d.Notifier, clock: d.Clock, ids: d.IDs, log: d.Log}
 	return &Module{service: s, handler: &Handler{service: s, sessions: d.Sessions, res: d.Responder}}
 }
 
