@@ -22,6 +22,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/salary"
 	"github.com/osugodbless/paysplit/internal/modules/splits"
 	"github.com/osugodbless/paysplit/internal/modules/splits/engine"
+	"github.com/osugodbless/paysplit/internal/modules/transfers"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
 	"github.com/osugodbless/paysplit/internal/modules/webhooks"
 	"github.com/osugodbless/paysplit/internal/platform/clock"
@@ -108,13 +109,24 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})
 	verification.AddApprovalListener(salaries.ApprovalListener())
-	// Each new income is split by the user's active rules once it commits.
+	sender, ok := payments.(contracts.TransferSender)
+	if payments != nil && !ok {
+		return wired{}, fmt.Errorf("wire transfers: the payment provider can't send transfers")
+	}
+	payouts := transfers.New(transfers.Deps{
+		DB: pool, UoW: uow, Sender: sender, Eligibility: verification.Eligibility(), Auditor: auditor,
+		Clock: clk, IDs: ids, Log: logger,
+	})
+	// Each new income is split by the user's active rules once it commits;
+	// beneficiary shares are queued as transfers in the same transaction.
 	splitRuns := splits.New(splits.Deps{
 		DB: pool, UoW: uow, Ledger: books, Incomes: salaries.Incomes(), Rules: splitRules.Locker(),
-		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Eligibility: verification.Eligibility(),
-		Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
+		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Payouts: payouts.Payouts(),
+		Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
 	})
 	salaries.AddIncomeListener(splitRuns.IncomeListener())
+	// A payout that is not sent returns its money through the split.
+	payouts.SetPayoutOutcomes(splitRuns.PayoutOutcomes())
 	if err := accounts.AddOnboardingCheck(salaries.OnboardingCheck()); err != nil {
 		return wired{}, fmt.Errorf("wire salary onboarding: %w", err)
 	}
@@ -142,7 +154,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 
 	return wired{
 		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, testPayins, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
-		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run},
+		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
+			payouts.Worker().Run},
 	}, nil
 }
 

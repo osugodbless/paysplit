@@ -202,10 +202,18 @@ How a split shares out a salary (the preview and the split run use the same engi
 - A confirmed salary pay-in is split by your active rules as soon as it is recorded. Without identity verification or an active rule it stays in the salary account, unsplit
 - Each pay-in is split at most once, however often the webhook is delivered
 - A split spends only that pay-in: salary left over from earlier months is never swept into it
-- Wallets are paid at once. A beneficiary's share moves to your payout hold, money on its way to the bank, until its transfer settles
+- Wallets are paid at once. A beneficiary's share moves to your payout hold, money on its way to the bank, until its transfer settles; a transfer that is not sent returns it to the salary account
 - Whatever isn't allocated stays in the salary account
 - Status: `pending` while a transfer is waiting, `successful` when every rule was paid, `partially_completed` when some were and others were skipped or failed, `failed` when none were
 - Each split records every rule as it was (name, destination, method, amount, priority), so history survives later edits and deletes
+
+### Beneficiary Transfers
+
+- Each beneficiary share a split holds is queued as a transfer in the same transaction, and a background worker sends it through Paystack (`POST /transfer`, test mode) within a few seconds
+- Before sending, the worker checks that you are still verified and within your limits: ₦1,000,000 per transfer and ₦5,000,000 per day, the day running from midnight in Lagos. Transfers that may still pay out count toward the day
+- A transfer that is refused, by a limit or by Paystack, sends nothing: its money goes back from the payout hold to the salary account, the split item is marked `failed` with the reason (`kyc_required`, `transaction_limit`, `daily_limit` or `rejected`), and the split's totals and status follow
+- An accepted transfer stays held until Paystack reports the outcome. A request whose outcome is unclear, such as a timeout, is never sent again blindly: the money stays held and the transfer is not retried until its outcome is confirmed
+- Every attempt has its own reference, and a split item never has more than one live transfer
 
 ### Dashboard & Transaction History
 

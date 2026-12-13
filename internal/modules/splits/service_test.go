@@ -31,6 +31,7 @@ type env struct {
 	rules   *rules
 	dests   *destinations
 	kyc     *kyc
+	payouts *payouts
 	auditor *fakes.Auditor
 	logs    *syncBuffer
 }
@@ -58,9 +59,9 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, pool: pool, ledger: &ledger{accounts: map[uuid.UUID]*contracts.LedgerAccount{}, journals: map[string]contracts.Journal{}},
 		incomes: &incomes{by: map[uuid.UUID]contracts.SplitIncome{}}, rules: &rules{by: map[uuid.UUID][]contracts.RuleResponse{}},
 		dests: &destinations{wallets: map[uuid.UUID]contracts.Wallet{}, benefs: map[uuid.UUID]contracts.Beneficiary{}},
-		kyc:   &kyc{approved: map[uuid.UUID]bool{}}, auditor: &fakes.Auditor{}, logs: &syncBuffer{}}
+		kyc:   &kyc{approved: map[uuid.UUID]bool{}}, payouts: &payouts{}, auditor: &fakes.Auditor{}, logs: &syncBuffer{}}
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Ledger: e.ledger, Incomes: e.incomes, Rules: e.rules,
-		Wallets: e.dests, Beneficiaries: beneficiaries{e.dests}, Eligibility: e.kyc, Allocate: engine.Allocate,
+		Wallets: e.dests, Beneficiaries: beneficiaries{e.dests}, Payouts: e.payouts, Eligibility: e.kyc, Allocate: engine.Allocate,
 		Auditor: e.auditor, Clock: fakes.NewClock(start), IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(e.logs, nil))})
 	e.svc = m.service
 	return e
@@ -101,7 +102,7 @@ func (e *env) wallet(u user, name string) (uuid.UUID, uuid.UUID) {
 func (e *env) beneficiary(u user, name string) uuid.UUID {
 	id := uuid.Must(uuid.NewV7())
 	e.dests.mu.Lock()
-	e.dests.benefs[id] = contracts.Beneficiary{ID: id, UserID: u.id, Name: name}
+	e.dests.benefs[id] = contracts.Beneficiary{ID: id, UserID: u.id, Name: name, RecipientCode: "RCP_" + name}
 	e.dests.mu.Unlock()
 	return id
 }

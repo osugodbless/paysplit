@@ -1,0 +1,79 @@
+package contracts
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+)
+
+// TransferSender sends money from the integration balance to a transfer
+// recipient. ErrTransferRejected means the provider refused the transfer
+// and nothing was sent; any other error leaves the outcome unknown until
+// the transfer is verified, so it must never be sent again blindly.
+type TransferSender interface {
+	InitiateTransfer(ctx context.Context, in TransferInput) (TransferResult, error)
+}
+
+type TransferInput struct {
+	// Reference is unique per attempt; the provider refuses a repeat.
+	Reference string
+	// RecipientCode is the provider's recipient, e.g. RCP_m7ljkv8leesep7p.
+	RecipientCode string
+	// Amount is kobo.
+	Amount int64
+	Reason string
+}
+
+// TransferResult is the provider's answer to a transfer it accepted. The
+// outcome arrives later, by webhook or verification.
+type TransferResult struct {
+	Reference string
+	// TransferCode is the provider's id, e.g. TRF_v5tip3zx8nna9o78.
+	TransferCode string
+	Status       string
+}
+
+var ErrTransferRejected = NewError(ErrBusinessRule, "transfer_rejected",
+	"the payment provider refused this transfer")
+
+// PayoutFailure says why a beneficiary payout was not sent.
+type PayoutFailure string
+
+const (
+	// The user is no longer allowed to send money.
+	PayoutKYCRequired PayoutFailure = "kyc_required"
+	// The payout is more than the user's per-transaction limit.
+	PayoutTransactionLimit PayoutFailure = "transaction_limit"
+	// The payout would take the user past their daily limit.
+	PayoutDailyLimit PayoutFailure = "daily_limit"
+	// The payment provider refused the transfer.
+	PayoutRejected PayoutFailure = "rejected"
+)
+
+// PayoutRequest asks for one split item's beneficiary money, already in the
+// user's payout hold, to be sent.
+type PayoutRequest struct {
+	UserID        uuid.UUID
+	RunID         uuid.UUID
+	ItemID        uuid.UUID
+	BeneficiaryID uuid.UUID
+	RecipientCode string
+	// Amount is kobo.
+	Amount int64
+	Reason string
+}
+
+// Payouts sends beneficiary payouts. Queue runs in the caller's unit of
+// work, so a payout exists only once the split holding its money commits.
+// Queueing an item that already has a live payout does nothing.
+type Payouts interface {
+	Queue(ctx context.Context, in PayoutRequest) error
+}
+
+// PayoutOutcomes settles split items as their payouts end.
+type PayoutOutcomes interface {
+	// PayoutFailed moves the item's held money back to the salary account
+	// and marks the item failed, in the caller's unit of work. A second
+	// call for the same item does nothing.
+	PayoutFailed(ctx context.Context, itemID uuid.UUID, reason PayoutFailure) error
+}

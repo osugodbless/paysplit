@@ -16,6 +16,8 @@ import (
 const (
 	journalKind = "split_allocation"
 	holdKind    = "payout_hold"
+	// payoutReason goes with a transfer whose beneficiary has no narration.
+	payoutReason = "Salary split"
 	// runTimeout bounds an automatic run started by a new income.
 	runTimeout = 15 * time.Second
 )
@@ -28,6 +30,7 @@ type Service struct {
 	rules         contracts.RuleLocker
 	wallets       contracts.Wallets
 	beneficiaries contracts.Beneficiaries
+	payouts       contracts.Payouts
 	eligibility   contracts.Eligibility
 	allocate      contracts.Allocator
 	auditor       contracts.Auditor
@@ -162,6 +165,13 @@ func (s *Service) execute(ctx context.Context, in contracts.SplitIncome, balance
 	if err := s.store.insertRun(ctx, r); err != nil {
 		return Run{}, err
 	}
+	for _, it := range r.Items {
+		if it.payout != nil {
+			if err := s.payouts.Queue(ctx, *it.payout); err != nil {
+				return Run{}, fmt.Errorf("queue payout for item %s: %w", it.ID, err)
+			}
+		}
+	}
 	if err := s.incomes.MarkSplit(ctx, r.IncomeID); err != nil {
 		return Run{}, err
 	}
@@ -199,6 +209,14 @@ func (s *Service) item(ctx context.Context, r Run, i int, rule contracts.RuleRes
 			return Item{}, nil, fmt.Errorf("beneficiary of rule %s: %w", rule.ID, err)
 		}
 		it.DestinationName = b.Name
+		if a.Outcome == contracts.AllocationAllocated {
+			reason := b.Narration
+			if reason == "" {
+				reason = payoutReason
+			}
+			it.payout = &contracts.PayoutRequest{UserID: r.UserID, RunID: r.ID, ItemID: it.ID, BeneficiaryID: b.ID,
+				RecipientCode: b.RecipientCode, Amount: a.Amount, Reason: reason}
+		}
 	default:
 		return Item{}, nil, fmt.Errorf("rule %s pays an unknown destination %q", rule.ID, rule.Destination.Type)
 	}

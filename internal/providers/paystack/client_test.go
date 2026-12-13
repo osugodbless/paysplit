@@ -56,7 +56,7 @@ func TestAllowlistIsEnforced(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
 	c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) { calls.Add(1); reply(w, 200, `{"status":true}`) })
-	for _, ep := range [][2]string{{"POST", "/transfer"}, {"GET", "/transaction"}, {"DELETE", "/transferrecipient"}, {"GET", "/bank/"}} {
+	for _, ep := range [][2]string{{"POST", "/transfer/finalize_transfer"}, {"GET", "/transaction"}, {"DELETE", "/transferrecipient"}, {"GET", "/bank/"}} {
 		if _, err := c.do(t.Context(), ep[0], ep[1], nil, nil); !errors.Is(err, errNotAllowed) {
 			t.Errorf("%s %s: %v", ep[0], ep[1], err)
 		}
