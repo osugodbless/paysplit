@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -395,6 +396,12 @@ func TestDeleteRules(t *testing.T) {
 	list, _ := e.svc.List(t.Context(), ada)
 	if len(list) != 3 || list[0].Name != "Full" || list[0].Balance != 1 {
 		t.Errorf("list: %+v", list)
+	}
+	if other, err := e.m.Lister().ListWallets(t.Context(), ada.UserID); err != nil || !reflect.DeepEqual(other, list) {
+		t.Errorf("listed for another module: %+v, %v", other, err)
+	}
+	if none, err := e.m.Lister().ListWallets(t.Context(), uuid.Must(uuid.NewV7())); err != nil || len(none) != 0 {
+		t.Errorf("a stranger's wallets: %+v, %v", none, err)
 	}
 	if ev := e.auditor.Events(); ev[len(ev)-2].Action != "wallet.deleted" {
 		t.Errorf("audit: %+v", ev)

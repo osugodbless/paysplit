@@ -69,7 +69,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	// Modules that move money write the transaction history as they do;
 	// receipts are checked against the ledger.
 	history := reporting.New(reporting.Deps{
-		DB: pool, Ledger: books, Clock: clk, IDs: ids, Sessions: accounts.SessionVerifier(), Responder: responder,
+		DB: pool, Ledger: books, UoW: uow, Clock: clk, IDs: ids, Sessions: accounts.SessionVerifier(), Responder: responder,
 	})
 	wallets := wallet.New(wallet.Deps{
 		DB: pool, UoW: uow, Ledger: books, Auditor: auditor, Clock: clk, IDs: ids,
@@ -135,6 +135,11 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Payouts: payouts.Payouts(), PayoutStatuses: payouts.PayoutStatuses(), Notifier: notifications.Notifier(),
 		History: history.Recorder(), Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
 		Sessions: accounts.SessionVerifier(), Responder: responder, Idempotency: keys.Middleware(),
+	})
+	// The dashboard reads the modules that write the history.
+	history.SetSources(reporting.Sources{
+		Profiles: accounts.Profiles(), Eligibility: verification.Eligibility(), Salary: salaries.Accounts(),
+		Incomes: salaries.Incomes(), Wallets: wallets.Lister(), Rules: splitRules.Reader(),
 	})
 	salaries.AddIncomeListener(splitRuns.IncomeListener())
 	// A payout that is not sent returns its money through the split.

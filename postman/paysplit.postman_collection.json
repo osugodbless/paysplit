@@ -7291,6 +7291,215 @@
       ]
     },
     {
+      "name": "Dashboard",
+      "description": "A summary of your money: balances, a month's totals, expected dates, Run Now and setup prompts.",
+      "item": [
+        {
+          "name": "Get the dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "dashboard"
+              ],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "2026-12",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "A summary of your money in one consistent read: the salary account with its details and balance, every wallet and their total, the salary left, the five newest transactions, the expected salary and split dates, whether Run Now can split salary that is waiting, and the steps still to take. Totals cover one calendar month in Lagos time (this month, or month=YYYY-MM). salary_received counts only salary that arrived: wallet allocations and transfers are never counted as income. total_allocated counts only what succeeded; transfers still waiting for Paystack are shown apart in pending_transfers. Expected dates are estimates from your salary day, not confirmed payments. Amounts are kobo: 50000000 is \u20a6500,000.00."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('totals count only what succeeded', () => {",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d.total_allocated).to.equal(d.allocated_to_wallets + d.sent_to_beneficiaries);",
+                  "    pm.expect(d.remaining_salary).to.equal(d.salary_account.balance);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/dashboard",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "dashboard"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "2026-12",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"salary_account\": {\n      \"status\": \"active\",\n      \"account_number\": \"1238602319\",\n      \"account_name\": \"TEST-MANAGED-ACCOUNT\",\n      \"bank_name\": \"Test Bank\",\n      \"balance\": 38000000,\n      \"reason\": \"\",\n      \"next_step\": null,\n      \"updated_at\": \"2026-12-12T09:00:00Z\"\n    },\n    \"period\": {\n      \"month\": \"2026-12\",\n      \"from\": \"2026-12-01\",\n      \"to\": \"2026-12-31\",\n      \"label\": \"December 2026\"\n    },\n    \"salary_received\": 50000000,\n    \"allocated_to_wallets\": 10000000,\n    \"sent_to_beneficiaries\": 2000000,\n    \"total_allocated\": 12000000,\n    \"pending_transfers\": 0,\n    \"pending_transfers_count\": 0,\n    \"wallet_total\": 10000000,\n    \"wallets\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71\",\n        \"name\": \"Rent\",\n        \"category\": \"rent\",\n        \"balance\": 10000000,\n        \"target_amount\": 50000000\n      }\n    ],\n    \"remaining_salary\": 38000000,\n    \"expected\": {\n      \"salary_date\": \"2026-12-25\",\n      \"split_date\": \"2026-12-25\",\n      \"note\": \"Expected dates are estimates from your salary day, not confirmed payments.\"\n    },\n    \"run_now\": {\n      \"available\": false,\n      \"unsplit_incomes\": 0,\n      \"more\": false\n    },\n    \"recent_activity\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f21\",\n        \"type\": \"wallet_allocation\",\n        \"status\": \"successful\",\n        \"amount\": 10000000,\n        \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20\",\n        \"description\": \"Split to Rent by rule Rent\",\n        \"category\": \"rent\",\n        \"source\": \"Salary account\",\n        \"destination_type\": \"wallet\",\n        \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71\",\n        \"destination\": \"Rent\",\n        \"occurred_at\": \"2026-12-13T09:00:00+01:00\",\n        \"updated_at\": \"2026-12-13T09:00:00+01:00\"\n      }\n    ],\n    \"prompts\": []\n  }\n}"
+            },
+            {
+              "name": "200 new user",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/dashboard",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "dashboard"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "2026-12",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"salary_account\": {\n      \"status\": \"not_started\",\n      \"account_number\": null,\n      \"account_name\": null,\n      \"bank_name\": null,\n      \"balance\": 0,\n      \"reason\": \"\",\n      \"next_step\": null,\n      \"updated_at\": null\n    },\n    \"period\": {\n      \"month\": \"2026-12\",\n      \"from\": \"2026-12-01\",\n      \"to\": \"2026-12-31\",\n      \"label\": \"December 2026\"\n    },\n    \"salary_received\": 0,\n    \"allocated_to_wallets\": 0,\n    \"sent_to_beneficiaries\": 0,\n    \"total_allocated\": 0,\n    \"pending_transfers\": 0,\n    \"pending_transfers_count\": 0,\n    \"wallet_total\": 0,\n    \"wallets\": [],\n    \"remaining_salary\": 0,\n    \"expected\": {\n      \"salary_date\": null,\n      \"split_date\": null,\n      \"note\": \"Expected dates are estimates from your salary day, not confirmed payments.\"\n    },\n    \"run_now\": {\n      \"available\": false,\n      \"unsplit_incomes\": 0,\n      \"more\": false\n    },\n    \"recent_activity\": [],\n    \"prompts\": [\n      {\n        \"code\": \"complete_profile\",\n        \"message\": \"Add your country and phone number to your profile.\"\n      },\n      {\n        \"code\": \"verify_identity\",\n        \"message\": \"Verify your identity with your BVN or NIN to receive salary and run splits.\"\n      },\n      {\n        \"code\": \"set_salary_day\",\n        \"message\": \"Set the day your salary usually arrives to see when to expect it.\"\n      },\n      {\n        \"code\": \"create_split_rule\",\n        \"message\": \"Create and activate a split rule to send your salary to wallets and beneficiaries.\"\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/dashboard",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "dashboard"
+                  ],
+                  "query": [
+                    {
+                      "key": "month",
+                      "value": "2026-12",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"fields\": {\n      \"month\": \"month must be YYYY-MM\"\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Transactions",
       "description": "One history of every money movement: salary, wallet allocations and beneficiary transfers.",
       "item": [

@@ -2057,6 +2057,64 @@
                 }
             }
         },
+        "/v1/dashboard": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A summary of the caller's money, read in one consistent snapshot. The salary account with its details and balance (kobo: 50000000 is ₦500,000.00), every wallet and the total they hold, and the salary left in the salary account.\nFor the period (a calendar month in Lagos time, this month unless month is given): salary received, what splits moved into wallets, and what beneficiary transfers Paystack confirmed. Wallet allocations and transfers are never counted as money received, and a pending, failed or reversed transfer is never counted as allocated: transfers still waiting are shown apart in pending_transfers.\nexpected holds the next expected salary and split dates, worked out from the salary day on the profile. They are estimates, not confirmed payments. run_now says whether Run Now can split salary that is waiting, and prompts lists the steps still to take, most important first. recent_activity is the five newest transactions.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "dashboard"
+                ],
+                "summary": "Get the dashboard",
+                "operationId": "getDashboard",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The month for the period totals, YYYY-MM in Lagos time; this month when left out",
+                        "name": "month",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_DashboardResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input: month is not YYYY-MM",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/healthz": {
             "get": {
                 "description": "200 whenever the process can serve HTTP. Never checks the database.",
@@ -4825,6 +4883,195 @@
                 }
             }
         },
+        "contracts.DashboardExpected": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string",
+                    "example": "Expected dates are estimates from your salary day, not confirmed payments."
+                },
+                "salary_date": {
+                    "description": "The next expected salary date (YYYY-MM-DD, Lagos time), today\nincluded; null until a salary day is set on the profile.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-25"
+                },
+                "split_date": {
+                    "description": "The salary is split as soon as it arrives, so this is the salary date\nwhen the user is verified, has an active salary account and an active\nrule; otherwise null.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-25"
+                }
+            }
+        },
+        "contracts.DashboardPeriod": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "description": "First and last day, both inclusive.",
+                    "type": "string",
+                    "example": "2026-12-01"
+                },
+                "label": {
+                    "type": "string",
+                    "example": "December 2026"
+                },
+                "month": {
+                    "type": "string",
+                    "example": "2026-12"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-12-31"
+                }
+            }
+        },
+        "contracts.DashboardPrompt": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "complete_profile",
+                        "verify_identity",
+                        "identity_in_review",
+                        "open_salary_account",
+                        "salary_account_pending",
+                        "set_salary_day",
+                        "create_split_rule",
+                        "run_now"
+                    ],
+                    "example": "set_salary_day"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "Set the day your salary usually arrives to see when to expect it."
+                }
+            }
+        },
+        "contracts.DashboardResponse": {
+            "type": "object",
+            "properties": {
+                "allocated_to_wallets": {
+                    "description": "Kobo the period's splits moved into wallets.",
+                    "type": "integer",
+                    "example": 10000000
+                },
+                "expected": {
+                    "$ref": "#/definitions/contracts.DashboardExpected"
+                },
+                "pending_transfers": {
+                    "description": "Kobo in beneficiary transfers from any period still waiting for\nPaystack. Not counted as allocated until they succeed.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "pending_transfers_count": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "period": {
+                    "$ref": "#/definitions/contracts.DashboardPeriod"
+                },
+                "prompts": {
+                    "description": "Steps to take, most important first; empty when set up.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.DashboardPrompt"
+                    }
+                },
+                "recent_activity": {
+                    "description": "The five newest transactions.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.TransactionResponse"
+                    }
+                },
+                "remaining_salary": {
+                    "description": "Kobo left in the salary account now; equal to salary_account.balance.",
+                    "type": "integer",
+                    "example": 38000000
+                },
+                "run_now": {
+                    "$ref": "#/definitions/contracts.DashboardRunNow"
+                },
+                "salary_account": {
+                    "$ref": "#/definitions/contracts.SalaryAccountResponse"
+                },
+                "salary_received": {
+                    "description": "Kobo of salary that arrived in the period. Wallet allocations and\ntransfers move money already received and are never counted here.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "sent_to_beneficiaries": {
+                    "description": "Kobo of the period's beneficiary transfers that Paystack confirmed.",
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "total_allocated": {
+                    "description": "allocated_to_wallets plus sent_to_beneficiaries: only what succeeded.",
+                    "type": "integer",
+                    "example": 12000000
+                },
+                "wallet_total": {
+                    "description": "Kobo held in all wallets now.",
+                    "type": "integer",
+                    "example": 10000000
+                },
+                "wallets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.DashboardWallet"
+                    }
+                }
+            }
+        },
+        "contracts.DashboardRunNow": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "True when the user is verified, has an active rule, money in the\nsalary account and at least one income no split has taken.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "more": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "unsplit_incomes": {
+                    "description": "Unsplit incomes, at most 12; more is true when others wait beyond.",
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "contracts.DashboardWallet": {
+            "type": "object",
+            "properties": {
+                "balance": {
+                    "description": "Kobo, from the ledger: 12500000 is ₦125,000.00.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "category": {
+                    "type": "string",
+                    "example": "rent"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Rent"
+                },
+                "target_amount": {
+                    "description": "Kobo, or null with no target.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 50000000
+                }
+            }
+        },
         "contracts.EligibilityStatus": {
             "type": "object",
             "properties": {
@@ -7202,6 +7449,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.BeneficiaryResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_DashboardResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.DashboardResponse"
                 }
             }
         },

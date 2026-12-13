@@ -34,6 +34,9 @@ func New(d Deps) *Module {
 // Wallets is for modules that need a user's wallets.
 func (m *Module) Wallets() contracts.Wallets { return m.service }
 
+// Lister lists a user's wallets with their balances.
+func (m *Module) Lister() contracts.WalletLister { return m.service }
+
 // AddDeleteGuard lets a module block deleting a wallet it depends on.
 func (m *Module) AddDeleteGuard(g contracts.WalletGuard) { m.service.AddDeleteGuard(g) }
 

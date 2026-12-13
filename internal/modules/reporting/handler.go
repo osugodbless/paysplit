@@ -181,3 +181,39 @@ func (h *Handler) handleReceipt(w http.ResponseWriter, r *http.Request) {
 	}
 	h.res.Data(w, r, http.StatusOK, out)
 }
+
+// handleDashboard godoc
+//
+//	@Summary		Get the dashboard
+//	@ID				getDashboard
+//	@Description	A summary of the caller's money, read in one consistent snapshot. The salary account with its details and balance (kobo: 50000000 is ₦500,000.00), every wallet and the total they hold, and the salary left in the salary account.
+//	@Description	For the period (a calendar month in Lagos time, this month unless month is given): salary received, what splits moved into wallets, and what beneficiary transfers Paystack confirmed. Wallet allocations and transfers are never counted as money received, and a pending, failed or reversed transfer is never counted as allocated: transfers still waiting are shown apart in pending_transfers.
+//	@Description	expected holds the next expected salary and split dates, worked out from the salary day on the profile. They are estimates, not confirmed payments. run_now says whether Run Now can split salary that is waiting, and prompts lists the steps still to take, most important first. recent_activity is the five newest transactions.
+//	@Tags			dashboard
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			month	query		string	false	"The month for the period totals, YYYY-MM in Lagos time; this month when left out"
+//	@Success		200		{object}	httpx.Envelope[contracts.DashboardResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: month is not YYYY-MM"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/dashboard [get]
+func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	var month time.Time
+	if raw := r.URL.Query().Get("month"); raw != "" {
+		m, err := time.ParseInLocation("2006-01", raw, lagos)
+		if err != nil {
+			h.res.Error(w, r, validator.NewValidatorError(map[string]string{"month": "month must be YYYY-MM"}))
+			return
+		}
+		month = m
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	out, err := h.service.Dashboard(r.Context(), p, month)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}

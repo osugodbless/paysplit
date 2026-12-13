@@ -18,6 +18,12 @@ type Wallets interface {
 	Get(ctx context.Context, userID, walletID uuid.UUID) (Wallet, error)
 }
 
+// WalletLister lists a user's live wallets with their ledger balances,
+// oldest first.
+type WalletLister interface {
+	ListWallets(ctx context.Context, userID uuid.UUID) ([]Wallet, error)
+}
+
 // WalletGuard is asked before a wallet is deleted. Modules with pending
 // work on a wallet (an active rule, a transfer in flight) provide one and
 // return ErrWalletInUse to block it.
