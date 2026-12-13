@@ -213,6 +213,11 @@ How a split shares out a salary (the preview and the split run use the same engi
 - Before sending, the worker checks that you are still verified and within your limits: ₦1,000,000 per transfer and ₦5,000,000 per day, the day running from midnight in Lagos. Transfers that may still pay out count toward the day
 - A transfer that is refused, by a limit or by Paystack, sends nothing: its money goes back from the payout hold to the salary account, the split item is marked `failed` with the reason (`kyc_required`, `transaction_limit`, `daily_limit` or `rejected`), and the split's totals and status follow
 - An accepted transfer stays held until Paystack reports the outcome. A request whose outcome is unclear, such as a timeout, is never sent again blindly: the money stays held and the transfer is not retried until its outcome is confirmed
+- Paystack's `transfer.success`, `transfer.failed` and `transfer.reversed` events settle a transfer. Each event is checked with Paystack (`GET /transfer/verify/{reference}`) and the status Paystack reports then is what counts:
+  - paid: the money leaves the payout hold for good and the split item is `successful`
+  - failed: the money goes back to the salary account and the item is `failed` with `provider_failed`
+  - reversed, before or after it was paid: the money goes back to the salary account and the item is `failed` with `reversed`
+- A transfer only moves forward, so a repeated or late event never undoes a newer outcome
 - Every attempt has its own reference, and a split item never has more than one live transfer
 
 ### Dashboard & Transaction History
