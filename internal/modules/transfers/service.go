@@ -67,21 +67,22 @@ func (s *Service) Queue(ctx context.Context, in contracts.PayoutRequest) error {
 	if err != nil || !added {
 		return err
 	}
-	dest := in.BeneficiaryID
+	dest, run := in.BeneficiaryID, in.RunID
 	if err := s.history.Record(ctx, contracts.HistoryEntry{UserID: in.UserID, Source: contracts.SourceSplitItem,
 		SourceID: in.ItemID, Type: contracts.TransactionBeneficiaryTransfer, Status: contracts.TransactionPending,
 		Amount: in.Amount, Reference: id.String(), Description: "Transfer to " + in.BeneficiaryName, Category: in.Category,
 		SourceName: "Salary account", DestinationType: contracts.DestinationBeneficiary, DestinationID: &dest,
-		DestinationName: in.BeneficiaryName, OccurredAt: now}); err != nil {
+		DestinationName: in.BeneficiaryName, OccurredAt: now, SplitRunID: &run, RuleName: in.RuleName}); err != nil {
 		return fmt.Errorf("record transfer: %w", err)
 	}
 	return nil
 }
 
-// progress moves the item's history row to the transfer's status.
-func (s *Service) progress(ctx context.Context, t Transfer, status contracts.TransactionStatus, reference string) error {
-	if err := s.history.Progress(ctx, contracts.HistoryUpdate{Source: contracts.SourceSplitItem, SourceID: t.ItemID,
-		Status: status, Reference: reference}); err != nil {
+// progress updates the item's history row. Its outcome is set by the
+// split, which settles the item; transfers adds what only it knows.
+func (s *Service) progress(ctx context.Context, t Transfer, u contracts.HistoryUpdate) error {
+	u.Source, u.SourceID = contracts.SourceSplitItem, t.ItemID
+	if err := s.history.Progress(ctx, u); err != nil {
 		return fmt.Errorf("transfer history: %w", err)
 	}
 	return nil
@@ -143,6 +144,9 @@ func (s *Service) sendNext(ctx context.Context) (bool, error) {
 			if err := s.store.move(ctx, *t, StatusSending); err != nil {
 				return err
 			}
+			if err := s.progress(ctx, *t, contracts.HistoryUpdate{ProviderReference: res.TransferCode}); err != nil {
+				return err
+			}
 			s.log.InfoContext(ctx, "transfer submitted", "transfer_id", t.ID, "item_id", t.ItemID, "status", res.Status)
 			return s.audit(ctx, *t, "transfer.submitted")
 		case errors.Is(sendErr, contracts.ErrTransferRejected):
@@ -194,9 +198,12 @@ func (s *Service) fail(ctx context.Context, t *Transfer, from Status, reason con
 	if err := s.outcomes.PayoutFailed(ctx, t.ItemID, reason); err != nil {
 		return err
 	}
-	if err := s.progress(ctx, *t, contracts.TransactionFailed, ""); err != nil {
-		return err
+	if t.TransferCode != nil {
+		if err := s.progress(ctx, *t, contracts.HistoryUpdate{ProviderReference: *t.TransferCode}); err != nil {
+			return err
+		}
 	}
+
 	s.log.InfoContext(ctx, "transfer failed", "transfer_id", t.ID, "item_id", t.ItemID, "reason", reason)
 	return s.audit(ctx, *t, "transfer.failed")
 }
