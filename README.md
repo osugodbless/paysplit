@@ -256,9 +256,17 @@ A notice is written in the same transaction as the change it reports and is keye
 ### Dashboard & Transaction History
 
 - Dashboard summary: salary account, balance, received amount, allocated amount, Wallet balances, remaining salary, next expected salary/split date, verification prompts
-- Central transaction history: salary received, Wallet allocations, Beneficiary transfers, movements, fees, refunds, failed/pending/retrying transactions
 - Transaction detail view with receipts for supported completed transactions
 - Download account statements in CSV or PDF
+
+#### Transaction History
+
+- `GET /v1/transactions` lists every money movement newest first, 20 a page (`limit` 1 to 100, pass `next_before` as `before` for the next page): salary received, wallet allocations and beneficiary transfers
+- Each row shows its reference, description, type, category, source, destination, time, amount in kobo and status
+- A beneficiary transfer is `pending` while it settles, `retrying` while one that never reached the bank is sent again (its reference becomes the new attempt's), then `successful`, `failed` or `reversed`. Failed and reversed transfers stay listed
+- Filters combine: `type`, `status`, `destination_id` (a wallet or beneficiary), `from` and `to` (dates in Lagos time, both inclusive) and `search` (part of a reference or description, ignoring case)
+- Each row is written in the same transaction as the movement it reports and is keyed by its source, so a repeated Paystack event never adds a row, and a status only moves forward (a paid transfer can only become reversed)
+- Movements from before this history existed aren't listed
 
 ### Admin Accounts
 
