@@ -154,7 +154,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 
 	return wired{
 		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, testPayins, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
-		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run},
+		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
+			payouts.Worker().Run},
 	}, nil
 }
 

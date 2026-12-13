@@ -233,6 +233,16 @@ func TestPayinIsSplit(t *testing.T) {
 	if held != 5_000_000 {
 		t.Errorf("held for transfers %d", held)
 	}
+
+	// Mum's share is sent once, from the held money, to her recipient; it
+	// stays held until the provider reports the outcome.
+	f.waitFor(`SELECT count(*) = 1 FROM transfers.transfers WHERE status = 'submitted'`)
+	var recipient string
+	f.scan(`SELECT recipient_code FROM beneficiary.beneficiaries WHERE id = $1`, []any{mum}, &recipient)
+	sent := f.payments.Transfers()
+	if len(sent) != 1 || sent[0].Amount != 5_000_000 || sent[0].RecipientCode != recipient || recipient == "" {
+		t.Errorf("transfers sent %+v", sent)
+	}
 	var unbalanced, runs, incomes int
 	f.scan(`SELECT count(*) FROM (SELECT journal_id FROM ledger.entries GROUP BY journal_id HAVING sum(amount) <> 0) j`, nil, &unbalanced)
 	f.scan(`SELECT count(*) FROM splits.runs`, nil, &runs)
@@ -263,5 +273,54 @@ func TestPayinWithoutActiveRulesStaysUnsplit(t *testing.T) {
 	}
 	if got := f.balance(tok, "/v1/salary-account"); got != 1_000_000 {
 		t.Errorf("salary balance %d", got)
+	}
+}
+
+// A transfer the provider refuses returns the beneficiary's share to the
+// salary account, and the run shows the payout failed.
+func TestRejectedPayoutReturnsToSalary(t *testing.T) {
+	t.Parallel()
+	f := newFlow(t)
+	f.payments.Fail = func(op string) error {
+		if op == "InitiateTransfer" {
+			return contracts.ErrTransferRejected
+		}
+		return nil
+	}
+	tok, customer := f.verifiedUser("katherine.rejected@example.com")
+	rent := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/wallets", tok, map[string]string{"name": "Rent", "category": "rent"}))
+	mum := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/beneficiaries", tok, map[string]string{"name": "Mum",
+		"category": "family", "bank_code": "044", "account_number": "0123456789"}))
+	for _, body := range []map[string]any{
+		{"name": "Mum", "destination_type": "beneficiary", "destination_id": mum, "method": "fixed", "amount": 2_000_000, "priority": 1},
+		{"name": "Rent", "destination_type": "wallet", "destination_id": rent, "method": "fixed", "amount": 3_000_000, "priority": 2},
+	} {
+		r := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/rules", tok, body))
+		f.must(http.StatusOK, http.MethodPost, "/v1/rules/"+r+"/activate", tok, nil)
+	}
+
+	f.payIn(customer, "T-flow-3", 10_000_000, "")
+	f.waitFor(`SELECT count(*) = 1 FROM transfers.transfers WHERE status = 'failed' AND failure_reason = 'rejected'`)
+
+	var status string
+	var toBeneficiaries, remainder int64
+	f.scan(`SELECT status, to_beneficiaries, remainder FROM splits.runs`, nil, &status, &toBeneficiaries, &remainder)
+	if status != "partially_completed" || toBeneficiaries != 0 || remainder != 7_000_000 {
+		t.Errorf("run %s: beneficiaries %d, remainder %d", status, toBeneficiaries, remainder)
+	}
+	var item, reason string
+	f.scan(`SELECT status, failure_reason FROM splits.run_items WHERE destination_type = 'beneficiary'`, nil, &item, &reason)
+	if item != "failed" || reason != "rejected" {
+		t.Errorf("item %s, %s", item, reason)
+	}
+	if got := f.balance(tok, "/v1/salary-account"); got != 7_000_000 {
+		t.Errorf("salary balance %d", got)
+	}
+	var held int64
+	var unbalanced int
+	f.scan(`SELECT a.balance FROM ledger.accounts a JOIN splits.payout_holds h ON h.ledger_account_id = a.id`, nil, &held)
+	f.scan(`SELECT count(*) FROM (SELECT journal_id FROM ledger.entries GROUP BY journal_id HAVING sum(amount) <> 0) j`, nil, &unbalanced)
+	if held != 0 || unbalanced != 0 {
+		t.Errorf("held %d, %d unbalanced journals", held, unbalanced)
 	}
 }
