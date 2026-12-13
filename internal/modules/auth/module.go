@@ -27,6 +27,7 @@ type Module struct {
 	httpHandler  *Handler
 	adminHandler *AdminHandler
 	service      *AuthService
+	db           database.Querier
 }
 
 func New(d Deps) *Module {
@@ -34,7 +35,7 @@ func New(d Deps) *Module {
 		store: &store{db: d.DB}, uow: d.UoW, hasher: d.Hasher,
 		notifier: d.Notifier, auditor: d.Auditor, clock: d.Clock, newID: d.IDs, newCode: randomCode, newToken: randomToken,
 	}
-	return &Module{httpHandler: NewHandler(s, s, d.Responder), service: s,
+	return &Module{httpHandler: NewHandler(s, s, d.Responder), service: s, db: d.DB,
 		adminHandler: &AdminHandler{admin: s, auth: s, verifier: s, res: d.Responder}}
 }
 
@@ -48,6 +49,9 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	m.httpHandler.RegisterAuthRoutes(mux)
 	m.adminHandler.RegisterRoutes(mux)
 }
+
+// SalaryCalendar finds users whose salary is expected on a given day.
+func (m *Module) SalaryCalendar() contracts.SalaryCalendar { return calendar{db: m.db} }
 
 // Admins creates admin accounts, for the admin CLI.
 func (m *Module) Admins() contracts.AdminAuthService { return m.service }
