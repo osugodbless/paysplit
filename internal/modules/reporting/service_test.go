@@ -26,6 +26,7 @@ type env struct {
 	svc    *Service
 	clock  *fakes.Clock
 	ledger *journals
+	src    *fakeSources
 }
 
 // journals is a ledger that only reads the journals put in it.
@@ -55,7 +56,9 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
 	e := &env{t: t, pool: pool, clock: fakes.NewClock(start), ledger: &journals{by: map[uuid.UUID]contracts.Journal{}}}
-	e.m = New(Deps{DB: pool, Ledger: e.ledger, Clock: e.clock, IDs: uuid.NewV7})
+	e.src = newSources(pool)
+	e.m = New(Deps{DB: pool, Ledger: e.ledger, UoW: database.NewUnitOfWork(pool), Clock: e.clock, IDs: uuid.NewV7})
+	e.m.SetSources(e.src.all())
 	e.svc = e.m.service
 	return e
 }

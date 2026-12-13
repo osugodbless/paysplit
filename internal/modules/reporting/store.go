@@ -59,6 +59,37 @@ func (s *store) progress(ctx context.Context, u contracts.HistoryUpdate, now tim
 	return nil
 }
 
+// snapshot makes the unit of work one read-only view of the database, so
+// every read in it sees the same moment. It must be the first statement.
+func (s *store) snapshot(ctx context.Context) error {
+	if _, err := database.FromContext(ctx, s.db).Exec(ctx,
+		`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`); err != nil {
+		return fmt.Errorf("snapshot: %w", err)
+	}
+	return nil
+}
+
+// totals sums the user's successful movements that happened in [from, to),
+// and every beneficiary transfer still waiting, whenever it started.
+func (s *store) totals(ctx context.Context, userID uuid.UUID, from, to time.Time) (totals, error) {
+	var t totals
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT COALESCE(sum(amount) FILTER (WHERE type = 'salary_received' AND status = 'successful'
+		                                      AND occurred_at >= $2 AND occurred_at < $3), 0)::bigint,
+		       COALESCE(sum(amount) FILTER (WHERE type = 'wallet_allocation' AND status = 'successful'
+		                                      AND occurred_at >= $2 AND occurred_at < $3), 0)::bigint,
+		       COALESCE(sum(amount) FILTER (WHERE type = 'beneficiary_transfer' AND status = 'successful'
+		                                      AND occurred_at >= $2 AND occurred_at < $3), 0)::bigint,
+		       COALESCE(sum(amount) FILTER (WHERE type = 'beneficiary_transfer' AND status IN ('pending', 'retrying')), 0)::bigint,
+		       count(*) FILTER (WHERE type = 'beneficiary_transfer' AND status IN ('pending', 'retrying'))
+		  FROM reporting.transactions
+		 WHERE user_id = $1`, userID, from, to).Scan(&t.received, &t.toWallets, &t.toBeneficiaries, &t.pending, &t.pendingCount)
+	if err != nil {
+		return totals{}, fmt.Errorf("transaction totals: %w", err)
+	}
+	return t, nil
+}
+
 // get returns the user's row, or ErrTransactionNotFound.
 func (s *store) get(ctx context.Context, userID, id uuid.UUID) (row, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx,

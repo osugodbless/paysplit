@@ -310,6 +310,159 @@ definitions:
         minimum: 1
         type: integer
     type: object
+  contracts.DashboardExpected:
+    properties:
+      note:
+        example: Expected dates are estimates from your salary day, not confirmed
+          payments.
+        type: string
+      salary_date:
+        description: |-
+          The next expected salary date (YYYY-MM-DD, Lagos time), today
+          included; null until a salary day is set on the profile.
+        example: "2026-12-25"
+        type: string
+        x-nullable: true
+      split_date:
+        description: |-
+          The salary is split as soon as it arrives, so this is the salary date
+          when the user is verified, has an active salary account and an active
+          rule; otherwise null.
+        example: "2026-12-25"
+        type: string
+        x-nullable: true
+    type: object
+  contracts.DashboardPeriod:
+    properties:
+      from:
+        description: First and last day, both inclusive.
+        example: "2026-12-01"
+        type: string
+      label:
+        example: December 2026
+        type: string
+      month:
+        example: 2026-12
+        type: string
+      to:
+        example: "2026-12-31"
+        type: string
+    type: object
+  contracts.DashboardPrompt:
+    properties:
+      code:
+        enum:
+        - complete_profile
+        - verify_identity
+        - identity_in_review
+        - open_salary_account
+        - salary_account_pending
+        - set_salary_day
+        - create_split_rule
+        - run_now
+        example: set_salary_day
+        type: string
+      message:
+        example: Set the day your salary usually arrives to see when to expect it.
+        type: string
+    type: object
+  contracts.DashboardResponse:
+    properties:
+      allocated_to_wallets:
+        description: Kobo the period's splits moved into wallets.
+        example: 10000000
+        type: integer
+      expected:
+        $ref: '#/definitions/contracts.DashboardExpected'
+      pending_transfers:
+        description: |-
+          Kobo in beneficiary transfers from any period still waiting for
+          Paystack. Not counted as allocated until they succeed.
+        example: 0
+        type: integer
+      pending_transfers_count:
+        example: 0
+        type: integer
+      period:
+        $ref: '#/definitions/contracts.DashboardPeriod'
+      prompts:
+        description: Steps to take, most important first; empty when set up.
+        items:
+          $ref: '#/definitions/contracts.DashboardPrompt'
+        type: array
+      recent_activity:
+        description: The five newest transactions.
+        items:
+          $ref: '#/definitions/contracts.TransactionResponse'
+        type: array
+      remaining_salary:
+        description: Kobo left in the salary account now; equal to salary_account.balance.
+        example: 38000000
+        type: integer
+      run_now:
+        $ref: '#/definitions/contracts.DashboardRunNow'
+      salary_account:
+        $ref: '#/definitions/contracts.SalaryAccountResponse'
+      salary_received:
+        description: |-
+          Kobo of salary that arrived in the period. Wallet allocations and
+          transfers move money already received and are never counted here.
+        example: 50000000
+        type: integer
+      sent_to_beneficiaries:
+        description: Kobo of the period's beneficiary transfers that Paystack confirmed.
+        example: 2000000
+        type: integer
+      total_allocated:
+        description: 'allocated_to_wallets plus sent_to_beneficiaries: only what succeeded.'
+        example: 12000000
+        type: integer
+      wallet_total:
+        description: Kobo held in all wallets now.
+        example: 10000000
+        type: integer
+      wallets:
+        items:
+          $ref: '#/definitions/contracts.DashboardWallet'
+        type: array
+    type: object
+  contracts.DashboardRunNow:
+    properties:
+      available:
+        description: |-
+          True when the user is verified, has an active rule, money in the
+          salary account and at least one income no split has taken.
+        example: true
+        type: boolean
+      more:
+        example: false
+        type: boolean
+      unsplit_incomes:
+        description: Unsplit incomes, at most 12; more is true when others wait beyond.
+        example: 1
+        type: integer
+    type: object
+  contracts.DashboardWallet:
+    properties:
+      balance:
+        description: 'Kobo, from the ledger: 12500000 is ₦125,000.00.'
+        example: 12500000
+        type: integer
+      category:
+        example: rent
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71
+        type: string
+      name:
+        example: Rent
+        type: string
+      target_amount:
+        description: Kobo, or null with no target.
+        example: 50000000
+        type: integer
+        x-nullable: true
+    type: object
   contracts.EligibilityStatus:
     properties:
       can_use_financial_actions:
@@ -2065,6 +2218,11 @@ definitions:
       data:
         $ref: '#/definitions/contracts.BeneficiaryResponse'
     type: object
+  httpx.Envelope-contracts_DashboardResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.DashboardResponse'
+    type: object
   httpx.Envelope-contracts_KYCStatusResponse:
     properties:
       data:
@@ -3683,6 +3841,47 @@ paths:
       summary: Look up an account name
       tags:
       - beneficiaries
+  /v1/dashboard:
+    get:
+      description: |-
+        A summary of the caller's money, read in one consistent snapshot. The salary account with its details and balance (kobo: 50000000 is ₦500,000.00), every wallet and the total they hold, and the salary left in the salary account.
+        For the period (a calendar month in Lagos time, this month unless month is given): salary received, what splits moved into wallets, and what beneficiary transfers Paystack confirmed. Wallet allocations and transfers are never counted as money received, and a pending, failed or reversed transfer is never counted as allocated: transfers still waiting are shown apart in pending_transfers.
+        expected holds the next expected salary and split dates, worked out from the salary day on the profile. They are estimates, not confirmed payments. run_now says whether Run Now can split salary that is waiting, and prompts lists the steps still to take, most important first. recent_activity is the five newest transactions.
+      operationId: getDashboard
+      parameters:
+      - description: The month for the period totals, YYYY-MM in Lagos time; this
+          month when left out
+        in: query
+        name: month
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_DashboardResponse'
+        "400":
+          description: 'invalid_input: month is not YYYY-MM'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get the dashboard
+      tags:
+      - dashboard
   /v1/healthz:
     get:
       description: 200 whenever the process can serve HTTP. Never checks the database.

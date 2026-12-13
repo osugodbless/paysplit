@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
@@ -38,7 +39,9 @@ type envelope struct {
 func (e *env) get(target, token string, users tokens) (int, envelope) {
 	e.t.Helper()
 	res := httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	m := New(Deps{DB: e.pool, Ledger: e.ledger, Clock: e.clock, IDs: uuid.NewV7, Sessions: users, Responder: res})
+	m := New(Deps{DB: e.pool, Ledger: e.ledger, UoW: database.NewUnitOfWork(e.pool), Clock: e.clock, IDs: uuid.NewV7,
+		Sessions: users, Responder: res})
+	m.SetSources(e.src.all())
 	mux := http.NewServeMux()
 	m.RegisterRoutes(mux)
 	req := httptest.NewRequestWithContext(e.t.Context(), http.MethodGet, target, nil)

@@ -20,10 +20,12 @@ const (
 )
 
 type Service struct {
-	store  *store
-	ledger contracts.Ledger
-	clock  contracts.Clock
-	ids    contracts.IDGenerator
+	store   *store
+	ledger  contracts.Ledger
+	uow     contracts.UnitOfWork
+	clock   contracts.Clock
+	ids     contracts.IDGenerator
+	sources Sources
 }
 
 // Record adds e to the history, in the caller's unit of work. A source
