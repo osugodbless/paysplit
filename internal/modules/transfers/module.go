@@ -6,9 +6,11 @@ package transfers
 
 import (
 	"log/slog"
+	"net/http"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/database"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
 type Deps struct {
@@ -21,16 +23,30 @@ type Deps struct {
 	Clock       contracts.Clock
 	IDs         contracts.IDGenerator
 	Log         *slog.Logger
+	Sessions    contracts.SessionVerifier
+	Responder   *httpx.Responder
 }
 
 type Module struct {
 	service *Service
+	handler *Handler
 }
 
 func New(d Deps) *Module {
-	return &Module{service: &Service{store: &store{db: d.DB}, uow: d.UoW, sender: d.Sender, verifier: d.Verifier, eligibility: d.Eligibility,
-		auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}}
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, sender: d.Sender, verifier: d.Verifier, eligibility: d.Eligibility,
+		auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}
+	return &Module{service: s, handler: &Handler{service: s, sessions: d.Sessions, res: d.Responder}}
 }
+
+func (m *Module) RegisterRoutes(mux httpx.Routes) {
+	admin := httpx.RequireAuth(m.handler.sessions, m.handler.res)(
+		httpx.RequireRole(contracts.RoleAdmin, contracts.ErrAdminRequired, m.handler.res)(
+			http.HandlerFunc(m.handler.handleReconcile)))
+	mux.Handle("POST /v1/admin/transfers/reconcile", admin)
+}
+
+// Reconciler checks uncertain transfers with the provider in the background.
+func (m *Module) Reconciler() *Reconciler { return &Reconciler{s: m.service, log: m.service.log} }
 
 // Payouts queues beneficiary payouts.
 func (m *Module) Payouts() contracts.Payouts { return m.service }

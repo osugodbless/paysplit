@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 )
@@ -48,15 +49,43 @@ func (s *Service) HandleWebhook(ctx context.Context, e contracts.WebhookEvent) e
 	if v.Reference != ref {
 		return fmt.Errorf("transfer outcome: the provider answered for another reference")
 	}
-	return s.apply(ctx, ref, v)
+	res, m, err := s.apply(ctx, ref, v)
+	if err != nil {
+		return err
+	}
+	if res == resultMismatch && m.Kind == mismatchAmount {
+		return fmt.Errorf("transfer outcome: %w: the provider reports %d kobo, not %d", contracts.ErrConflict, v.Amount, m.LocalAmount)
+	}
+	return nil
 }
+
+// result is what applying the provider's status did to a transfer.
+type result int
+
+const (
+	// Still in progress at the provider; checked again later.
+	resultWaiting result = iota
+	// Moved to a final status, with its split item settled.
+	resultSettled
+	// Already where the provider says.
+	resultUnchanged
+	// The provider disagrees; recorded and left alone.
+	resultMismatch
+)
+
+const (
+	mismatchAmount = "amount"
+	mismatchStatus = "status"
+)
 
 // apply moves the transfer to the provider's status and settles its split
 // item. A transfer only moves forward: success, then possibly reversal; a
-// failure or reversal is final. A status that would go back is logged and
-// left alone.
-func (s *Service) apply(ctx context.Context, ref string, v contracts.TransferResult) error {
-	return s.uow.Do(ctx, func(ctx context.Context) error {
+// failure or reversal is final. A provider amount or status that disagrees
+// with the record is reported as a mismatch and changes nothing.
+func (s *Service) apply(ctx context.Context, ref string, v contracts.TransferResult) (result, *contracts.TransferMismatch, error) {
+	var res result
+	var mm *contracts.TransferMismatch
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
 		t, err := s.store.byReference(ctx, ref, true)
 		if err != nil {
 			return err
@@ -65,15 +94,17 @@ func (s *Service) apply(ctx context.Context, ref string, v contracts.TransferRes
 			return fmt.Errorf("transfer %s vanished", ref)
 		}
 		if v.Amount != t.Amount {
-			s.log.ErrorContext(ctx, "transfer amount differs at the provider", "transfer_id", t.ID,
-				"amount", t.Amount, "provider_amount", v.Amount)
-			return fmt.Errorf("transfer %s: %w: the provider reports %d kobo, not %d", t.ID, contracts.ErrConflict, v.Amount, t.Amount)
+			res, mm = resultMismatch, &contracts.TransferMismatch{TransferID: t.ID, Kind: mismatchAmount,
+				LocalStatus: string(t.Status), ProviderStatus: v.Status, LocalAmount: t.Amount, ProviderAmount: &v.Amount}
+			return s.report(ctx, *mm)
 		}
 		if v.TransferCode != "" {
 			t.TransferCode = &v.TransferCode
 		}
 		from := t.Status
 		inFlight := from == StatusSending || from == StatusSubmitted || from == StatusUnknown
+		final := v.Status == contracts.TransferSucceeded || v.Status == contracts.TransferFailed || v.Status == contracts.TransferReversed
+		res = resultSettled
 		switch {
 		case v.Status == contracts.TransferSucceeded && inFlight:
 			return s.settle(ctx, t, StatusSuccessful, "transfer.successful", func() error {
@@ -88,16 +119,57 @@ func (s *Service) apply(ctx context.Context, ref string, v contracts.TransferRes
 		case v.Status == contracts.TransferSucceeded && (from == StatusSuccessful || from == StatusReversed),
 			v.Status == contracts.TransferFailed && from == StatusFailed,
 			v.Status == contracts.TransferReversed && (from == StatusReversed || from == StatusFailed):
+			res = resultUnchanged
 			return nil
-		case v.Status == contracts.TransferSucceeded || v.Status == contracts.TransferFailed || v.Status == contracts.TransferReversed:
-			s.log.ErrorContext(ctx, "transfer outcome conflicts with its record", "transfer_id", t.ID, "status", from,
-				"provider_status", v.Status)
+		case final:
+			res, mm = resultMismatch, &contracts.TransferMismatch{TransferID: t.ID, Kind: mismatchStatus,
+				LocalStatus: string(from), ProviderStatus: v.Status, LocalAmount: t.Amount, ProviderAmount: &v.Amount}
+			return s.report(ctx, *mm)
+		case !inFlight:
+			res = resultUnchanged
 			return nil
 		default:
-			// Still in progress at the provider.
-			return nil
+			// Still in progress at the provider: it has the transfer, so a
+			// sending or unknown one is submitted. Check again later.
+			res = resultWaiting
+			check := s.now().Add(checkBackoff(t.CheckAttempts))
+			t.NextCheckAt, t.UpdatedAt = &check, s.now()
+			if t.TransferCode != nil {
+				t.Status = StatusSubmitted
+			}
+			return s.store.move(ctx, *t, from)
 		}
 	})
+	if err != nil {
+		return 0, nil, err
+	}
+	return res, mm, nil
+}
+
+// report records a mismatch, logging it the first time it is seen.
+func (s *Service) report(ctx context.Context, m contracts.TransferMismatch) error {
+	id, err := s.ids()
+	if err != nil {
+		return fmt.Errorf("mismatch id: %w", err)
+	}
+	fresh, err := s.store.insertMismatch(ctx, id, m, s.now())
+	if err != nil {
+		return err
+	}
+	if fresh {
+		s.log.ErrorContext(ctx, "transfer differs at the provider", "transfer_id", m.TransferID, "kind", m.Kind,
+			"status", m.LocalStatus, "provider_status", m.ProviderStatus, "amount", m.LocalAmount)
+	}
+	return nil
+}
+
+// checkBackoff doubles from a minute after each check, up to an hour.
+func checkBackoff(checks int) time.Duration {
+	d := time.Minute
+	for i := 1; i < checks && d < time.Hour; i++ {
+		d *= 2
+	}
+	return min(d, time.Hour)
 }
 
 // settle moves an in-flight or paid transfer to a final status and settles
@@ -110,7 +182,7 @@ func (s *Service) settle(ctx context.Context, t *Transfer, to Status, action str
 		return errors.New("transfers: no payout outcomes are set")
 	}
 	from := t.Status
-	t.Status, t.UpdatedAt = to, s.now()
+	t.Status, t.NextCheckAt, t.UpdatedAt = to, nil, s.now()
 	if err := s.store.move(ctx, *t, from); err != nil {
 		return err
 	}

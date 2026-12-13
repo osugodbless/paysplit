@@ -699,6 +699,40 @@ definitions:
         example: 25
         type: integer
     type: object
+  contracts.ReconcileResponse:
+    properties:
+      checked:
+        description: Transfers checked with the provider.
+        example: 4
+        type: integer
+      errors:
+        description: Not answered this time (the provider was unreachable); checked
+          again later.
+        example: 0
+        type: integer
+      mismatches:
+        items:
+          $ref: '#/definitions/contracts.TransferMismatch'
+        type: array
+      released:
+        description: |-
+          Never reached the provider after every retry; the money went back to
+          the salary account.
+        example: 0
+        type: integer
+      retried:
+        description: Never reached the provider; sent again under a new reference.
+        example: 1
+        type: integer
+      settled:
+        description: Settled as paid, failed or reversed.
+        example: 2
+        type: integer
+      waiting:
+        description: Still in progress at the provider; checked again later.
+        example: 1
+        type: integer
+    type: object
   contracts.RefreshRequest:
     properties:
       refresh_token:
@@ -1105,6 +1139,32 @@ definitions:
         example: Bearer
         type: string
     type: object
+  contracts.TransferMismatch:
+    properties:
+      kind:
+        enum:
+        - amount
+        - status
+        example: status
+        type: string
+      local_amount:
+        description: 'Kobo: 500000 is ₦5,000.00.'
+        example: 500000
+        type: integer
+      local_status:
+        example: successful
+        type: string
+      provider_amount:
+        description: Kobo; null when the provider didn't report the transfer.
+        example: 500000
+        type: integer
+      provider_status:
+        example: failed
+        type: string
+      transfer_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1
+        type: string
+    type: object
   contracts.UpdateAdminProfileRequest:
     properties:
       first_name:
@@ -1448,6 +1508,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.ProfileResponse'
+    type: object
+  httpx.Envelope-contracts_ReconcileResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.ReconcileResponse'
     type: object
   httpx.Envelope-contracts_ResolveAccountResponse:
     properties:
@@ -2099,6 +2164,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Get a test salary pay-in
+      tags:
+      - admin
+  /v1/admin/transfers/reconcile:
+    post:
+      description: |-
+        Runs one reconciling pass at once, as the background reconciler does every 30 seconds: up to 5 beneficiary transfers due a check (sending, submitted or unknown) are verified with Paystack (GET /transfer/verify/{reference}) and acted on.
+        A final status settles the transfer and its split item (settled). One still in progress is checked again later (waiting). One Paystack has no record of 10 minutes after sending never arrived: it is sent again under a new reference (retried), or after 3 attempts its money goes back to the salary account (released). A provider that can't be reached is counted in errors and checked again later.
+        Where Paystack's amount or status disagrees with PaySplit's record, nothing changes: the transfer is listed in mismatches, recorded and logged for a person to look at. Amounts are kobo. Safe to call again at any time: a transfer is never sent twice. Audited as transfers.reconciled.
+      operationId: reconcileTransfers
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_ReconcileResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Reconcile uncertain transfers now
       tags:
       - admin
   /v1/admin/users/{id}/payin-eligibility:

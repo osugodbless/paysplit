@@ -22,6 +22,13 @@ const (
 	// retryDelay is how long a transfer waits after a check that errored,
 	// so one stuck transfer can't hold up the queue.
 	retryDelay = time.Minute
+	// sendingCheck gives the worker time to record the provider's answer
+	// before a sending transfer is checked.
+	sendingCheck = 2 * time.Minute
+	// submittedCheck gives the provider's outcome event time to arrive.
+	submittedCheck = 10 * time.Minute
+	// unknownCheck is how soon a transfer with no clear answer is checked.
+	unknownCheck = time.Minute
 )
 
 // lagos is Nigeria's time zone, which has no daylight saving: daily limits
@@ -54,7 +61,7 @@ func (s *Service) Queue(ctx context.Context, in contracts.PayoutRequest) error {
 	now := s.now()
 	_, err = s.store.insertQueued(ctx, Transfer{ID: id, UserID: in.UserID, RunID: in.RunID, ItemID: in.ItemID,
 		BeneficiaryID: in.BeneficiaryID, RecipientCode: in.RecipientCode, Amount: in.Amount, Reason: in.Reason,
-		Reference: id.String(), CreatedAt: now})
+		Reference: id.String(), CreatedAt: now}, now)
 	return err
 }
 
@@ -79,7 +86,8 @@ func (s *Service) sendNext(ctx context.Context) (bool, error) {
 			return s.fail(ctx, t, StatusQueued, reason, nil)
 		}
 		now := s.now()
-		t.Status, t.SentAt, t.UpdatedAt = StatusSending, &now, now
+		check := now.Add(sendingCheck)
+		t.Status, t.SentAt, t.NextCheckAt, t.UpdatedAt = StatusSending, &now, &check, now
 		send = true
 		return s.store.move(ctx, *t, StatusQueued)
 	})
@@ -108,7 +116,8 @@ func (s *Service) sendNext(ctx context.Context) (bool, error) {
 		t.UpdatedAt = now
 		switch {
 		case sendErr == nil:
-			t.Status, t.TransferCode = StatusSubmitted, &res.TransferCode
+			check := now.Add(submittedCheck)
+			t.Status, t.TransferCode, t.NextCheckAt = StatusSubmitted, &res.TransferCode, &check
 			if err := s.store.move(ctx, *t, StatusSending); err != nil {
 				return err
 			}
@@ -117,7 +126,8 @@ func (s *Service) sendNext(ctx context.Context) (bool, error) {
 		case errors.Is(sendErr, contracts.ErrTransferRejected):
 			return s.fail(ctx, t, StatusSending, contracts.PayoutRejected, sendErr)
 		default:
-			t.Status, t.LastError = StatusUnknown, errorText(sendErr)
+			check := now.Add(unknownCheck)
+			t.Status, t.LastError, t.NextCheckAt = StatusUnknown, errorText(sendErr), &check
 			s.log.WarnContext(ctx, "transfer outcome unknown", "transfer_id", t.ID, "item_id", t.ItemID, "error", sendErr)
 			return s.store.move(ctx, *t, StatusSending)
 		}
@@ -149,7 +159,7 @@ func (s *Service) check(ctx context.Context, t Transfer) (contracts.PayoutFailur
 // fail records that t was not sent and returns its money to the salary
 // account through the split it came from.
 func (s *Service) fail(ctx context.Context, t *Transfer, from Status, reason contracts.PayoutFailure, cause error) error {
-	t.Status, t.FailureReason, t.UpdatedAt = StatusFailed, &reason, s.now()
+	t.Status, t.FailureReason, t.NextCheckAt, t.UpdatedAt = StatusFailed, &reason, nil, s.now()
 	if cause != nil {
 		t.LastError = errorText(cause)
 	}

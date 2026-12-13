@@ -73,6 +73,8 @@ const (
 	PayoutProviderFailed PayoutFailure = "provider_failed"
 	// The provider reversed the transfer and returned the money.
 	PayoutReversed PayoutFailure = "reversed"
+	// No attempt reached the provider, after every retry.
+	PayoutNotSent PayoutFailure = "not_sent"
 )
 
 // PayoutRequest asks for one split item's beneficiary money, already in the
@@ -108,4 +110,36 @@ type PayoutOutcomes interface {
 	// the payout hold if it was pending or from the payout if it was paid,
 	// and marks the item failed as reversed.
 	PayoutReversed(ctx context.Context, itemID uuid.UUID) error
+}
+
+// TransferMismatch is a transfer the provider reports differently from
+// PaySplit's record. Kind is amount or status.
+type TransferMismatch struct {
+	TransferID     uuid.UUID `json:"transfer_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"`
+	Kind           string    `json:"kind" example:"status" enums:"amount,status"`
+	LocalStatus    string    `json:"local_status" example:"successful"`
+	ProviderStatus string    `json:"provider_status" example:"failed"`
+	// Kobo: 500000 is ₦5,000.00.
+	LocalAmount int64 `json:"local_amount" example:"500000"`
+	// Kobo; null when the provider didn't report the transfer.
+	ProviderAmount *int64 `json:"provider_amount" example:"500000"`
+}
+
+// ReconcileResponse is what one reconciling pass over the transfers whose
+// outcome was due a check found.
+type ReconcileResponse struct {
+	// Transfers checked with the provider.
+	Checked int `json:"checked" example:"4"`
+	// Settled as paid, failed or reversed.
+	Settled int `json:"settled" example:"2"`
+	// Still in progress at the provider; checked again later.
+	Waiting int `json:"waiting" example:"1"`
+	// Never reached the provider; sent again under a new reference.
+	Retried int `json:"retried" example:"1"`
+	// Never reached the provider after every retry; the money went back to
+	// the salary account.
+	Released int `json:"released" example:"0"`
+	// Not answered this time (the provider was unreachable); checked again later.
+	Errors     int                `json:"errors" example:"0"`
+	Mismatches []TransferMismatch `json:"mismatches"`
 }

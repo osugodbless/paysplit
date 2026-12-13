@@ -27,13 +27,16 @@ type PaymentProvider struct {
 	Accounts map[string]string
 	Fail     func(op string) error
 	// ChargeStatus, when set, is ChargeTestPayin's answer.
-	ChargeStatus   string
-	recipients     map[string]contracts.Recipient
-	dedicated      map[string]contracts.DedicatedAccount
-	payments       map[string]contracts.Transaction
-	transfers      []contracts.TransferInput
-	transferStatus map[string]string
-	calls          []string
+	ChargeStatus string
+	// LoseTransferAnswers makes InitiateTransfer accept each transfer and
+	// then answer with a timeout, as when the reply is lost on the way.
+	LoseTransferAnswers bool
+	recipients          map[string]contracts.Recipient
+	dedicated           map[string]contracts.DedicatedAccount
+	payments            map[string]contracts.Transaction
+	transfers           []contracts.TransferInput
+	transferStatus      map[string]string
+	calls               []string
 }
 
 // NewPaymentProvider knows two banks and one account at each.
@@ -204,6 +207,9 @@ func (p *PaymentProvider) InitiateTransfer(_ context.Context, in contracts.Trans
 		return contracts.TransferResult{}, contracts.ErrTransferRejected
 	}
 	p.transfers = append(p.transfers, in)
+	if p.LoseTransferAnswers {
+		return contracts.TransferResult{}, context.DeadlineExceeded
+	}
 	return contracts.TransferResult{Reference: in.Reference, TransferCode: fmt.Sprintf("TRF_fake%d", len(p.transfers)),
 		Status: "success"}, nil
 }
