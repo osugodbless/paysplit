@@ -80,7 +80,8 @@ func (s *Service) Queue(ctx context.Context, in contracts.PayoutRequest) error {
 
 // progress moves the item's history row to the transfer's status.
 func (s *Service) progress(ctx context.Context, t Transfer, status contracts.TransactionStatus, reference string) error {
-	if err := s.history.Progress(ctx, contracts.SourceSplitItem, t.ItemID, status, reference); err != nil {
+	if err := s.history.Progress(ctx, contracts.HistoryUpdate{Source: contracts.SourceSplitItem, SourceID: t.ItemID,
+		Status: status, Reference: reference}); err != nil {
 		return fmt.Errorf("transfer history: %w", err)
 	}
 	return nil

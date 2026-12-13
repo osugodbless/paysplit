@@ -485,7 +485,7 @@ func TestHistory(t *testing.T) {
 	}
 	for _, s := range []contracts.TransactionStatus{contracts.TransactionRetrying, contracts.TransactionSuccessful,
 		contracts.TransactionFailed, contracts.TransactionReversed, contracts.TransactionPending} {
-		if err := h.Progress(t.Context(), e.Source, id, s, "b"); err != nil {
+		if err := h.Progress(t.Context(), contracts.HistoryUpdate{Source: e.Source, SourceID: id, Status: s, Reference: "b"}); err != nil {
 			t.Fatal(err)
 		}
 	}

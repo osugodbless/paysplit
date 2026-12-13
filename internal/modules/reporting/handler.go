@@ -118,3 +118,66 @@ func parseDay(v *validator.Validator, raw, field string, days int) *time.Time {
 	t := d.AddDate(0, 0, days)
 	return &t
 }
+
+// handleGet godoc
+//
+//	@Summary		Get a transaction
+//	@ID				getTransaction
+//	@Description	One of the caller's transactions with everything known about it: reference, type, amount (kobo), fee (always 0), status, when it happened and last changed, source and destination, the split and rule it came from, Paystack's reference (the transfer code for a transfer, the payment id for salary) and, when it failed or was reversed, why and what happens next.
+//	@Description	A transfer whose outcome Paystack hasn't confirmed shows pending or retrying, never failed. receipt_available is true once it is successful.
+//	@Tags			transactions
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Transaction id"	format(uuid)
+//	@Success		200	{object}	httpx.Envelope[contracts.TransactionDetail]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"transaction_not_found: not the caller's, or no such transaction"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/transactions/{id} [get]
+func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrTransactionNotFound)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	out, err := h.service.Detail(r.Context(), p.UserID, id)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}
+
+// handleReceipt godoc
+//
+//	@Summary		Get a receipt
+//	@ID				getTransactionReceipt
+//	@Description	The receipt of one of the caller's successful transactions: reference, Paystack's reference, type, description, amount and fee (kobo), status, source, destination, when it happened and completed, and the ledger journal it was checked against. The amount is checked against that journal each time a receipt is issued; one that doesn't match is never issued.
+//	@Description	Pending, retrying, failed and reversed transactions have no receipt (422 receipt_unavailable).
+//	@Tags			transactions
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Transaction id"	format(uuid)
+//	@Success		200	{object}	httpx.Envelope[contracts.TransactionReceipt]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"transaction_not_found: not the caller's, or no such transaction"
+//	@Failure		422	{object}	httpx.ErrorEnvelope	"receipt_unavailable: not successful"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/transactions/{id}/receipt [get]
+func (h *Handler) handleReceipt(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrTransactionNotFound)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	out, err := h.service.Receipt(r.Context(), p.UserID, id)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}

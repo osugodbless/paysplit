@@ -20,18 +20,42 @@ import (
 var start = time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
 
 type env struct {
-	t     *testing.T
-	pool  *pgxpool.Pool
-	m     *Module
-	svc   *Service
-	clock *fakes.Clock
+	t      *testing.T
+	pool   *pgxpool.Pool
+	m      *Module
+	svc    *Service
+	clock  *fakes.Clock
+	ledger *journals
+}
+
+// journals is a ledger that only reads the journals put in it.
+type journals struct {
+	contracts.Ledger
+	by map[uuid.UUID]contracts.Journal
+}
+
+func (j *journals) Journal(_ context.Context, id uuid.UUID) (contracts.Journal, error) {
+	got, ok := j.by[id]
+	if !ok {
+		return contracts.Journal{}, contracts.ErrJournalNotFound
+	}
+	return got, nil
+}
+
+// journal adds a journal crediting amount to account and returns the
+// settlement naming it.
+func (e *env) journal(account uuid.UUID, amount int64) contracts.Settlement {
+	id, from := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	e.ledger.by[id] = contracts.Journal{ID: id, Entries: []contracts.LedgerEntry{
+		{AccountID: from, Amount: -amount}, {AccountID: account, Amount: amount}}}
+	return contracts.Settlement{JournalID: &id, LedgerAccountID: &account}
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	e := &env{t: t, pool: pool, clock: fakes.NewClock(start)}
-	e.m = New(Deps{DB: pool, Clock: e.clock, IDs: uuid.NewV7})
+	e := &env{t: t, pool: pool, clock: fakes.NewClock(start), ledger: &journals{by: map[uuid.UUID]contracts.Journal{}}}
+	e.m = New(Deps{DB: pool, Ledger: e.ledger, Clock: e.clock, IDs: uuid.NewV7})
 	e.svc = e.m.service
 	return e
 }
@@ -163,7 +187,7 @@ func TestProgressOnlyMovesForward(t *testing.T) {
 		x := payout(u, b, "Mum", 2_000_000, start)
 		e.record(x)
 		for _, st := range tt.steps {
-			if err := e.svc.Progress(t.Context(), x.Source, x.SourceID, st, ""); err != nil {
+			if err := e.svc.Progress(t.Context(), contracts.HistoryUpdate{Source: x.Source, SourceID: x.SourceID, Status: st}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -176,10 +200,10 @@ func TestProgressOnlyMovesForward(t *testing.T) {
 			t.Errorf("%v: %s, want %s", tt.steps, got, tt.want)
 		}
 	}
-	if err := e.svc.Progress(t.Context(), contracts.SourceSplitItem, uuid.Must(uuid.NewV7()), S, ""); err != nil {
+	if err := e.svc.Progress(t.Context(), contracts.HistoryUpdate{Source: contracts.SourceSplitItem, SourceID: uuid.Must(uuid.NewV7()), Status: S}); err != nil {
 		t.Errorf("a source with no row: %v", err)
 	}
-	if err := e.svc.Progress(t.Context(), contracts.SourceSplitItem, uuid.Must(uuid.NewV7()), "done", ""); !errors.Is(err, contracts.ErrInvalidInput) {
+	if err := e.svc.Progress(t.Context(), contracts.HistoryUpdate{Source: contracts.SourceSplitItem, SourceID: uuid.Must(uuid.NewV7()), Status: "done"}); !errors.Is(err, contracts.ErrInvalidInput) {
 		t.Errorf("unknown status: %v", err)
 	}
 }
@@ -191,11 +215,11 @@ func TestProgressKeepsTheLatestReference(t *testing.T) {
 	x := payout(u, b, "Mum", 2_000_000, start)
 	e.record(x)
 	e.clock.Advance(time.Minute)
-	if err := e.svc.Progress(t.Context(), x.Source, x.SourceID, contracts.TransactionRetrying, "attempt-2"); err != nil {
+	if err := e.svc.Progress(t.Context(), contracts.HistoryUpdate{Source: x.Source, SourceID: x.SourceID, Status: contracts.TransactionRetrying, Reference: "attempt-2"}); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Advance(time.Minute)
-	if err := e.svc.Progress(t.Context(), x.Source, x.SourceID, contracts.TransactionSuccessful, ""); err != nil {
+	if err := e.svc.Progress(t.Context(), contracts.HistoryUpdate{Source: x.Source, SourceID: x.SourceID, Status: contracts.TransactionSuccessful}); err != nil {
 		t.Fatal(err)
 	}
 	got := e.list(u, contracts.TransactionFilter{}).Transactions[0]
@@ -235,7 +259,7 @@ func TestListFilters(t *testing.T) {
 	toDad := payout(u, dad, "Dad", 1_000_000, day13)
 	toDad.Reference = "REF-dad"
 	e.record(salary(u, 50_000_000, "T-salary", day11), toMum, toDad, salary(other, 1, "T-other", day12))
-	if err := e.svc.Progress(t.Context(), toDad.Source, toDad.SourceID, contracts.TransactionFailed, ""); err != nil {
+	if err := e.svc.Progress(t.Context(), contracts.HistoryUpdate{Source: toDad.Source, SourceID: toDad.SourceID, Status: contracts.TransactionFailed}); err != nil {
 		t.Fatal(err)
 	}
 	tests := []struct {

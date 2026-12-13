@@ -16,6 +16,8 @@ var _ contracts.TransactionRecorder = (*History)(nil)
 type History struct {
 	mu      sync.Mutex
 	entries []contracts.HistoryEntry
+	// failures is indexed like entries.
+	failures map[int]string
 	// Err, if set, fails Record and Progress.
 	Err error
 }
@@ -30,35 +32,55 @@ func (h *History) Record(_ context.Context, e contracts.HistoryEntry) error {
 		return nil
 	}
 	h.entries = append(h.entries, e)
+	if h.failures == nil {
+		h.failures = map[int]string{}
+	}
 	return nil
 }
 
-func (h *History) Progress(_ context.Context, source contracts.TransactionSource, sourceID uuid.UUID,
-	status contracts.TransactionStatus, reference string) error {
+func (h *History) Progress(_ context.Context, u contracts.HistoryUpdate) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.Err != nil {
 		return h.Err
 	}
-	i := h.find(source, sourceID)
+	i := h.find(u.Source, u.SourceID)
 	if i < 0 {
 		return nil
 	}
 	e := &h.entries[i]
-	switch e.Status {
-	case contracts.TransactionPending, contracts.TransactionRetrying:
-	case contracts.TransactionSuccessful:
-		if status != contracts.TransactionReversed {
+	if u.Status != "" {
+		switch e.Status {
+		case contracts.TransactionPending, contracts.TransactionRetrying:
+		case contracts.TransactionSuccessful:
+			if u.Status != contracts.TransactionReversed {
+				return nil
+			}
+		default:
 			return nil
 		}
-	default:
-		return nil
+		e.Status = u.Status
 	}
-	e.Status = status
-	if reference != "" {
-		e.Reference = reference
+	if u.Reference != "" {
+		e.Reference = u.Reference
+	}
+	if u.ProviderReference != "" {
+		e.ProviderReference = u.ProviderReference
+	}
+	if u.FailureReason != "" {
+		h.failures[i] = u.FailureReason
+	}
+	if u.JournalID != nil {
+		e.Settlement = u.Settlement
 	}
 	return nil
+}
+
+// Failure returns the failure reason recorded for a source.
+func (h *History) Failure(source contracts.TransactionSource, id uuid.UUID) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.failures[h.find(source, id)]
 }
 
 // Entries returns copies, in the order recorded.
