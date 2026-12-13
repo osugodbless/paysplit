@@ -213,6 +213,10 @@ How a split shares out a salary (the preview and the split run use the same engi
 - Before sending, the worker checks that you are still verified and within your limits: ₦1,000,000 per transfer and ₦5,000,000 per day, the day running from midnight in Lagos. Transfers that may still pay out count toward the day
 - A transfer that is refused, by a limit or by Paystack, sends nothing: its money goes back from the payout hold to the salary account, the split item is marked `failed` with the reason (`kyc_required`, `transaction_limit`, `daily_limit` or `rejected`), and the split's totals and status follow
 - An accepted transfer stays held until Paystack reports the outcome. A request whose outcome is unclear, such as a timeout, is never sent again blindly: the money stays held and the transfer is not retried until its outcome is confirmed
+- A reconciler checks every transfer whose outcome is still open with Paystack (`GET /transfer/verify/{reference}`), every 30 seconds in the background or at once through `POST /v1/admin/transfers/reconcile` (admins only):
+  - a final status settles the transfer as an event would; one still in progress is checked again later, waiting longer each time up to an hour
+  - a transfer Paystack has no record of 10 minutes after it was sent never arrived: that attempt is marked `failed` with `not_sent` and the payout is sent again under a new reference, after a short wait. After 3 attempts the money goes back to the salary account and the item is `failed` with `not_sent`
+  - where Paystack's amount or status disagrees with ours, nothing changes: the mismatch is recorded, logged and returned for a person to look at
 - Paystack's `transfer.success`, `transfer.failed` and `transfer.reversed` events settle a transfer. Each event is checked with Paystack (`GET /transfer/verify/{reference}`) and the status Paystack reports then is what counts:
   - paid: the money leaves the payout hold for good and the split item is `successful`
   - failed: the money goes back to the salary account and the item is `failed` with `provider_failed`
