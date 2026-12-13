@@ -6,5 +6,6 @@
 !cmd/
 !internal/
 !migrations/
+!api/
 **/*_test.go
 **/testdata/
