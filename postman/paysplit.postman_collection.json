@@ -7384,7 +7384,11 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const rows = pm.response.json().data.transactions;",
+                  "  if (rows.length > 0) pm.collectionVariables.set('transactionId', rows[0].id);",
+                  "}"
                 ]
               }
             }
@@ -7510,6 +7514,354 @@
                 }
               ],
               "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"type\": \"type must be salary_received, wallet_allocation or beneficiary_transfer\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get a transaction",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "One of your transactions with everything known about it: reference, type, amount (kobo), fee (always 0), status, when it happened and last changed, source and destination, the split run and rule it came from, Paystack's reference (the transfer code for a transfer, the payment id for salary) and, when it failed or was reversed, why and what happens next. A transfer whose outcome Paystack hasn't confirmed shows pending or retrying, never failed. receipt_available is true once it is successful. List transactions saves the newest row's id as transactionId."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 404, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions",
+                    "{{transactionId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f21\",\n    \"type\": \"beneficiary_transfer\",\n    \"status\": \"successful\",\n    \"amount\": 2000000,\n    \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n    \"description\": \"Transfer to Mum\",\n    \"category\": \"family\",\n    \"source\": \"Salary account\",\n    \"destination_type\": \"beneficiary\",\n    \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5c10\",\n    \"destination\": \"Mum\",\n    \"occurred_at\": \"2026-12-13T09:00:00+01:00\",\n    \"updated_at\": \"2026-12-13T09:02:10+01:00\",\n    \"split_run_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5a01\",\n    \"rule\": \"Mum monthly\",\n    \"provider_reference\": \"TRF_1ptvuv321ahaa7q\",\n    \"fee\": 0,\n    \"receipt_available\": true\n  }\n}"
+            },
+            {
+              "name": "200 failed transfer",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions",
+                    "{{transactionId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f21\",\n    \"type\": \"beneficiary_transfer\",\n    \"status\": \"failed\",\n    \"amount\": 2000000,\n    \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n    \"description\": \"Transfer to Mum\",\n    \"category\": \"family\",\n    \"source\": \"Salary account\",\n    \"destination_type\": \"beneficiary\",\n    \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5c10\",\n    \"destination\": \"Mum\",\n    \"occurred_at\": \"2026-12-13T09:00:00+01:00\",\n    \"updated_at\": \"2026-12-13T09:02:10+01:00\",\n    \"split_run_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5a01\",\n    \"rule\": \"Mum monthly\",\n    \"provider_reference\": \"TRF_1ptvuv321ahaa7q\",\n    \"fee\": 0,\n    \"receipt_available\": false,\n    \"failure_reason\": \"Paystack refused it. The money is back in your salary account.\"\n  }\n}"
+            },
+            {
+              "name": "404 transaction_not_found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions",
+                    "{{transactionId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"transaction_not_found\",\n    \"message\": \"transaction not found\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get a receipt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions",
+                "{{transactionId}}",
+                "receipt"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The receipt of one of your successful transactions: reference, Paystack's reference, type, description, amount and fee (kobo), status, source, destination, when it happened and completed, and the ledger journal it was checked against. The amount is checked against that journal each time a receipt is issued; one that doesn't match is never issued. Pending, retrying, failed and reversed transactions have no receipt (422 receipt_unavailable)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 404, 422, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}/receipt",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions",
+                    "{{transactionId}}",
+                    "receipt"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"transaction_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f21\",\n    \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n    \"provider_reference\": \"TRF_1ptvuv321ahaa7q\",\n    \"type\": \"beneficiary_transfer\",\n    \"description\": \"Transfer to Mum\",\n    \"amount\": 2000000,\n    \"fee\": 0,\n    \"status\": \"successful\",\n    \"source\": \"Salary account\",\n    \"destination\": \"Mum\",\n    \"occurred_at\": \"2026-12-13T09:00:00+01:00\",\n    \"completed_at\": \"2026-12-13T09:02:10+01:00\",\n    \"journal_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5b77\",\n    \"issued_at\": \"2026-12-13T10:15:00+01:00\"\n  }\n}"
+            },
+            {
+              "name": "422 receipt_unavailable",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}/receipt",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions",
+                    "{{transactionId}}",
+                    "receipt"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"receipt_unavailable\",\n    \"message\": \"a receipt is available only for a successful transaction\"\n  }\n}"
+            },
+            {
+              "name": "404 transaction_not_found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions/{{transactionId}}/receipt",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions",
+                    "{{transactionId}}",
+                    "receipt"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"transaction_not_found\",\n    \"message\": \"transaction not found\"\n  }\n}"
             }
           ]
         }
@@ -10252,6 +10604,11 @@
     {
       "key": "splitId",
       "value": ""
+    },
+    {
+      "key": "transactionId",
+      "value": "",
+      "type": "string"
     }
   ]
 }
