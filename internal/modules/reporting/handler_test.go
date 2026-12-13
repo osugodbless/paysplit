@@ -38,6 +38,16 @@ type envelope struct {
 
 func (e *env) get(target, token string, users tokens) (int, envelope) {
 	e.t.Helper()
+	rec := e.serve(target, token, users)
+	var out envelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		e.t.Fatalf("body %q: %v", rec.Body, err)
+	}
+	return rec.Code, out
+}
+
+func (e *env) serve(target, token string, users tokens) *httptest.ResponseRecorder {
+	e.t.Helper()
 	res := httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	m := New(Deps{DB: e.pool, Ledger: e.ledger, UoW: database.NewUnitOfWork(e.pool), Clock: e.clock, IDs: uuid.NewV7,
 		Sessions: users, Responder: res})
@@ -50,11 +60,7 @@ func (e *env) get(target, token string, users tokens) (int, envelope) {
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
-	var out envelope
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		e.t.Fatalf("body %q: %v", rec.Body, err)
-	}
-	return rec.Code, out
+	return rec
 }
 
 func TestHandleList(t *testing.T) {

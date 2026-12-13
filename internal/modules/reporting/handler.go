@@ -1,6 +1,8 @@
 package reporting
 
 import (
+	"bytes"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -216,4 +218,53 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.res.Data(w, r, http.StatusOK, out)
+}
+
+// handleStatement godoc
+//
+//	@Summary		Download a statement
+//	@ID				getStatement
+//	@Description	The caller's transactions from one day to another (Lagos time, both included), oldest first, as a CSV file to download. Without from and to it covers this month up to today; a statement covers at most 366 days and 5,000 transactions.
+//	@Description	Columns: date, time, reference, type, status, description, category, source, destination, amount_kobo, amount_ngn, provider_reference, rule, failure_reason, journal_id. After the transactions come lines with type total: salary received, allocated to wallets, sent to beneficiaries, total allocated (only what succeeded), and transfers still waiting, which are not counted.
+//	@Description	Every successful transaction is checked against the ledger journal that moved it before the file is made; a statement that disagrees with the ledger is never issued (500). Cells that would start with =, +, -, @ are prefixed with ' so spreadsheets don't run them. Only csv is available for now.
+//	@Tags			transactions
+//	@Produce		text/csv
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			from	query		string				false	"First day, YYYY-MM-DD in Lagos time; the first of this month when left out"	format(date)
+//	@Param			to		query		string				false	"Last day, YYYY-MM-DD in Lagos time; today when left out"						format(date)
+//	@Param			format	query		string				false	"File format"																	Enums(csv)	default(csv)
+//	@Success		200		{string}	string				"The statement, as CSV (Content-Disposition: attachment)"
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: a bad date, to before from, more than 366 days, or a format other than csv"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		422		{object}	httpx.ErrorEnvelope	"statement_too_large: more than 5,000 transactions"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/statements [get]
+func (h *Handler) handleStatement(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	v := validator.NewValidator()
+	from, to := parseDay(v, q.Get("from"), "from", 0), parseDay(v, q.Get("to"), "to", 0)
+	format := q.Get("format")
+	v.Check(format == "" || format == "csv", "format", "format must be csv; other formats aren't available yet")
+	if !v.Valid() {
+		h.res.Error(w, r, v)
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	st, err := h.service.Statement(r.Context(), p.UserID, from, to)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	var body bytes.Buffer
+	if err := st.writeCSV(&body); err != nil {
+		h.res.Error(w, r, fmt.Errorf("write statement: %w", err))
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+st.filename()+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body.Bytes())
 }

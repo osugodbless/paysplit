@@ -3692,6 +3692,89 @@
                 }
             }
         },
+        "/v1/statements": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's transactions from one day to another (Lagos time, both included), oldest first, as a CSV file to download. Without from and to it covers this month up to today; a statement covers at most 366 days and 5,000 transactions.\nColumns: date, time, reference, type, status, description, category, source, destination, amount_kobo, amount_ngn, provider_reference, rule, failure_reason, journal_id. After the transactions come lines with type total: salary received, allocated to wallets, sent to beneficiaries, total allocated (only what succeeded), and transfers still waiting, which are not counted.\nEvery successful transaction is checked against the ledger journal that moved it before the file is made; a statement that disagrees with the ledger is never issued (500). Cells that would start with =, +, -, @ are prefixed with ' so spreadsheets don't run them. Only csv is available for now.",
+                "produces": [
+                    "text/csv",
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Download a statement",
+                "operationId": "getStatement",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "date",
+                        "description": "First day, YYYY-MM-DD in Lagos time; the first of this month when left out",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Last day, YYYY-MM-DD in Lagos time; today when left out",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "csv"
+                        ],
+                        "type": "string",
+                        "default": "csv",
+                        "description": "File format",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The statement, as CSV (Content-Disposition: attachment)",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input: a bad date, to before from, more than 366 days, or a format other than csv",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "statement_too_large: more than 5,000 transactions",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/transactions": {
             "get": {
                 "security": [

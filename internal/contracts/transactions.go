@@ -186,4 +186,12 @@ var (
 	ErrTransactionNotFound = NewError(ErrNotFound, "transaction_not_found", "transaction not found")
 	ErrReceiptUnavailable  = NewError(ErrBusinessRule, "receipt_unavailable",
 		"a receipt is available only for a successful transaction")
+	ErrStatementTooLarge = NewError(ErrBusinessRule, "statement_too_large",
+		"this period has more than 5,000 transactions; choose a shorter period")
 )
+
+// MaxStatementRows bounds the transactions one statement lists.
+const MaxStatementRows = 5000
+
+// MaxStatementDays bounds a statement's period, both days included.
+const MaxStatementDays = 366
