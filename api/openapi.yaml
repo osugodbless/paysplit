@@ -601,6 +601,30 @@ definitions:
         example: Email verified.
         type: string
     type: object
+  contracts.NoticePass:
+    properties:
+      done:
+        description: Done is true once every user has been handled for the period.
+        example: true
+        type: boolean
+      period:
+        description: |-
+          Period is the month summarised (YYYY-MM) or the salary date reminded
+          (YYYY-MM-DD), in Lagos time.
+        example: 2026-11
+        type: string
+      sent:
+        description: Sent counts the notices sent by this call.
+        example: 42
+        type: integer
+    type: object
+  contracts.NoticeRunResponse:
+    properties:
+      monthly_summaries:
+        $ref: '#/definitions/contracts.NoticePass'
+      split_reminders:
+        $ref: '#/definitions/contracts.NoticePass'
+    type: object
   contracts.NotificationPage:
     properties:
       next_cursor:
@@ -2299,6 +2323,11 @@ definitions:
       data:
         $ref: '#/definitions/contracts.MessageResponse'
     type: object
+  httpx.Envelope-contracts_NoticeRunResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.NoticeRunResponse'
+    type: object
   httpx.Envelope-contracts_NotificationPage:
     properties:
       data:
@@ -2860,6 +2889,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Update the admin's profile
+      tags:
+      - admin
+  /v1/admin/notices/run:
+    post:
+      description: |-
+        Sends the next batch of scheduled notices at once, as the background sender does every 15 minutes. Dates are in Lagos time.
+        monthly_summaries covers last month: every user with a successful movement in it is told what arrived and what was split. split_reminders covers tomorrow: every user whose salary day is tomorrow and who has an active rule is reminded. A salary day the month doesn't have falls on its last day.
+        Each call handles up to 100 users per notice; call again until both are done. Safe to call at any time and from several places: each user gets each notice once. Users who switched a notice off still see it in their inbox but get no email. Audited as notices.sent.
+      operationId: runScheduledNotices
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_NoticeRunResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Send scheduled notices now
       tags:
       - admin
   /v1/admin/payins:

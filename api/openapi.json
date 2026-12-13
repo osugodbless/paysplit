@@ -538,6 +538,56 @@
                 }
             }
         },
+        "/v1/admin/notices/run": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sends the next batch of scheduled notices at once, as the background sender does every 15 minutes. Dates are in Lagos time.\nmonthly_summaries covers last month: every user with a successful movement in it is told what arrived and what was split. split_reminders covers tomorrow: every user whose salary day is tomorrow and who has an active rule is reminded. A salary day the month doesn't have falls on its last day.\nEach call handles up to 100 users per notice; call again until both are done. Safe to call at any time and from several places: each user gets each notice once. Users who switched a notice off still see it in their inbox but get no email. Audited as notices.sent.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Send scheduled notices now",
+                "operationId": "runScheduledNotices",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_NoticeRunResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/payins": {
             "get": {
                 "security": [
@@ -5458,6 +5508,37 @@
                 }
             }
         },
+        "contracts.NoticePass": {
+            "type": "object",
+            "properties": {
+                "done": {
+                    "description": "Done is true once every user has been handled for the period.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "period": {
+                    "description": "Period is the month summarised (YYYY-MM) or the salary date reminded\n(YYYY-MM-DD), in Lagos time.",
+                    "type": "string",
+                    "example": "2026-11"
+                },
+                "sent": {
+                    "description": "Sent counts the notices sent by this call.",
+                    "type": "integer",
+                    "example": 42
+                }
+            }
+        },
+        "contracts.NoticeRunResponse": {
+            "type": "object",
+            "properties": {
+                "monthly_summaries": {
+                    "$ref": "#/definitions/contracts.NoticePass"
+                },
+                "split_reminders": {
+                    "$ref": "#/definitions/contracts.NoticePass"
+                }
+            }
+        },
         "contracts.NotificationPage": {
             "type": "object",
             "properties": {
@@ -7755,6 +7836,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.MessageResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_NoticeRunResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.NoticeRunResponse"
                 }
             }
         },
