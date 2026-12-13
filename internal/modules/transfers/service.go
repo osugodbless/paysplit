@@ -32,6 +32,7 @@ type Service struct {
 	store       *store
 	uow         contracts.UnitOfWork
 	sender      contracts.TransferSender
+	verifier    contracts.TransferVerifier
 	eligibility contracts.Eligibility
 	outcomes    contracts.PayoutOutcomes
 	auditor     contracts.Auditor

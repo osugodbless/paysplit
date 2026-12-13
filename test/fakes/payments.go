@@ -11,27 +11,29 @@ import (
 )
 
 var (
-	_ contracts.PaymentProvider = (*PaymentProvider)(nil)
-	_ contracts.TransferSender  = (*PaymentProvider)(nil)
+	_ contracts.PaymentProvider  = (*PaymentProvider)(nil)
+	_ contracts.TransferSender   = (*PaymentProvider)(nil)
+	_ contracts.TransferVerifier = (*PaymentProvider)(nil)
 )
 
 // PaymentProvider is an in-memory payment provider. Accounts maps
 // "bankCode/accountNumber" to the account name; anything else does not
 // resolve. Fail, if set, decides each call's error by operation name
 // ("ListBanks", "ResolveAccount", "CreateRecipient", "OpenDedicatedAccount",
-// "VerifyTransaction", "InitiateTransfer").
+// "VerifyTransaction", "InitiateTransfer", "VerifyTransfer").
 type PaymentProvider struct {
 	mu       sync.Mutex
 	Banks    []contracts.Bank
 	Accounts map[string]string
 	Fail     func(op string) error
 	// ChargeStatus, when set, is ChargeTestPayin's answer.
-	ChargeStatus string
-	recipients   map[string]contracts.Recipient
-	dedicated    map[string]contracts.DedicatedAccount
-	payments     map[string]contracts.Transaction
-	transfers    []contracts.TransferInput
-	calls        []string
+	ChargeStatus   string
+	recipients     map[string]contracts.Recipient
+	dedicated      map[string]contracts.DedicatedAccount
+	payments       map[string]contracts.Transaction
+	transfers      []contracts.TransferInput
+	transferStatus map[string]string
+	calls          []string
 }
 
 // NewPaymentProvider knows two banks and one account at each.
@@ -211,4 +213,34 @@ func (p *PaymentProvider) Transfers() []contracts.TransferInput {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.transfers)
+}
+
+// SetTransferStatus sets what VerifyTransfer reports for an accepted
+// transfer; until then it is "pending".
+func (p *PaymentProvider) SetTransferStatus(reference, status string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.transferStatus == nil {
+		p.transferStatus = map[string]string{}
+	}
+	p.transferStatus[reference] = status
+}
+
+// VerifyTransfer reports an accepted transfer, or ErrTransferNotFound.
+func (p *PaymentProvider) VerifyTransfer(_ context.Context, reference string) (contracts.TransferResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("VerifyTransfer"); err != nil {
+		return contracts.TransferResult{}, err
+	}
+	i := slices.IndexFunc(p.transfers, func(t contracts.TransferInput) bool { return t.Reference == reference })
+	if i < 0 {
+		return contracts.TransferResult{}, contracts.ErrTransferNotFound
+	}
+	status := p.transferStatus[reference]
+	if status == "" {
+		status = "pending"
+	}
+	return contracts.TransferResult{Reference: reference, TransferCode: fmt.Sprintf("TRF_fake%d", i+1), Status: status,
+		Amount: p.transfers[i].Amount}, nil
 }

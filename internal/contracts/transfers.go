@@ -24,17 +24,38 @@ type TransferInput struct {
 	Reason string
 }
 
-// TransferResult is the provider's answer to a transfer it accepted. The
-// outcome arrives later, by webhook or verification.
+// TransferVerifier asks the provider where a transfer is now.
+type TransferVerifier interface {
+	// VerifyTransfer returns the transfer with this reference, or
+	// ErrTransferNotFound.
+	VerifyTransfer(ctx context.Context, reference string) (TransferResult, error)
+}
+
+// TransferResult is a transfer as the provider reports it. An accepted
+// transfer's outcome arrives later, by webhook or verification.
 type TransferResult struct {
 	Reference string
 	// TransferCode is the provider's id, e.g. TRF_v5tip3zx8nna9o78.
 	TransferCode string
 	Status       string
+	// Amount is kobo.
+	Amount int64
 }
 
-var ErrTransferRejected = NewError(ErrBusinessRule, "transfer_rejected",
-	"the payment provider refused this transfer")
+// Final transfer statuses the provider reports. Any other status is still
+// in progress.
+const (
+	TransferSucceeded = "success"
+	TransferFailed    = "failed"
+	TransferReversed  = "reversed"
+)
+
+var (
+	ErrTransferRejected = NewError(ErrBusinessRule, "transfer_rejected",
+		"the payment provider refused this transfer")
+	ErrTransferNotFound = NewError(ErrNotFound, "transfer_not_found",
+		"the payment provider has no transfer with this reference")
+)
 
 // PayoutFailure says why a beneficiary payout was not sent.
 type PayoutFailure string
@@ -48,6 +69,10 @@ const (
 	PayoutDailyLimit PayoutFailure = "daily_limit"
 	// The payment provider refused the transfer.
 	PayoutRejected PayoutFailure = "rejected"
+	// The provider accepted the transfer, then reported it failed.
+	PayoutProviderFailed PayoutFailure = "provider_failed"
+	// The provider reversed the transfer and returned the money.
+	PayoutReversed PayoutFailure = "reversed"
 )
 
 // PayoutRequest asks for one split item's beneficiary money, already in the
@@ -70,10 +95,17 @@ type Payouts interface {
 	Queue(ctx context.Context, in PayoutRequest) error
 }
 
-// PayoutOutcomes settles split items as their payouts end.
+// PayoutOutcomes settles split items as their payouts end, each in the
+// caller's unit of work. Settling an item the same way twice does nothing.
 type PayoutOutcomes interface {
-	// PayoutFailed moves the item's held money back to the salary account
-	// and marks the item failed, in the caller's unit of work. A second
-	// call for the same item does nothing.
+	// PayoutSucceeded moves a pending item's held money out to the
+	// beneficiary and marks the item successful.
+	PayoutSucceeded(ctx context.Context, itemID uuid.UUID) error
+	// PayoutFailed moves a pending item's held money back to the salary
+	// account and marks the item failed.
 	PayoutFailed(ctx context.Context, itemID uuid.UUID, reason PayoutFailure) error
+	// PayoutReversed returns the item's money to the salary account, from
+	// the payout hold if it was pending or from the payout if it was paid,
+	// and marks the item failed as reversed.
+	PayoutReversed(ctx context.Context, itemID uuid.UUID) error
 }

@@ -1,6 +1,7 @@
 // Package transfers sends beneficiary payouts through the payment provider:
 // each split item's held money is queued, checked against the user's KYC
-// and limits, and sent once, with one reference per attempt.
+// and limits, and sent once, with one reference per attempt. Outcome
+// events settle each transfer by the status the provider reports.
 package transfers
 
 import (
@@ -14,6 +15,7 @@ type Deps struct {
 	DB          database.Querier
 	UoW         contracts.UnitOfWork
 	Sender      contracts.TransferSender
+	Verifier    contracts.TransferVerifier
 	Eligibility contracts.Eligibility
 	Auditor     contracts.Auditor
 	Clock       contracts.Clock
@@ -26,7 +28,7 @@ type Module struct {
 }
 
 func New(d Deps) *Module {
-	return &Module{service: &Service{store: &store{db: d.DB}, uow: d.UoW, sender: d.Sender, eligibility: d.Eligibility,
+	return &Module{service: &Service{store: &store{db: d.DB}, uow: d.UoW, sender: d.Sender, verifier: d.Verifier, eligibility: d.Eligibility,
 		auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}}
 }
 
@@ -37,6 +39,10 @@ func (m *Module) Payouts() contracts.Payouts { return m.service }
 // payouts and settles them, so it is set after both modules are built and
 // before the worker runs.
 func (m *Module) SetPayoutOutcomes(o contracts.PayoutOutcomes) { m.service.outcomes = o }
+
+// OutcomeHandler settles transfers from the provider's outcome events;
+// register it for EventSucceeded, EventFailed and EventReversed.
+func (m *Module) OutcomeHandler() contracts.WebhookHandler { return m.service }
 
 // Worker sends queued transfers in the background.
 func (m *Module) Worker() *Worker { return &Worker{s: m.service, log: m.service.log} }

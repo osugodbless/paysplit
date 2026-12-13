@@ -55,11 +55,33 @@ type failed struct {
 	reason contracts.PayoutFailure
 }
 
-// outcomes records failed payouts; err, if set, is returned instead.
+// outcomes records settled payouts; err, if set, is returned instead.
 type outcomes struct {
-	mu    sync.Mutex
-	calls []failed
-	err   error
+	mu       sync.Mutex
+	calls    []failed
+	paid     []uuid.UUID
+	reversed []uuid.UUID
+	err      error
+}
+
+func (o *outcomes) PayoutSucceeded(_ context.Context, itemID uuid.UUID) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.err != nil {
+		return o.err
+	}
+	o.paid = append(o.paid, itemID)
+	return nil
+}
+
+func (o *outcomes) PayoutReversed(_ context.Context, itemID uuid.UUID) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.err != nil {
+		return o.err
+	}
+	o.reversed = append(o.reversed, itemID)
+	return nil
 }
 
 func (o *outcomes) PayoutFailed(_ context.Context, itemID uuid.UUID, reason contracts.PayoutFailure) error {
@@ -94,7 +116,7 @@ func newEnv(t *testing.T) *env {
 	pool := dbtest.New(t, migrations.FS)
 	e := &env{t: t, pool: pool, provider: fakes.NewPaymentProvider(), kyc: &kyc{approved: map[uuid.UUID]bool{}},
 		outcomes: &outcomes{}, auditor: &fakes.Auditor{}, clock: fakes.NewClock(start)}
-	e.m = New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Sender: e.provider, Eligibility: e.kyc,
+	e.m = New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Sender: e.provider, Verifier: e.provider, Eligibility: e.kyc,
 		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	e.m.SetPayoutOutcomes(e.outcomes)
 	return e

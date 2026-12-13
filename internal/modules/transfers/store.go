@@ -107,6 +107,23 @@ func (s *store) postpone(ctx context.Context, id uuid.UUID, now, at time.Time, l
 	return nil
 }
 
+// byReference returns the transfer with this reference, or nil; lock
+// holds its row until the transaction ends.
+func (s *store) byReference(ctx context.Context, ref string, lock bool) (*Transfer, error) {
+	q := `SELECT ` + columns + ` FROM transfers.transfers WHERE reference = $1`
+	if lock {
+		q += ` FOR UPDATE`
+	}
+	t, err := scan(database.FromContext(ctx, s.db).QueryRow(ctx, q, ref))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("transfer by reference: %w", err)
+	}
+	return &t, nil
+}
+
 // itemTransfers lists the item's attempts, oldest first.
 func (s *store) itemTransfers(ctx context.Context, itemID uuid.UUID) ([]Transfer, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx,

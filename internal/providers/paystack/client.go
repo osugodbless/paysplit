@@ -27,15 +27,16 @@ const (
 
 // allowlist holds every endpoint the client may call, as "METHOD /path".
 var allowlist = map[string]bool{
-	"GET /bank":                true,
-	"GET /bank/resolve":        true,
-	"POST /transferrecipient":  true,
-	"POST " + transferEndpoint: true,
-	"POST /customer":           true,
-	"POST /dedicated_account":  true,
-	"GET " + verifyEndpoint:    true,
-	"POST /charge":             true,
-	"POST /charge/submit_otp":  true,
+	"GET /bank":                     true,
+	"GET /bank/resolve":             true,
+	"POST /transferrecipient":       true,
+	"POST " + transferEndpoint:      true,
+	"GET " + verifyTransferEndpoint: true,
+	"POST /customer":                true,
+	"POST /dedicated_account":       true,
+	"GET " + verifyEndpoint:         true,
+	"POST /charge":                  true,
+	"POST /charge/submit_otp":       true,
 }
 
 var errNotAllowed = errors.New("paystack: endpoint is not on the allowlist")

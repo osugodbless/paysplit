@@ -123,16 +123,16 @@ func (s *store) insertHold(ctx context.Context, userID, ledgerID uuid.UUID, at t
 	return nil
 }
 
-// failItem marks a pending item failed with nothing paid.
-func (s *store) failItem(ctx context.Context, it Item) error {
+// updateItem saves an item's outcome, if it is still in status from.
+func (s *store) updateItem(ctx context.Context, it Item, from ItemStatus) error {
 	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
-		UPDATE splits.run_items SET status = 'failed', actual = 0, failure_reason = $2, updated_at = $3
-		 WHERE id = $1 AND status = 'pending'`, it.ID, it.FailureReason, it.UpdatedAt)
+		UPDATE splits.run_items SET status = $3, actual = $4, failure_reason = $5, updated_at = $6
+		 WHERE id = $1 AND status = $2`, it.ID, from, it.Status, it.Actual, it.FailureReason, it.UpdatedAt)
 	if err != nil {
-		return fmt.Errorf("fail split item: %w", err)
+		return fmt.Errorf("update split item: %w", err)
 	}
 	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("fail split item %s: it is not pending", it.ID)
+		return fmt.Errorf("update split item %s: it is no longer %s", it.ID, from)
 	}
 	return nil
 }

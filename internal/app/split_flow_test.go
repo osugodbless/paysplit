@@ -324,3 +324,61 @@ func TestRejectedPayoutReturnsToSalary(t *testing.T) {
 		t.Errorf("held %d, %d unbalanced journals", held, unbalanced)
 	}
 }
+
+// Paystack's outcome events settle a sent payout on the ledger: paid, it
+// leaves the hold for the external payout account; reversed, it comes back
+// to the salary account. Repeat and late events change nothing.
+func TestTransferOutcomesSettleTheLedger(t *testing.T) {
+	t.Parallel()
+	f := newFlow(t)
+	tok, customer := f.verifiedUser("dorothy.outcomes@example.com")
+	mum := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/beneficiaries", tok, map[string]string{"name": "Mum",
+		"category": "family", "bank_code": "044", "account_number": "0123456789"}))
+	r := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/rules", tok, map[string]any{"name": "Mum",
+		"destination_type": "beneficiary", "destination_id": mum, "method": "fixed", "amount": 2_000_000, "priority": 1}))
+	f.must(http.StatusOK, http.MethodPost, "/v1/rules/"+r+"/activate", tok, nil)
+	f.payIn(customer, "T-flow-4", 10_000_000, "")
+	f.waitFor(`SELECT count(*) = 1 FROM transfers.transfers WHERE status = 'submitted'`)
+	var ref string
+	f.scan(`SELECT reference FROM transfers.transfers`, nil, &ref)
+
+	deliver := func(event, status string) {
+		f.payments.SetTransferStatus(ref, status)
+		f.must(http.StatusOK, http.MethodPost, "/v1/webhooks/paystack", "",
+			map[string]any{"event": event, "data": map[string]any{"reference": ref, "status": status, "amount": 2_000_000}})
+	}
+	balances := func() (held, paidOut, salary int64) {
+		f.scan(`SELECT a.balance FROM ledger.accounts a JOIN splits.payout_holds h ON h.ledger_account_id = a.id`, nil, &held)
+		f.scan(`SELECT balance FROM ledger.accounts WHERE kind = 'external_payout' AND owner_id IS NULL`, nil, &paidOut)
+		return held, paidOut, f.balance(tok, "/v1/salary-account")
+	}
+
+	deliver("transfer.success", "success")
+	f.waitFor(`SELECT status = 'successful' FROM transfers.transfers`)
+	deliver("transfer.success", "success")
+	f.waitFor(`SELECT count(*) = 0 FROM webhooks.events WHERE status = 'pending'`)
+	if held, paidOut, salary := balances(); held != 0 || paidOut != 2_000_000 || salary != 8_000_000 {
+		t.Errorf("after success: held %d, paid out %d, salary %d", held, paidOut, salary)
+	}
+	var run string
+	f.scan(`SELECT status FROM splits.runs`, nil, &run)
+	if run != "successful" {
+		t.Errorf("run %s after success", run)
+	}
+
+	deliver("transfer.reversed", "reversed")
+	f.waitFor(`SELECT status = 'reversed' FROM transfers.transfers`)
+	// The success event again, late: the transfer stays reversed.
+	deliver("transfer.success", "reversed")
+	f.waitFor(`SELECT count(*) = 0 FROM webhooks.events WHERE status = 'pending'`)
+	if held, paidOut, salary := balances(); held != 0 || paidOut != 0 || salary != 10_000_000 {
+		t.Errorf("after reversal: held %d, paid out %d, salary %d", held, paidOut, salary)
+	}
+	var item, reason string
+	var unbalanced int
+	f.scan(`SELECT r.status, i.status, i.failure_reason FROM splits.runs r JOIN splits.run_items i ON i.run_id = r.id`, nil, &run, &item, &reason)
+	f.scan(`SELECT count(*) FROM (SELECT journal_id FROM ledger.entries GROUP BY journal_id HAVING sum(amount) <> 0) j`, nil, &unbalanced)
+	if run != "failed" || item != "failed" || reason != "reversed" || unbalanced != 0 {
+		t.Errorf("run %s, item %s (%s), %d unbalanced journals", run, item, reason, unbalanced)
+	}
+}
