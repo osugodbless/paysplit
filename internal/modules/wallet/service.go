@@ -99,6 +99,11 @@ func (s *Service) List(ctx context.Context, p contracts.Principal) ([]contracts.
 	return wallets, nil
 }
 
+// ListWallets implements contracts.WalletLister.
+func (s *Service) ListWallets(ctx context.Context, userID uuid.UUID) ([]contracts.Wallet, error) {
+	return s.List(ctx, contracts.Principal{UserID: userID})
+}
+
 // Get implements contracts.Wallets.
 func (s *Service) Get(ctx context.Context, userID, walletID uuid.UUID) (contracts.Wallet, error) {
 	w, err := s.store.get(ctx, userID, walletID, false)
