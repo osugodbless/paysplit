@@ -251,3 +251,16 @@ func (p *payouts) queued() []contracts.PayoutRequest {
 	defer p.mu.Unlock()
 	return append([]contracts.PayoutRequest(nil), p.reqs...)
 }
+
+// LatestPayouts reports every queued payout as its first attempt.
+func (p *payouts) LatestPayouts(_ context.Context, itemIDs []uuid.UUID) (map[uuid.UUID]contracts.PayoutStatus, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := map[uuid.UUID]contracts.PayoutStatus{}
+	for _, r := range p.reqs {
+		if slices.Contains(itemIDs, r.ItemID) {
+			out[r.ItemID] = contracts.PayoutStatus{TransferID: r.ItemID, Status: "queued", Attempt: 1, Reference: r.ItemID.String()}
+		}
+	}
+	return out, nil
+}

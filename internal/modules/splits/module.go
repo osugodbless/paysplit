@@ -20,16 +20,18 @@ type Deps struct {
 	Wallets       contracts.Wallets
 	Beneficiaries contracts.Beneficiaries
 	// Payouts sends each pending beneficiary item's held money.
-	Payouts     contracts.Payouts
-	Eligibility contracts.Eligibility
-	Allocate    contracts.Allocator
-	Auditor     contracts.Auditor
-	Clock       contracts.Clock
-	IDs         contracts.IDGenerator
-	Log         *slog.Logger
-	Sessions    contracts.SessionVerifier
-	Responder   *httpx.Responder
-	Idempotency contracts.Idempotency
+	Payouts contracts.Payouts
+	// PayoutStatuses reports each payout's latest attempt for run details.
+	PayoutStatuses contracts.PayoutStatuses
+	Eligibility    contracts.Eligibility
+	Allocate       contracts.Allocator
+	Auditor        contracts.Auditor
+	Clock          contracts.Clock
+	IDs            contracts.IDGenerator
+	Log            *slog.Logger
+	Sessions       contracts.SessionVerifier
+	Responder      *httpx.Responder
+	Idempotency    contracts.Idempotency
 }
 
 type Module struct {
@@ -40,7 +42,7 @@ type Module struct {
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, incomes: d.Incomes,
-		rules: d.Rules, wallets: d.Wallets, beneficiaries: d.Beneficiaries, payouts: d.Payouts, eligibility: d.Eligibility,
+		rules: d.Rules, wallets: d.Wallets, beneficiaries: d.Beneficiaries, payouts: d.Payouts, statuses: d.PayoutStatuses, eligibility: d.Eligibility,
 		allocate: d.Allocate, auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}
 	return &Module{service: s, idem: d.Idempotency, handler: &Handler{service: s, sessions: d.Sessions, res: d.Responder}}
 }
@@ -49,6 +51,8 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(m.handler.sessions, m.handler.res)
 	mux.Handle("GET /v1/splits/run-now", authed(http.HandlerFunc(m.handler.handlePreview)))
 	mux.Handle("POST /v1/splits/run-now", authed(m.idem.Wrap(http.HandlerFunc(m.handler.handleRunNow))))
+	mux.Handle("GET /v1/splits", authed(http.HandlerFunc(m.handler.handleList)))
+	mux.Handle("GET /v1/splits/{id}", authed(http.HandlerFunc(m.handler.handleGet)))
 }
 
 // IncomeListener splits each new salary income as it arrives.

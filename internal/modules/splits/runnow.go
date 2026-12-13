@@ -93,7 +93,11 @@ func (s *Service) RunNow(ctx context.Context, userID uuid.UUID, req contracts.Ru
 			if err != nil {
 				return err
 			}
-			out.Runs = append(out.Runs, runResponse(r))
+			resp, err := s.response(ctx, r)
+			if err != nil {
+				return err
+			}
+			out.Runs = append(out.Runs, resp)
 		}
 		left, err := s.incomes.UnsplitIncomes(ctx, userID, 1)
 		out.More = len(left) > 0
@@ -103,32 +107,4 @@ func (s *Service) RunNow(ctx context.Context, userID uuid.UUID, req contracts.Ru
 		return contracts.RunNowResponse{}, err
 	}
 	return out, nil
-}
-
-func runResponse(r Run) contracts.SplitRunResponse {
-	out := contracts.SplitRunResponse{ID: r.ID, IncomeID: r.IncomeID, Trigger: string(r.Trigger), Status: string(r.Status),
-		Base: r.Base, Available: r.Available, ToWallets: r.ToWallets, ToBeneficiaries: r.ToBeneficiaries,
-		Remainder: r.Remainder, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
-		Items: make([]contracts.SplitItemResponse, len(r.Items))}
-	for i, it := range r.Items {
-		item := contracts.SplitItemResponse{ID: it.ID, Position: it.Position, RuleID: it.RuleID, RuleName: it.RuleName,
-			DestinationType: it.DestinationType, DestinationID: it.DestinationID, DestinationName: it.DestinationName,
-			Method: it.Method, Requested: it.Requested, Available: it.Available, Actual: it.Actual,
-			Status: string(it.Status), FailureReason: it.FailureReason}
-		if it.SkipReason != nil {
-			item.SkipReason = new(string(*it.SkipReason))
-		}
-		switch it.Status {
-		case ItemSuccessful:
-			out.Counts.Successful++
-		case ItemPending:
-			out.Counts.Pending++
-		case ItemFailed:
-			out.Counts.Failed++
-		case ItemSkipped:
-			out.Counts.Skipped++
-		}
-		out.Items[i] = item
-	}
-	return out
 }

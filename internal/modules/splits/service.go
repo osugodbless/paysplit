@@ -31,6 +31,7 @@ type Service struct {
 	wallets       contracts.Wallets
 	beneficiaries contracts.Beneficiaries
 	payouts       contracts.Payouts
+	statuses      contracts.PayoutStatuses
 	eligibility   contracts.Eligibility
 	allocate      contracts.Allocator
 	auditor       contracts.Auditor

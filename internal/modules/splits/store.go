@@ -37,6 +37,50 @@ func (s *store) runByIncome(ctx context.Context, incomeID uuid.UUID) (*Run, erro
 	return r, nil
 }
 
+// userRun returns the user's run with its items, or nil.
+func (s *store) userRun(ctx context.Context, userID, id uuid.UUID) (*Run, error) {
+	return s.run(ctx, `SELECT `+runColumns+` FROM splits.runs WHERE id = $1 AND user_id = $2`, id, userID)
+}
+
+// runSummary is a run in the history, with its items counted by status.
+type runSummary struct {
+	Run
+	successful, pending, failed, skipped int
+}
+
+// userRuns returns up to limit of the user's runs, newest first, after the
+// run before when it is set.
+func (s *store) userRuns(ctx context.Context, userID uuid.UUID, before *uuid.UUID, limit int) ([]runSummary, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT r.id, r.user_id, r.income_id, r.trigger, r.base, r.available, r.to_wallets, r.to_beneficiaries, r.remainder,
+		       r.journal_id, r.status, r.created_at, r.updated_at, c.successful, c.pending, c.failed, c.skipped
+		  FROM splits.runs r
+		 CROSS JOIN LATERAL (
+		       SELECT count(*) FILTER (WHERE i.status = 'successful') AS successful,
+		              count(*) FILTER (WHERE i.status = 'pending') AS pending,
+		              count(*) FILTER (WHERE i.status = 'failed') AS failed,
+		              count(*) FILTER (WHERE i.status = 'skipped') AS skipped
+		         FROM splits.run_items i WHERE i.run_id = r.id) c
+		 WHERE r.user_id = $1
+		   AND ($2::uuid IS NULL OR (r.created_at, r.id) <
+		        (SELECT b.created_at, b.id FROM splits.runs b WHERE b.id = $2 AND b.user_id = $1))
+		 ORDER BY r.created_at DESC, r.id DESC
+		 LIMIT $3`, userID, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("split runs: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (runSummary, error) {
+		var r runSummary
+		err := row.Scan(&r.ID, &r.UserID, &r.IncomeID, &r.Trigger, &r.Base, &r.Available, &r.ToWallets, &r.ToBeneficiaries,
+			&r.Remainder, &r.JournalID, &r.Status, &r.CreatedAt, &r.UpdatedAt, &r.successful, &r.pending, &r.failed, &r.skipped)
+		return r, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("split runs: %w", err)
+	}
+	return out, nil
+}
+
 // lockRunOfItem locks the run holding the item until the transaction ends
 // and returns it with its items, or nil.
 func (s *store) lockRunOfItem(ctx context.Context, itemID uuid.UUID) (*Run, error) {
@@ -44,10 +88,10 @@ func (s *store) lockRunOfItem(ctx context.Context, itemID uuid.UUID) (*Run, erro
 		WHERE id = (SELECT run_id FROM splits.run_items WHERE id = $1) FOR UPDATE`, itemID)
 }
 
-func (s *store) run(ctx context.Context, query string, arg any) (*Run, error) {
+func (s *store) run(ctx context.Context, query string, args ...any) (*Run, error) {
 	q := database.FromContext(ctx, s.db)
 	var r Run
-	err := q.QueryRow(ctx, query, arg).
+	err := q.QueryRow(ctx, query, args...).
 		Scan(&r.ID, &r.UserID, &r.IncomeID, &r.Trigger, &r.Base, &r.Available, &r.ToWallets, &r.ToBeneficiaries,
 			&r.Remainder, &r.JournalID, &r.Status, &r.CreatedAt, &r.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
