@@ -33,7 +33,19 @@ var templateText = map[contracts.NotificationType]message{
 	},
 	contracts.NotifyTransferFailed: {
 		"Transfer failed",
-		"{{naira .amount_kobo}} to {{.recipient}} could not be sent. No money left your account.",
+		"{{naira .amount_kobo}} to {{.recipient}} didn't go through: {{.reason}}. The money is back in your salary account.",
+	},
+	contracts.NotifyTransferRetrying: {
+		"Sending a transfer again",
+		"A transfer of {{naira .amount_kobo}} didn't reach the bank, so we're sending it again (attempt {{.attempt}} of {{.max_attempts}}). It can only be paid once.",
+	},
+	contracts.NotifySplitExecuted: {
+		"Your salary was split",
+		"{{naira .allocated_kobo}} of {{naira .base_kobo}} went to your wallets and beneficiaries, and {{naira .remainder_kobo}} stays in your salary account.{{if ne .pending \"0\"}} Your beneficiary transfers are on their way.{{end}}",
+	},
+	contracts.NotifySplitInsufficientFunds: {
+		"Some split rules were skipped",
+		"There wasn't enough left of {{naira .base_kobo}} for {{.rules}}, so nothing was paid to them. That money stays in your salary account.",
 	},
 	contracts.NotifyMonthlySummary: {
 		"Your {{.month}} summary",
