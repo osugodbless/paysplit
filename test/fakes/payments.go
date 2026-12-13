@@ -10,13 +10,16 @@ import (
 	"github.com/osugodbless/paysplit/internal/contracts"
 )
 
-var _ contracts.PaymentProvider = (*PaymentProvider)(nil)
+var (
+	_ contracts.PaymentProvider = (*PaymentProvider)(nil)
+	_ contracts.TransferSender  = (*PaymentProvider)(nil)
+)
 
 // PaymentProvider is an in-memory payment provider. Accounts maps
 // "bankCode/accountNumber" to the account name; anything else does not
 // resolve. Fail, if set, decides each call's error by operation name
 // ("ListBanks", "ResolveAccount", "CreateRecipient", "OpenDedicatedAccount",
-// "VerifyTransaction").
+// "VerifyTransaction", "InitiateTransfer").
 type PaymentProvider struct {
 	mu       sync.Mutex
 	Banks    []contracts.Bank
@@ -27,6 +30,7 @@ type PaymentProvider struct {
 	recipients   map[string]contracts.Recipient
 	dedicated    map[string]contracts.DedicatedAccount
 	payments     map[string]contracts.Transaction
+	transfers    []contracts.TransferInput
 	calls        []string
 }
 
@@ -183,4 +187,28 @@ func (p *PaymentProvider) ChargeTestPayin(_ context.Context, in contracts.TestPa
 	p.payments[in.Reference] = contracts.Transaction{Reference: in.Reference, ProviderID: int64(len(p.payments) + 1),
 		Status: contracts.TransactionSucceeded, Amount: in.Amount, Currency: "NGN", Channel: "bank", CustomerCode: code, PaidAt: &paid}
 	return contracts.TestPayinResult{Reference: in.Reference, Status: contracts.TransactionSucceeded}, nil
+}
+
+// InitiateTransfer accepts each new reference once, like the provider: a
+// repeated reference or an incomplete request is ErrTransferRejected.
+func (p *PaymentProvider) InitiateTransfer(_ context.Context, in contracts.TransferInput) (contracts.TransferResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("InitiateTransfer"); err != nil {
+		return contracts.TransferResult{}, err
+	}
+	if in.Amount <= 0 || in.RecipientCode == "" || in.Reference == "" ||
+		slices.ContainsFunc(p.transfers, func(t contracts.TransferInput) bool { return t.Reference == in.Reference }) {
+		return contracts.TransferResult{}, contracts.ErrTransferRejected
+	}
+	p.transfers = append(p.transfers, in)
+	return contracts.TransferResult{Reference: in.Reference, TransferCode: fmt.Sprintf("TRF_fake%d", len(p.transfers)),
+		Status: "success"}, nil
+}
+
+// Transfers lists the transfers accepted, oldest first.
+func (p *PaymentProvider) Transfers() []contracts.TransferInput {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.transfers)
 }
