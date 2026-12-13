@@ -376,8 +376,11 @@ func TestAnIncomeSplitsOnce(t *testing.T) {
 	if err := errors.Join(errs...); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := e.svc.Run(t.Context(), u.id, in, TriggerManual); err != nil || again.ID != runs[0].ID {
+	if again, err := e.svc.Run(t.Context(), u.id, in, TriggerAutomatic); err != nil || again.ID != runs[0].ID {
 		t.Errorf("run again: %+v %v", again.ID, err)
+	}
+	if _, err := e.svc.Run(t.Context(), u.id, in, TriggerManual); !errors.Is(err, contracts.ErrIncomeAlreadySplit) {
+		t.Errorf("run again by hand: %v", err)
 	}
 	for i, r := range runs {
 		if r.ID != runs[0].ID || len(r.Items) != 2 {

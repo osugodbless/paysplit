@@ -62,7 +62,8 @@ func (s *Service) OnIncomeReceived(ctx context.Context, in contracts.SalaryIncom
 // nothing. Percentages are of the income; the run spends at most the
 // income, and never more than the salary account holds. Wallets are paid
 // at once; beneficiary money moves to the user's payout hold until its
-// transfer settles. An income already split returns its run.
+// transfer settles. An income already split returns its run, or to a
+// manual run ErrIncomeAlreadySplit.
 func (s *Service) Run(ctx context.Context, userID, incomeID uuid.UUID, trigger Trigger) (Run, error) {
 	var out Run
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
@@ -72,6 +73,9 @@ func (s *Service) Run(ctx context.Context, userID, incomeID uuid.UUID, trigger T
 		if done, err := s.store.runByIncome(ctx, incomeID); err != nil || done != nil {
 			if done != nil && done.UserID != userID {
 				return contracts.ErrSalaryIncomeNotFound
+			}
+			if done != nil && trigger == TriggerManual {
+				return contracts.ErrIncomeAlreadySplit
 			}
 			if done != nil {
 				out = *done
