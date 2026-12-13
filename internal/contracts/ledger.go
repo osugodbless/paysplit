@@ -25,6 +25,8 @@ type Ledger interface {
 	// Reverse posts the opposite of a journal under a new reference. A
 	// journal is reversed at most once: ErrJournalAlreadyReversed.
 	Reverse(ctx context.Context, journalID uuid.UUID, reference, description string) (Journal, error)
+	// Journal returns a journal with its entries, or ErrJournalNotFound.
+	Journal(ctx context.Context, id uuid.UUID) (Journal, error)
 	// Entries lists an account's entries, newest first, before the cursor
 	// entry when one is given.
 	Entries(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]LedgerEntry, error)

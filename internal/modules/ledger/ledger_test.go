@@ -118,6 +118,18 @@ func TestPostMovesMoney(t *testing.T) {
 		got[0].Balance != 349_999 || got[1].Balance != 500_000 || got[0].JournalDescription != "Rent" {
 		t.Errorf("entries: %+v, %v", got, err)
 	}
+	read, err := f.ledger.Journal(t.Context(), j.ID)
+	if err != nil || read.ID != j.ID || read.Reference != "alloc:1" || len(read.Entries) != 2 || read.Metadata["rule"] != "r1" {
+		t.Errorf("journal read back: %+v, %v", read, err)
+	}
+	for _, e := range read.Entries {
+		if (e.AccountID == wallet.ID) != (e.Amount == 150_001) {
+			t.Errorf("entry %+v", e)
+		}
+	}
+	if _, err := f.ledger.Journal(t.Context(), uuid.New()); !errors.Is(err, contracts.ErrJournalNotFound) {
+		t.Errorf("unknown journal: %v", err)
+	}
 	page, err := f.ledger.Entries(t.Context(), salary.ID, &got[0].ID, 10)
 	if err != nil || len(page) != 1 || page[0].ID != got[1].ID {
 		t.Errorf("second page: %+v, %v", page, err)

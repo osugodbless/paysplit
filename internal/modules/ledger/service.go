@@ -201,6 +201,10 @@ func (s *Service) Reverse(ctx context.Context, journalID uuid.UUID, reference, d
 	return out, nil
 }
 
+func (s *Service) Journal(ctx context.Context, id uuid.UUID) (contracts.Journal, error) {
+	return s.store.journal(ctx, "id", id)
+}
+
 func (s *Service) Entries(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]contracts.LedgerEntry, error) {
 	if limit < 1 || limit > maxEntryPage {
 		limit = maxEntryPage
