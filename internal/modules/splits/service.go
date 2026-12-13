@@ -32,6 +32,7 @@ type Service struct {
 	beneficiaries contracts.Beneficiaries
 	payouts       contracts.Payouts
 	statuses      contracts.PayoutStatuses
+	notifier      contracts.Notifier
 	eligibility   contracts.Eligibility
 	allocate      contracts.Allocator
 	auditor       contracts.Auditor
@@ -178,6 +179,9 @@ func (s *Service) execute(ctx context.Context, in contracts.SplitIncome, balance
 		}
 	}
 	if err := s.incomes.MarkSplit(ctx, r.IncomeID); err != nil {
+		return Run{}, err
+	}
+	if err := s.noticeRun(ctx, r); err != nil {
 		return Run{}, err
 	}
 	return r, s.audit(ctx, r)

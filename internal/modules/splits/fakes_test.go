@@ -264,3 +264,42 @@ func (p *payouts) LatestPayouts(_ context.Context, itemIDs []uuid.UUID) (map[uui
 	}
 	return out, nil
 }
+
+// notices records every Notify call, repeats included, so a test sees the
+// service asking twice; the real notifier would drop the repeat.
+type notices struct {
+	mu   sync.Mutex
+	sent []contracts.Notification
+	err  error
+}
+
+func (n *notices) Notify(_ context.Context, note contracts.Notification) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.err != nil {
+		return n.err
+	}
+	n.sent = append(n.sent, note)
+	return nil
+}
+
+// of returns the notices sent to u, oldest first.
+func (n *notices) of(u uuid.UUID) []contracts.Notification {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var out []contracts.Notification
+	for _, s := range n.sent {
+		if s.UserID == u {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func types(ns []contracts.Notification) []contracts.NotificationType {
+	out := make([]contracts.NotificationType, len(ns))
+	for i, n := range ns {
+		out[i] = n.Type
+	}
+	return out
+}
