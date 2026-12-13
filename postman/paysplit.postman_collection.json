@@ -8355,6 +8355,143 @@
           ]
         },
         {
+          "name": "Reconcile uncertain transfers",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/transfers/reconcile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "transfers",
+                "reconcile"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Runs one reconciling pass now, as the background reconciler does every 30 seconds: up to 5 beneficiary transfers due a check (sending, submitted or unknown) are verified with Paystack. settled: paid, failed or reversed and settled on the ledger. waiting: still in progress, checked again later. retried: Paystack has no record 10 minutes after sending, so it is sent again under a new reference. released: never sent after 3 attempts; the money went back to the salary account. errors: Paystack couldn't be reached; checked again later. mismatches: Paystack's amount or status disagrees with PaySplit's record; nothing changes and it is recorded for a person to look at. Amounts are kobo. Safe to call again: a transfer is never sent twice."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 one settled, one mismatch",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/transfers/reconcile",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "transfers",
+                    "reconcile"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"checked\": 2,\n    \"settled\": 1,\n    \"waiting\": 0,\n    \"retried\": 0,\n    \"released\": 0,\n    \"errors\": 0,\n    \"mismatches\": [\n      {\n        \"transfer_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n        \"kind\": \"status\",\n        \"local_status\": \"submitted\",\n        \"provider_status\": \"not_found\",\n        \"local_amount\": 500000,\n        \"provider_amount\": null\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "403 admin_required",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/transfers/reconcile",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "transfers",
+                    "reconcile"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"admin_required\",\n    \"message\": \"this needs an admin account\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Change the admin password",
           "request": {
             "method": "POST",
