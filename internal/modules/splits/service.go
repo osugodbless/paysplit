@@ -228,7 +228,7 @@ func (s *Service) item(ctx context.Context, r Run, i int, rule contracts.RuleRes
 				reason = payoutReason
 			}
 			it.payout = &contracts.PayoutRequest{UserID: r.UserID, RunID: r.ID, ItemID: it.ID, BeneficiaryID: b.ID,
-				RecipientCode: b.RecipientCode, Amount: a.Amount, Reason: reason}
+				BeneficiaryName: b.Name, Category: b.Category, RecipientCode: b.RecipientCode, Amount: a.Amount, Reason: reason}
 		}
 	default:
 		return Item{}, nil, fmt.Errorf("rule %s pays an unknown destination %q", rule.ID, rule.Destination.Type)

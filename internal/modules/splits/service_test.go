@@ -105,7 +105,7 @@ func (e *env) wallet(u user, name string) (uuid.UUID, uuid.UUID) {
 func (e *env) beneficiary(u user, name string) uuid.UUID {
 	id := uuid.Must(uuid.NewV7())
 	e.dests.mu.Lock()
-	e.dests.benefs[id] = contracts.Beneficiary{ID: id, UserID: u.id, Name: name, RecipientCode: "RCP_" + name}
+	e.dests.benefs[id] = contracts.Beneficiary{ID: id, UserID: u.id, Name: name, Category: "family", RecipientCode: "RCP_" + name}
 	e.dests.mu.Unlock()
 	return id
 }
