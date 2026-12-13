@@ -259,6 +259,17 @@ A notice is written in the same transaction as the change it reports and is keye
 - Transaction detail view with receipts for supported completed transactions
 - Download account statements in CSV or PDF
 
+#### Dashboard
+
+- `GET /v1/dashboard` summarises your money in one read: the salary account (details and balance), every wallet and their total, the salary left, and the five newest transactions
+- Totals cover one calendar month in Lagos time, this month unless you pass `month=YYYY-MM`; the response labels the period (`December 2026`, first and last day)
+- `salary_received` counts only salary that arrived. Wallet allocations and beneficiary transfers move money you already received and are never counted as income
+- `total_allocated` is wallet allocations plus beneficiary transfers Paystack confirmed. Transfers still waiting are shown apart in `pending_transfers` (from any month) and never counted as allocated; failed and reversed ones are not counted
+- `expected.salary_date` comes from the salary day on your profile, and `expected.split_date` is the same day once you are verified, have an active salary account and an active rule (salary is split as it arrives). Both are estimates, not confirmed payments
+- `run_now.available` is true when salary waits to be split and Run Now can split it: you are verified, have an active rule and money in the salary account
+- `prompts` lists the steps still to take, most important first: complete your profile, verify your identity, open the salary account, set your salary day, create a split rule, or use Run Now
+- Balances, totals and wallets are read in one read-only snapshot of the database, so they describe the same moment
+
 #### Transaction History
 
 - `GET /v1/transactions` lists every money movement newest first, 20 a page (`limit` 1 to 100, pass `next_before` as `before` for the next page): salary received, wallet allocations and beneficiary transfers
