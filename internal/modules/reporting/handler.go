@@ -1,0 +1,120 @@
+package reporting
+
+import (
+	"net/http"
+	"strconv"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
+	"github.com/osugodbless/paysplit/internal/platform/validator"
+)
+
+// lagos is the time zone date filters are read in.
+var lagos = time.FixedZone("WAT", 60*60)
+
+type Handler struct {
+	service  *Service
+	sessions contracts.SessionVerifier
+	res      *httpx.Responder
+}
+
+// handleList godoc
+//
+//	@Summary		List transactions
+//	@ID				listTransactions
+//	@Description	The caller's money movements in one list, newest first: salary received, wallet allocations and beneficiary transfers. Each shows its reference, description, type, category, source, destination, when it happened, amount (kobo: 2000000 is ₦20,000.00) and status.
+//	@Description	status is pending while a beneficiary transfer settles, retrying while one that never reached the bank is sent again (its reference is the latest attempt's), then successful, failed or reversed. Failed and reversed transfers stay listed. A repeated provider event never adds a row.
+//	@Description	Filters combine: type, status, destination_id (a wallet or beneficiary), from and to (dates in Lagos time, both inclusive) and search (part of a reference or description, ignoring case). Pass next_before as before for the next page.
+//	@Tags			transactions
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			type			query		string	false	"Transaction type"						Enums(salary_received, wallet_allocation, beneficiary_transfer)
+//	@Param			status			query		string	false	"Status"								Enums(pending, retrying, successful, failed, reversed)
+//	@Param			destination_id	query		string	false	"Wallet or beneficiary id"				format(uuid)
+//	@Param			from			query		string	false	"First day, YYYY-MM-DD in Lagos time"	format(date)
+//	@Param			to				query		string	false	"Last day, YYYY-MM-DD in Lagos time"	format(date)
+//	@Param			search			query		string	false	"Part of a reference or description, 1 to 100 characters"
+//	@Param			before			query		string	false	"Transaction id from next_before"	format(uuid)
+//	@Param			limit			query		int		false	"Page size, 1 to 100"				minimum(1)	maximum(100)	default(20)
+//	@Success		200				{object}	httpx.Envelope[contracts.TransactionListResponse]
+//	@Failure		400				{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
+//	@Failure		401				{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500				{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503				{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/transactions [get]
+func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
+	f, errs := parseFilter(r)
+	if errs != nil {
+		h.res.Error(w, r, validator.NewValidatorError(errs))
+		return
+	}
+	p, _ := httpx.PrincipalFrom(r.Context())
+	out, err := h.service.List(r.Context(), p.UserID, f)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}
+
+func parseFilter(r *http.Request) (contracts.TransactionFilter, map[string]string) {
+	q := r.URL.Query()
+	v := validator.NewValidator()
+	f := contracts.TransactionFilter{Limit: defaultPage}
+	if raw := q.Get("type"); raw != "" {
+		f.Type = contracts.TransactionType(raw)
+		v.Check(types[f.Type], "type", "type must be salary_received, wallet_allocation or beneficiary_transfer")
+	}
+	if raw := q.Get("status"); raw != "" {
+		f.Status = contracts.TransactionStatus(raw)
+		v.Check(statuses[f.Status], "status", "status must be pending, retrying, successful, failed or reversed")
+	}
+	f.DestinationID = parseID(v, q.Get("destination_id"), "destination_id", "destination_id must be a wallet or beneficiary id")
+	f.Before = parseID(v, q.Get("before"), "before", "before must be a transaction id from next_before")
+	f.From = parseDay(v, q.Get("from"), "from", 0)
+	f.To = parseDay(v, q.Get("to"), "to", 1)
+	if f.From != nil && f.To != nil {
+		v.Check(f.From.Before(*f.To), "to", "to must be on or after from")
+	}
+	if raw := q.Get("search"); q.Has("search") {
+		v.Check(raw != "" && utf8.RuneCountInString(raw) <= maxSearch && utf8.ValidString(raw), "search",
+			"search must be 1 to 100 characters")
+		f.Search = raw
+	}
+	if raw := q.Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		v.Check(err == nil && n >= 1 && n <= maxPage, "limit", "limit must be a whole number from 1 to 100")
+		f.Limit = n
+	}
+	if !v.Valid() {
+		return f, v.Errors
+	}
+	return f, nil
+}
+
+func parseID(v *validator.Validator, raw, field, msg string) *uuid.UUID {
+	if raw == "" {
+		return nil
+	}
+	id, err := uuid.Parse(raw)
+	v.Check(err == nil, field, msg)
+	return &id
+}
+
+// parseDay reads a Lagos date and returns its start, plus days.
+func parseDay(v *validator.Validator, raw, field string, days int) *time.Time {
+	if raw == "" {
+		return nil
+	}
+	d, err := time.ParseInLocation(time.DateOnly, raw, lagos)
+	v.Check(err == nil, field, field+" must be a date, YYYY-MM-DD")
+	if err != nil {
+		return nil
+	}
+	t := d.AddDate(0, 0, days)
+	return &t
+}

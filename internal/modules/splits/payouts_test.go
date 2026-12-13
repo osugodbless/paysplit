@@ -30,8 +30,8 @@ func TestRunQueuesEachHeldPayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []contracts.PayoutRequest{
-		{UserID: u.id, RunID: r.ID, ItemID: r.Items[0].ID, BeneficiaryID: mum, RecipientCode: "RCP_Mum", Amount: 3_000, Reason: "Salary split"},
-		{UserID: u.id, RunID: r.ID, ItemID: r.Items[1].ID, BeneficiaryID: dad, RecipientCode: "RCP_Dad", Amount: 5_000, Reason: "Upkeep"},
+		{UserID: u.id, RunID: r.ID, ItemID: r.Items[0].ID, BeneficiaryID: mum, BeneficiaryName: "Mum", Category: "family", RecipientCode: "RCP_Mum", Amount: 3_000, Reason: "Salary split"},
+		{UserID: u.id, RunID: r.ID, ItemID: r.Items[1].ID, BeneficiaryID: dad, BeneficiaryName: "Dad", Category: "family", RecipientCode: "RCP_Dad", Amount: 5_000, Reason: "Upkeep"},
 	}
 	if got := e.payouts.queued(); !slices.Equal(got, want) {
 		t.Errorf("queued %+v", got)

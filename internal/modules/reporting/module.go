@@ -1,0 +1,37 @@
+// Package reporting keeps the transaction history: one row per money
+// movement, written by the module that owns it, read by the user.
+package reporting
+
+import (
+	"net/http"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/database"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
+)
+
+type Deps struct {
+	DB        database.Querier
+	Clock     contracts.Clock
+	IDs       contracts.IDGenerator
+	Sessions  contracts.SessionVerifier
+	Responder *httpx.Responder
+}
+
+type Module struct {
+	service *Service
+	handler *Handler
+}
+
+func New(d Deps) *Module {
+	s := &Service{store: &store{db: d.DB}, clock: d.Clock, ids: d.IDs}
+	return &Module{service: s, handler: &Handler{service: s, sessions: d.Sessions, res: d.Responder}}
+}
+
+func (m *Module) RegisterRoutes(mux httpx.Routes) {
+	authed := httpx.RequireAuth(m.handler.sessions, m.handler.res)
+	mux.Handle("GET /v1/transactions", authed(http.HandlerFunc(m.handler.handleList)))
+}
+
+// Recorder writes the history for the modules that move money.
+func (m *Module) Recorder() contracts.TransactionRecorder { return m.service }

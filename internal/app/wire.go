@@ -18,6 +18,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
 	"github.com/osugodbless/paysplit/internal/modules/payins"
+	"github.com/osugodbless/paysplit/internal/modules/reporting"
 	"github.com/osugodbless/paysplit/internal/modules/rules"
 	"github.com/osugodbless/paysplit/internal/modules/salary"
 	"github.com/osugodbless/paysplit/internal/modules/splits"
@@ -64,6 +65,11 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		DB: pool, UoW: uow, Clock: clk, IDs: ids, Responder: responder, Log: logger,
 	})
 
+	// Modules that move money write the transaction history as they do.
+	history := reporting.New(reporting.Deps{
+		DB: pool, Clock: clk, IDs: ids, Sessions: accounts.SessionVerifier(), Responder: responder,
+	})
+
 	books := ledger.New(ledger.Deps{DB: pool, UoW: uow, Clock: clk, IDs: ids}).Ledger()
 	wallets := wallet.New(wallet.Deps{
 		DB: pool, UoW: uow, Ledger: books, Auditor: auditor, Clock: clk, IDs: ids,
@@ -105,8 +111,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 
 	salaries := salary.New(salary.Deps{
 		DB: pool, UoW: uow, Ledger: books, Payments: payments, Eligibility: verification.Eligibility(),
-		Profiles: accounts.Profiles(), Auditor: auditor, Notifier: notifications.Notifier(), Clock: clk, IDs: ids,
-		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
+		Profiles: accounts.Profiles(), Auditor: auditor, Notifier: notifications.Notifier(), History: history.Recorder(),
+		Clock: clk, IDs: ids, Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})
 	verification.AddApprovalListener(salaries.ApprovalListener())
 	sender, ok := payments.(contracts.TransferSender)
@@ -119,15 +125,15 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	}
 	payouts := transfers.New(transfers.Deps{
 		DB: pool, UoW: uow, Sender: sender, Verifier: verifier, Eligibility: verification.Eligibility(), Auditor: auditor,
-		Notifier: notifications.Notifier(), Clock: clk, IDs: ids, Log: logger, Sessions: accounts.SessionVerifier(),
-		Responder: responder,
+		Notifier: notifications.Notifier(), History: history.Recorder(), Clock: clk, IDs: ids, Log: logger,
+		Sessions: accounts.SessionVerifier(), Responder: responder,
 	})
 	// Each new income is split by the user's active rules once it commits;
 	// beneficiary shares are queued as transfers in the same transaction.
 	splitRuns := splits.New(splits.Deps{
 		DB: pool, UoW: uow, Ledger: books, Incomes: salaries.Incomes(), Rules: splitRules.Locker(),
 		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Payouts: payouts.Payouts(), PayoutStatuses: payouts.PayoutStatuses(), Notifier: notifications.Notifier(),
-		Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
+		History: history.Recorder(), Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
 		Sessions: accounts.SessionVerifier(), Responder: responder, Idempotency: keys.Middleware(),
 	})
 	salaries.AddIncomeListener(splitRuns.IncomeListener())
@@ -164,8 +170,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	})
 
 	return wired{
-		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, splitRuns, testPayins, payouts, hooks,
-			notifications.Inbox(accounts.SessionVerifier(), responder)},
+		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, splitRuns, testPayins, payouts,
+			history, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
 			payouts.Worker().Run, payouts.Reconciler().Run},
 	}, nil

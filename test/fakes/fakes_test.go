@@ -472,3 +472,24 @@ func TestChargeTestPayin(t *testing.T) {
 		t.Errorf("a declined charge was recorded: %v", err)
 	}
 }
+
+func TestHistory(t *testing.T) {
+	t.Parallel()
+	h := &fakes.History{}
+	id := uuid.New()
+	e := contracts.HistoryEntry{Source: contracts.SourceSplitItem, SourceID: id, Status: contracts.TransactionPending, Reference: "a"}
+	for range 2 {
+		if err := h.Record(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range []contracts.TransactionStatus{contracts.TransactionRetrying, contracts.TransactionSuccessful,
+		contracts.TransactionFailed, contracts.TransactionReversed, contracts.TransactionPending} {
+		if err := h.Progress(t.Context(), e.Source, id, s, "b"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := h.Entries(); len(got) != 1 || got[0].Status != contracts.TransactionReversed || got[0].Reference != "b" {
+		t.Errorf("entries %+v", got)
+	}
+}

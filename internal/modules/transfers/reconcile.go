@@ -160,7 +160,10 @@ func (s *Service) notFound(ctx context.Context, t Transfer) (outcome, *contracts
 			}
 			s.log.WarnContext(ctx, "transfer never sent, payout returned", "transfer_id", cur.ID, "item_id", cur.ItemID,
 				"attempts", cur.Attempt)
-			return s.outcomes.PayoutFailed(ctx, cur.ItemID, contracts.PayoutNotSent)
+			if err := s.outcomes.PayoutFailed(ctx, cur.ItemID, contracts.PayoutNotSent); err != nil {
+				return err
+			}
+			return s.progress(ctx, *cur, contracts.TransactionFailed, "")
 		}
 		o = outcomeRetried
 		id, err := s.ids()
@@ -178,6 +181,9 @@ func (s *Service) notFound(ctx context.Context, t Transfer) (outcome, *contracts
 		}
 		s.log.InfoContext(ctx, "transfer never sent, retrying", "transfer_id", cur.ID, "item_id", cur.ItemID,
 			"next_attempt", cur.Attempt+1)
+		if err := s.progress(ctx, next, contracts.TransactionRetrying, next.Reference); err != nil {
+			return err
+		}
 		return s.noticeRetry(ctx, next.UserID, cur.ItemID, cur.Amount, cur.Attempt+1)
 	})
 	if err != nil {

@@ -44,6 +44,7 @@ type Service struct {
 	outcomes    contracts.PayoutOutcomes
 	auditor     contracts.Auditor
 	notifier    contracts.Notifier
+	history     contracts.TransactionRecorder
 	clock       contracts.Clock
 	ids         contracts.IDGenerator
 	log         *slog.Logger
@@ -60,10 +61,29 @@ func (s *Service) Queue(ctx context.Context, in contracts.PayoutRequest) error {
 		return fmt.Errorf("transfer id: %w", err)
 	}
 	now := s.now()
-	_, err = s.store.insertQueued(ctx, Transfer{ID: id, UserID: in.UserID, RunID: in.RunID, ItemID: in.ItemID,
+	added, err := s.store.insertQueued(ctx, Transfer{ID: id, UserID: in.UserID, RunID: in.RunID, ItemID: in.ItemID,
 		BeneficiaryID: in.BeneficiaryID, RecipientCode: in.RecipientCode, Amount: in.Amount, Reason: in.Reason,
 		Reference: id.String(), CreatedAt: now}, now)
-	return err
+	if err != nil || !added {
+		return err
+	}
+	dest := in.BeneficiaryID
+	if err := s.history.Record(ctx, contracts.HistoryEntry{UserID: in.UserID, Source: contracts.SourceSplitItem,
+		SourceID: in.ItemID, Type: contracts.TransactionBeneficiaryTransfer, Status: contracts.TransactionPending,
+		Amount: in.Amount, Reference: id.String(), Description: "Transfer to " + in.BeneficiaryName, Category: in.Category,
+		SourceName: "Salary account", DestinationType: contracts.DestinationBeneficiary, DestinationID: &dest,
+		DestinationName: in.BeneficiaryName, OccurredAt: now}); err != nil {
+		return fmt.Errorf("record transfer: %w", err)
+	}
+	return nil
+}
+
+// progress moves the item's history row to the transfer's status.
+func (s *Service) progress(ctx context.Context, t Transfer, status contracts.TransactionStatus, reference string) error {
+	if err := s.history.Progress(ctx, contracts.SourceSplitItem, t.ItemID, status, reference); err != nil {
+		return fmt.Errorf("transfer history: %w", err)
+	}
+	return nil
 }
 
 // sendNext sends the oldest queued transfer. It reports false when none
@@ -171,6 +191,9 @@ func (s *Service) fail(ctx context.Context, t *Transfer, from Status, reason con
 		return errors.New("transfers: no payout outcomes are set")
 	}
 	if err := s.outcomes.PayoutFailed(ctx, t.ItemID, reason); err != nil {
+		return err
+	}
+	if err := s.progress(ctx, *t, contracts.TransactionFailed, ""); err != nil {
 		return err
 	}
 	s.log.InfoContext(ctx, "transfer failed", "transfer_id", t.ID, "item_id", t.ItemID, "reason", reason)

@@ -94,6 +94,12 @@ func TestOutcomeEvents(t *testing.T) {
 			if a := e.actions()[1:]; !slices.Equal(a, tt.audits) {
 				t.Errorf("audit %v", a)
 			}
+			want := map[Status]contracts.TransactionStatus{StatusSuccessful: contracts.TransactionSuccessful,
+				StatusFailed: contracts.TransactionFailed, StatusReversed: contracts.TransactionReversed,
+				StatusSubmitted: contracts.TransactionPending}[tt.want]
+			if h := e.history.Entries(); len(h) != 1 || h[0].Status != want || h[0].Reference != tr.Reference {
+				t.Errorf("history %+v, want %s", h, want)
+			}
 		})
 	}
 }

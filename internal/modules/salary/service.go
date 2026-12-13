@@ -36,6 +36,7 @@ type Service struct {
 	profiles    contracts.ProfileSource
 	auditor     contracts.Auditor
 	notifier    contracts.Notifier
+	history     contracts.TransactionRecorder
 	clock       contracts.Clock
 	ids         contracts.IDGenerator
 	log         *slog.Logger

@@ -43,6 +43,7 @@ func event(ref string) contracts.WebhookEvent {
 }
 
 type incomeRow struct {
+	id      uuid.UUID
 	userID  uuid.UUID
 	amount  int64
 	channel string
@@ -53,7 +54,7 @@ type incomeRow struct {
 
 func (e *env) incomes() []incomeRow {
 	e.t.Helper()
-	rows, err := e.pool.Query(e.t.Context(), `SELECT user_id, amount, channel, split_status, paid_at, journal_id FROM salary.incomes ORDER BY created_at`)
+	rows, err := e.pool.Query(e.t.Context(), `SELECT id, user_id, amount, channel, split_status, paid_at, journal_id FROM salary.incomes ORDER BY created_at`)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func (e *env) incomes() []incomeRow {
 	var out []incomeRow
 	for rows.Next() {
 		var r incomeRow
-		if err := rows.Scan(&r.userID, &r.amount, &r.channel, &r.status, &r.paidAt, &r.journal); err != nil {
+		if err := rows.Scan(&r.id, &r.userID, &r.amount, &r.channel, &r.status, &r.paidAt, &r.journal); err != nil {
 			e.t.Fatal(err)
 		}
 		out = append(out, r)
@@ -113,6 +114,13 @@ func TestPayinIsRecorded(t *testing.T) {
 		sent[0].EventKey != "T685312322670591" || sent[0].Data["amount_kobo"] != "50000001" {
 		t.Errorf("notifications %+v", sent)
 	}
+	h := e.history.Entries()
+	if len(h) != 1 || h[0].UserID != u || h[0].Source != contracts.SourceSalaryIncome || h[0].SourceID != got[0].id ||
+		h[0].Type != contracts.TransactionSalaryReceived || h[0].Status != contracts.TransactionSuccessful ||
+		h[0].Amount != 50000001 || h[0].Reference != "T685312322670591" || !h[0].OccurredAt.Equal(paidAt) ||
+		h[0].DestinationType != contracts.DestinationSalaryAccount || h[0].DestinationID != nil {
+		t.Errorf("history %+v", h)
+	}
 	var audited bool
 	for _, ev := range e.auditor.Events() {
 		if ev.Action == "salary.received" {
@@ -157,6 +165,9 @@ func TestDuplicatePayinsRecordOnce(t *testing.T) {
 	}
 	if n := len(e.notifier.Sent()); n != 2 {
 		t.Errorf("%d notifications", n)
+	}
+	if n := len(e.history.Entries()); n != 2 {
+		t.Errorf("%d history entries", n)
 	}
 }
 
@@ -243,6 +254,11 @@ func TestAFailedPayinLeavesNoIncome(t *testing.T) {
 		t.Fatal("income kept after the notice failed")
 	}
 	e.notifier.Err = nil
+	e.history.Err = fmt.Errorf("history down")
+	if err := e.svc.HandleWebhook(t.Context(), event("ref-n")); err == nil || len(e.incomes()) != 0 {
+		t.Fatalf("income kept after the history failed: %v", err)
+	}
+	e.history.Err = nil
 	if err := e.svc.HandleWebhook(t.Context(), event("ref-n")); err != nil {
 		t.Fatal(err)
 	}

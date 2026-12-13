@@ -1447,6 +1447,117 @@ definitions:
         example: Bearer
         type: string
     type: object
+  contracts.TransactionDestination:
+    enum:
+    - salary_account
+    - wallet
+    - beneficiary
+    type: string
+    x-enum-varnames:
+    - DestinationSalaryAccount
+    - DestinationWallet
+    - DestinationBeneficiary
+  contracts.TransactionListResponse:
+    properties:
+      next_before:
+        description: NextBefore fetches the next, older page; null on the last page.
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20
+        type: string
+        x-nullable: true
+      transactions:
+        items:
+          $ref: '#/definitions/contracts.TransactionResponse'
+        type: array
+    type: object
+  contracts.TransactionResponse:
+    properties:
+      amount:
+        description: 'Kobo: 2000000 is ₦20,000.00.'
+        example: 2000000
+        type: integer
+      category:
+        description: Category of the wallet or beneficiary; null for salary.
+        example: family
+        type: string
+        x-nullable: true
+      description:
+        example: Transfer to Mum
+        type: string
+      destination:
+        example: Mum
+        type: string
+      destination_id:
+        description: DestinationID is the wallet or beneficiary; null for the salary
+          account.
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90
+        type: string
+        x-nullable: true
+      destination_type:
+        allOf:
+        - $ref: '#/definitions/contracts.TransactionDestination'
+        enum:
+        - salary_account
+        - wallet
+        - beneficiary
+        example: beneficiary
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20
+        type: string
+      occurred_at:
+        example: "2026-12-13T09:00:00Z"
+        type: string
+      reference:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1
+        type: string
+      source:
+        example: Salary account
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.TransactionStatus'
+        enum:
+        - pending
+        - retrying
+        - successful
+        - failed
+        - reversed
+        example: successful
+      type:
+        allOf:
+        - $ref: '#/definitions/contracts.TransactionType'
+        enum:
+        - salary_received
+        - wallet_allocation
+        - beneficiary_transfer
+        example: beneficiary_transfer
+      updated_at:
+        example: "2026-12-13T09:00:05Z"
+        type: string
+    type: object
+  contracts.TransactionStatus:
+    enum:
+    - pending
+    - retrying
+    - successful
+    - failed
+    - reversed
+    type: string
+    x-enum-varnames:
+    - TransactionPending
+    - TransactionRetrying
+    - TransactionSuccessful
+    - TransactionFailed
+    - TransactionReversed
+  contracts.TransactionType:
+    enum:
+    - salary_received
+    - wallet_allocation
+    - beneficiary_transfer
+    type: string
+    x-enum-varnames:
+    - TransactionSalaryReceived
+    - TransactionWalletAllocation
+    - TransactionBeneficiaryTransfer
   contracts.TransferMismatch:
     properties:
       kind:
@@ -1907,6 +2018,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.TokenResponse'
+    type: object
+  httpx.Envelope-contracts_TransactionListResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.TransactionListResponse'
     type: object
   httpx.Envelope-contracts_WalletActivityResponse:
     properties:
@@ -4507,6 +4623,91 @@ paths:
       summary: Run Now
       tags:
       - splits
+  /v1/transactions:
+    get:
+      description: |-
+        The caller's money movements in one list, newest first: salary received, wallet allocations and beneficiary transfers. Each shows its reference, description, type, category, source, destination, when it happened, amount (kobo: 2000000 is ₦20,000.00) and status.
+        status is pending while a beneficiary transfer settles, retrying while one that never reached the bank is sent again (its reference is the latest attempt's), then successful, failed or reversed. Failed and reversed transfers stay listed. A repeated provider event never adds a row.
+        Filters combine: type, status, destination_id (a wallet or beneficiary), from and to (dates in Lagos time, both inclusive) and search (part of a reference or description, ignoring case). Pass next_before as before for the next page.
+      operationId: listTransactions
+      parameters:
+      - description: Transaction type
+        enum:
+        - salary_received
+        - wallet_allocation
+        - beneficiary_transfer
+        in: query
+        name: type
+        type: string
+      - description: Status
+        enum:
+        - pending
+        - retrying
+        - successful
+        - failed
+        - reversed
+        in: query
+        name: status
+        type: string
+      - description: Wallet or beneficiary id
+        format: uuid
+        in: query
+        name: destination_id
+        type: string
+      - description: First day, YYYY-MM-DD in Lagos time
+        format: date
+        in: query
+        name: from
+        type: string
+      - description: Last day, YYYY-MM-DD in Lagos time
+        format: date
+        in: query
+        name: to
+        type: string
+      - description: Part of a reference or description, 1 to 100 characters
+        in: query
+        name: search
+        type: string
+      - description: Transaction id from next_before
+        format: uuid
+        in: query
+        name: before
+        type: string
+      - default: 20
+        description: Page size, 1 to 100
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_TransactionListResponse'
+        "400":
+          description: invalid_input (see fields)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List transactions
+      tags:
+      - transactions
   /v1/wallets:
     get:
       description: The caller's wallets, oldest first, with balances in kobo from
