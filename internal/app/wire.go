@@ -113,8 +113,12 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	if payments != nil && !ok {
 		return wired{}, fmt.Errorf("wire transfers: the payment provider can't send transfers")
 	}
+	verifier, ok := payments.(contracts.TransferVerifier)
+	if payments != nil && !ok {
+		return wired{}, fmt.Errorf("wire transfers: the payment provider can't verify transfers")
+	}
 	payouts := transfers.New(transfers.Deps{
-		DB: pool, UoW: uow, Sender: sender, Eligibility: verification.Eligibility(), Auditor: auditor,
+		DB: pool, UoW: uow, Sender: sender, Verifier: verifier, Eligibility: verification.Eligibility(), Auditor: auditor,
 		Clock: clk, IDs: ids, Log: logger,
 	})
 	// Each new income is split by the user's active rules once it commits;
@@ -137,6 +141,11 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	})
 	if err := hooks.Handle(webhooks.ProviderPaystack, salary.PayinEvent, salaries.PayinHandler()); err != nil {
 		return wired{}, fmt.Errorf("wire salary pay-ins: %w", err)
+	}
+	for _, event := range []string{transfers.EventSucceeded, transfers.EventFailed, transfers.EventReversed} {
+		if err := hooks.Handle(webhooks.ProviderPaystack, event, payouts.OutcomeHandler()); err != nil {
+			return wired{}, fmt.Errorf("wire transfer outcomes: %w", err)
+		}
 	}
 
 	// The Paystack client only ever holds a test key, so it can charge test
