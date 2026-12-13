@@ -178,7 +178,8 @@ func TestReleasedAfterMaxAttempts(t *testing.T) {
 	if _, _, got := e.settled(); !slices.Equal(got, []failed{{item, contracts.PayoutNotSent}}) {
 		t.Errorf("released %v", got)
 	}
-	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionFailed || h[0].Reference != ts[2].Reference {
+	// The split marks it failed when it takes the money back.
+	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionRetrying || h[0].Reference != ts[2].Reference {
 		t.Errorf("history %+v", h)
 	}
 	// The last attempt isn't retried, so its notice is the failure the

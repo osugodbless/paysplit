@@ -65,12 +65,12 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		DB: pool, UoW: uow, Clock: clk, IDs: ids, Responder: responder, Log: logger,
 	})
 
-	// Modules that move money write the transaction history as they do.
-	history := reporting.New(reporting.Deps{
-		DB: pool, Clock: clk, IDs: ids, Sessions: accounts.SessionVerifier(), Responder: responder,
-	})
-
 	books := ledger.New(ledger.Deps{DB: pool, UoW: uow, Clock: clk, IDs: ids}).Ledger()
+	// Modules that move money write the transaction history as they do;
+	// receipts are checked against the ledger.
+	history := reporting.New(reporting.Deps{
+		DB: pool, Ledger: books, Clock: clk, IDs: ids, Sessions: accounts.SessionVerifier(), Responder: responder,
+	})
 	wallets := wallet.New(wallet.Deps{
 		DB: pool, UoW: uow, Ledger: books, Auditor: auditor, Clock: clk, IDs: ids,
 		Verifier: accounts.SessionVerifier(), Responder: responder,

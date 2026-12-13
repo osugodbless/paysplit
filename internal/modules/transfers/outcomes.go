@@ -189,12 +189,10 @@ func (s *Service) settle(ctx context.Context, t *Transfer, to Status, action str
 	if err := settleItem(); err != nil {
 		return err
 	}
-	if err := s.progress(ctx, *t, settledStatus[to], ""); err != nil {
+	if err := s.progress(ctx, *t, contracts.HistoryUpdate{ProviderReference: *t.TransferCode}); err != nil {
 		return err
 	}
+
 	s.log.InfoContext(ctx, "transfer settled", "transfer_id", t.ID, "item_id", t.ItemID, "status", to)
 	return s.audit(ctx, *t, action)
 }
-
-var settledStatus = map[Status]contracts.TransactionStatus{StatusSuccessful: contracts.TransactionSuccessful,
-	StatusReversed: contracts.TransactionReversed}

@@ -118,7 +118,8 @@ func TestPayinIsRecorded(t *testing.T) {
 	if len(h) != 1 || h[0].UserID != u || h[0].Source != contracts.SourceSalaryIncome || h[0].SourceID != got[0].id ||
 		h[0].Type != contracts.TransactionSalaryReceived || h[0].Status != contracts.TransactionSuccessful ||
 		h[0].Amount != 50000001 || h[0].Reference != "T685312322670591" || !h[0].OccurredAt.Equal(paidAt) ||
-		h[0].DestinationType != contracts.DestinationSalaryAccount || h[0].DestinationID != nil {
+		h[0].DestinationType != contracts.DestinationSalaryAccount || h[0].DestinationID != nil ||
+		*h[0].JournalID != j.ID || *h[0].LedgerAccountID != j.Entries[1].AccountID || h[0].ProviderReference != "4099260516" {
 		t.Errorf("history %+v", h)
 	}
 	var audited bool

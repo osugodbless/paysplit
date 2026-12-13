@@ -2,6 +2,7 @@ package reporting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,38 +18,62 @@ type store struct {
 	db database.Querier
 }
 
+const columns = `id, user_id, source, source_id, type, status, amount, reference, description, COALESCE(category, ''),
+	source_name, destination_type, destination_id, destination_name, occurred_at, updated_at, split_run_id,
+	COALESCE(rule_name, ''), COALESCE(provider_reference, ''), COALESCE(failure_reason, ''), journal_id, ledger_account_id`
+
 // insert adds r unless its source already has a row.
 func (s *store) insert(ctx context.Context, r row) error {
-	var category *string
-	if r.Category != "" {
-		category = &r.Category
-	}
 	if _, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO reporting.transactions (id, user_id, source, source_id, type, status, amount, reference, description,
-		       category, source_name, destination_type, destination_id, destination_name, occurred_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		       category, source_name, destination_type, destination_id, destination_name, occurred_at, updated_at,
+		       split_run_id, rule_name, provider_reference, journal_id, ledger_account_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 		ON CONFLICT (source, source_id) DO NOTHING`,
-		r.ID, r.UserID, r.Source, r.SourceID, r.Type, r.Status, r.Amount, r.Reference, r.Description, category,
-		r.SourceName, r.DestinationType, r.DestinationID, r.DestinationName, r.OccurredAt, r.UpdatedAt); err != nil {
+		r.ID, r.UserID, r.Source, r.SourceID, r.Type, r.Status, r.Amount, r.Reference, r.Description, nullable(r.Category),
+		r.SourceName, r.DestinationType, r.DestinationID, r.DestinationName, r.OccurredAt, r.UpdatedAt,
+		r.SplitRunID, nullable(r.RuleName), nullable(r.ProviderReference), r.JournalID, r.LedgerAccountID); err != nil {
 		return fmt.Errorf("record transaction: %w", err)
 	}
 	return nil
 }
 
-// progress moves a row forward: from pending or retrying to any status,
-// from successful only to reversed. Anything else is left as it is.
-func (s *store) progress(ctx context.Context, source contracts.TransactionSource, sourceID uuid.UUID,
-	status contracts.TransactionStatus, reference string, now time.Time) error {
+// progress applies u when its status, if any, moves the row forward:
+// from pending or retrying to anything, from successful only to reversed.
+func (s *store) progress(ctx context.Context, u contracts.HistoryUpdate, now time.Time) error {
 	if _, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		UPDATE reporting.transactions
-		   SET status = $3, reference = COALESCE(NULLIF($4, ''), reference), updated_at = $5
+		   SET status = COALESCE($3, status),
+		       reference = COALESCE($4, reference),
+		       provider_reference = COALESCE($5, provider_reference),
+		       failure_reason = COALESCE($6, failure_reason),
+		       journal_id = COALESCE($7, journal_id),
+		       ledger_account_id = COALESCE($8, ledger_account_id),
+		       updated_at = $9
 		 WHERE source = $1 AND source_id = $2
-		   AND (status IN ('pending', 'retrying') OR (status = 'successful' AND $3 = 'reversed'))
-		   AND (status <> $3 OR reference <> COALESCE(NULLIF($4, ''), reference))`,
-		source, sourceID, status, reference, now); err != nil {
+		   AND ($3::text IS NULL OR status IN ('pending', 'retrying') OR (status = 'successful' AND $3 = 'reversed'))`,
+		u.Source, u.SourceID, nullable(string(u.Status)), nullable(u.Reference), nullable(u.ProviderReference),
+		nullable(u.FailureReason), u.JournalID, u.LedgerAccountID, now); err != nil {
 		return fmt.Errorf("progress transaction: %w", err)
 	}
 	return nil
+}
+
+// get returns the user's row, or ErrTransactionNotFound.
+func (s *store) get(ctx context.Context, userID, id uuid.UUID) (row, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx,
+		`SELECT `+columns+` FROM reporting.transactions WHERE id = $1 AND user_id = $2`, id, userID)
+	if err != nil {
+		return row{}, fmt.Errorf("transaction: %w", err)
+	}
+	r, err := pgx.CollectExactlyOneRow(rows, scan)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return row{}, contracts.ErrTransactionNotFound
+	}
+	if err != nil {
+		return row{}, fmt.Errorf("transaction: %w", err)
+	}
+	return r, nil
 }
 
 // list returns up to f.Limit of the user's rows matching f, newest first.
@@ -59,8 +84,7 @@ func (s *store) list(ctx context.Context, userID uuid.UUID, f contracts.Transact
 		search = &p
 	}
 	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
-		SELECT id, user_id, source, source_id, type, status, amount, reference, description, COALESCE(category, ''),
-		       source_name, destination_type, destination_id, destination_name, occurred_at, updated_at
+		SELECT `+columns+`
 		  FROM reporting.transactions t
 		 WHERE user_id = $1
 		   AND ($2::text IS NULL OR type = $2)
@@ -77,16 +101,19 @@ func (s *store) list(ctx context.Context, userID uuid.UUID, f contracts.Transact
 	if err != nil {
 		return nil, fmt.Errorf("transactions: %w", err)
 	}
-	out, err := pgx.CollectRows(rows, func(rw pgx.CollectableRow) (row, error) {
-		var r row
-		err := rw.Scan(&r.ID, &r.UserID, &r.Source, &r.SourceID, &r.Type, &r.Status, &r.Amount, &r.Reference, &r.Description,
-			&r.Category, &r.SourceName, &r.DestinationType, &r.DestinationID, &r.DestinationName, &r.OccurredAt, &r.UpdatedAt)
-		return r, err
-	})
+	out, err := pgx.CollectRows(rows, scan)
 	if err != nil {
 		return nil, fmt.Errorf("transactions: %w", err)
 	}
 	return out, nil
+}
+
+func scan(rw pgx.CollectableRow) (row, error) {
+	var r row
+	err := rw.Scan(&r.ID, &r.UserID, &r.Source, &r.SourceID, &r.Type, &r.Status, &r.Amount, &r.Reference, &r.Description,
+		&r.Category, &r.SourceName, &r.DestinationType, &r.DestinationID, &r.DestinationName, &r.OccurredAt, &r.UpdatedAt,
+		&r.SplitRunID, &r.RuleName, &r.ProviderReference, &r.FailureReason, &r.JournalID, &r.LedgerAccountID)
+	return r, err
 }
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)

@@ -3753,6 +3753,132 @@
                 }
             }
         },
+        "/v1/transactions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One of the caller's transactions with everything known about it: reference, type, amount (kobo), fee (always 0), status, when it happened and last changed, source and destination, the split and rule it came from, Paystack's reference (the transfer code for a transfer, the payment id for salary) and, when it failed or was reversed, why and what happens next.\nA transfer whose outcome Paystack hasn't confirmed shows pending or retrying, never failed. receipt_available is true once it is successful.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Get a transaction",
+                "operationId": "getTransaction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Transaction id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_TransactionDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "transaction_not_found: not the caller's, or no such transaction",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/transactions/{id}/receipt": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The receipt of one of the caller's successful transactions: reference, Paystack's reference, type, description, amount and fee (kobo), status, source, destination, when it happened and completed, and the ledger journal it was checked against. The amount is checked against that journal each time a receipt is issued; one that doesn't match is never issued.\nPending, retrying, failed and reversed transactions have no receipt (422 receipt_unavailable).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "Get a receipt",
+                "operationId": "getTransactionReceipt",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Transaction id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_TransactionReceipt"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "transaction_not_found: not the caller's, or no such transaction",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "receipt_unavailable: not successful",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/wallets": {
             "get": {
                 "security": [
@@ -6256,6 +6382,129 @@
                 "DestinationBeneficiary"
             ]
         },
+        "contracts.TransactionDetail": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo: 2000000 is ₦20,000.00.",
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "category": {
+                    "description": "Category of the wallet or beneficiary; null for salary.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "family"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Transfer to Mum"
+                },
+                "destination": {
+                    "type": "string",
+                    "example": "Mum"
+                },
+                "destination_id": {
+                    "description": "DestinationID is the wallet or beneficiary; null for the salary account.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"
+                },
+                "destination_type": {
+                    "enum": [
+                        "salary_account",
+                        "wallet",
+                        "beneficiary"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionDestination"
+                        }
+                    ],
+                    "example": "beneficiary"
+                },
+                "failure_reason": {
+                    "description": "FailureReason says why it failed and what happens next; null unless\nfailed or reversed.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "Paystack refused it. The money is back in your salary account."
+                },
+                "fee": {
+                    "description": "Fee is kobo; PaySplit charges none.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20"
+                },
+                "occurred_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:00Z"
+                },
+                "provider_reference": {
+                    "description": "ProviderReference is Paystack's id: the transfer code or the payment id.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "TRF_1ptvuv321ahaa7q"
+                },
+                "receipt_available": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                },
+                "rule": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "Mum"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "Salary account"
+                },
+                "split_run_id": {
+                    "description": "SplitRunID is the split it came from; null for salary.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00"
+                },
+                "status": {
+                    "enum": [
+                        "pending",
+                        "retrying",
+                        "successful",
+                        "failed",
+                        "reversed"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionStatus"
+                        }
+                    ],
+                    "example": "successful"
+                },
+                "type": {
+                    "enum": [
+                        "salary_received",
+                        "wallet_allocation",
+                        "beneficiary_transfer"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionType"
+                        }
+                    ],
+                    "example": "beneficiary_transfer"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:05Z"
+                }
+            }
+        },
         "contracts.TransactionListResponse": {
             "type": "object",
             "properties": {
@@ -6270,6 +6519,87 @@
                     "items": {
                         "$ref": "#/definitions/contracts.TransactionResponse"
                     }
+                }
+            }
+        },
+        "contracts.TransactionReceipt": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Amount and Fee are kobo: 2000000 is ₦20,000.00.",
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "completed_at": {
+                    "description": "CompletedAt is when it became successful.",
+                    "type": "string",
+                    "example": "2026-12-13T09:02:10Z"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Transfer to Mum"
+                },
+                "destination": {
+                    "type": "string",
+                    "example": "Mum"
+                },
+                "fee": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "issued_at": {
+                    "type": "string",
+                    "example": "2026-12-13T10:00:00Z"
+                },
+                "journal_id": {
+                    "description": "JournalID is the ledger journal the amount was checked against.",
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec1"
+                },
+                "occurred_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:00Z"
+                },
+                "provider_reference": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "TRF_1ptvuv321ahaa7q"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "Salary account"
+                },
+                "status": {
+                    "enum": [
+                        "successful"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionStatus"
+                        }
+                    ],
+                    "example": "successful"
+                },
+                "transaction_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f21"
+                },
+                "type": {
+                    "enum": [
+                        "salary_received",
+                        "wallet_allocation",
+                        "beneficiary_transfer"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionType"
+                        }
+                    ],
+                    "example": "beneficiary_transfer"
                 }
             }
         },
@@ -7043,11 +7373,27 @@
                 }
             }
         },
+        "httpx.Envelope-contracts_TransactionDetail": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.TransactionDetail"
+                }
+            }
+        },
         "httpx.Envelope-contracts_TransactionListResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.TransactionListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_TransactionReceipt": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.TransactionReceipt"
                 }
             }
         },

@@ -84,9 +84,11 @@ type PayoutRequest struct {
 	RunID         uuid.UUID
 	ItemID        uuid.UUID
 	BeneficiaryID uuid.UUID
-	// BeneficiaryName and Category are shown in the transaction history.
+	// BeneficiaryName, Category and RuleName are shown in the transaction
+	// history.
 	BeneficiaryName string
 	Category        string
+	RuleName        string
 	RecipientCode   string
 	// Amount is kobo.
 	Amount int64

@@ -35,12 +35,16 @@ func (s *Service) PayoutSucceeded(ctx context.Context, itemID uuid.UUID) error {
 		if err != nil {
 			return fmt.Errorf("external payout account: %w", err)
 		}
-		if _, err := s.ledger.Post(ctx, contracts.PostJournal{Reference: "payout-paid:" + itemID.String(), Kind: settledKind,
+		j, err := s.ledger.Post(ctx, contracts.PostJournal{Reference: "payout-paid:" + itemID.String(), Kind: settledKind,
 			Description: "Beneficiary payout sent", Metadata: map[string]string{"run_id": r.ID.String(), "item_id": itemID.String()},
-			Entries: []contracts.PostEntry{{AccountID: hold, Amount: -it.Actual}, {AccountID: out.ID, Amount: it.Actual}}}); err != nil {
+			Entries: []contracts.PostEntry{{AccountID: hold, Amount: -it.Actual}, {AccountID: out.ID, Amount: it.Actual}}})
+		if err != nil {
 			return fmt.Errorf("pay out held money: %w", err)
 		}
 		if err := s.save(ctx, r, it, ItemSuccessful, nil); err != nil {
+			return err
+		}
+		if err := s.settleHistory(ctx, it, j.ID, out.ID); err != nil {
 			return err
 		}
 		return s.noticePaid(ctx, r, it)
@@ -138,6 +142,9 @@ func (s *Service) returnToSalary(ctx context.Context, r *Run, it *Item, from uui
 	r.Remainder += amount
 	it.Actual = 0
 	if err := s.save(ctx, r, it, ItemFailed, &reason); err != nil {
+		return err
+	}
+	if err := s.failHistory(ctx, it, reason); err != nil {
 		return err
 	}
 	return s.noticeFailed(ctx, r, it, amount, reason)

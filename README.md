@@ -268,6 +268,14 @@ A notice is written in the same transaction as the change it reports and is keye
 - Each row is written in the same transaction as the movement it reports and is keyed by its source, so a repeated Paystack event never adds a row, and a status only moves forward (a paid transfer can only become reversed)
 - Movements from before this history existed aren't listed
 
+#### Transaction Detail and Receipts
+
+- `GET /v1/transactions/{id}` shows one transaction: everything in its list row, plus the split run and rule it came from, Paystack's reference (the transfer code for a transfer, the payment id for salary), the fee (always 0) and, when it failed or was reversed, why and what happens next
+- A transfer whose outcome Paystack hasn't confirmed (a timeout, an unknown answer) stays `pending` or `retrying`. It is never shown as failed until Paystack says so
+- `GET /v1/transactions/{id}/receipt` returns the receipt of a successful transaction, as JSON: references, type, description, amount and fee in kobo, source, destination, when it happened and completed, and the ledger journal that moved it
+- Each receipt is checked against that journal when it is issued: the journal must credit the receipt's amount to the wallet, salary or payout account it names. A receipt that doesn't match the ledger is never issued (500)
+- Pending, retrying, failed and reversed transactions have no receipt (422 `receipt_unavailable`). Another user's transaction, or a malformed id, is 404 `transaction_not_found`
+
 ### Admin Accounts
 
 - Admin users created with `make admin` CLI or Docker entrypoint

@@ -143,7 +143,7 @@ func (e *env) queue(user uuid.UUID, amount int64) uuid.UUID {
 func (e *env) queueItem(user, item uuid.UUID, amount int64) {
 	e.t.Helper()
 	if err := e.m.Payouts().Queue(e.t.Context(), contracts.PayoutRequest{UserID: user, RunID: uuid.Must(uuid.NewV7()),
-		ItemID: item, BeneficiaryID: uuid.Must(uuid.NewV7()), BeneficiaryName: "Mum", Category: "family",
+		ItemID: item, BeneficiaryID: uuid.Must(uuid.NewV7()), BeneficiaryName: "Mum", Category: "family", RuleName: "Mum monthly",
 		RecipientCode: "RCP_mum", Amount: amount,
 		Reason: "Monthly upkeep"}); err != nil {
 		e.t.Fatal(err)
@@ -211,7 +211,8 @@ func TestSendSubmitsAQueuedTransfer(t *testing.T) {
 		h[0].Type != contracts.TransactionBeneficiaryTransfer || h[0].Status != contracts.TransactionPending ||
 		h[0].Amount != 5_000_000 || h[0].Reference != tr.Reference || h[0].Description != "Transfer to Mum" ||
 		h[0].Category != "family" || h[0].DestinationName != "Mum" || h[0].DestinationType != contracts.DestinationBeneficiary ||
-		*h[0].DestinationID != tr.BeneficiaryID || !h[0].OccurredAt.Equal(start) {
+		*h[0].DestinationID != tr.BeneficiaryID || !h[0].OccurredAt.Equal(start) || h[0].RuleName != "Mum monthly" ||
+		h[0].SplitRunID == nil || h[0].ProviderReference != "TRF_fake1" {
 		t.Errorf("history %+v", h)
 	}
 }
@@ -238,7 +239,7 @@ func TestRejectedTransferReleasesItsMoney(t *testing.T) {
 	if got := e.actions(); !slices.Equal(got, []string{"transfer.failed"}) {
 		t.Errorf("audit %v", got)
 	}
-	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionFailed {
+	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionPending || h[0].ProviderReference != "" {
 		t.Errorf("history %+v", h)
 	}
 }
@@ -255,6 +256,10 @@ func TestUnknownOutcomeKeepsTheMoneyHeld(t *testing.T) {
 	}
 	if got := e.outcomes.failed(); len(got) != 0 {
 		t.Errorf("an unknown outcome released the money: %v", got)
+	}
+	// An uncertain outcome is never shown as a failure.
+	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionPending {
+		t.Errorf("history %+v", h)
 	}
 	e.provider.Fail = nil
 	if n := e.send(); n != 0 {

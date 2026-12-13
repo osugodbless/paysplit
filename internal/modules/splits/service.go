@@ -212,7 +212,7 @@ func (s *Service) item(ctx context.Context, r Run, i int, rule contracts.RuleRes
 		if err != nil {
 			return Item{}, nil, fmt.Errorf("wallet of rule %s: %w", rule.ID, err)
 		}
-		it.DestinationName, it.category = w.Name, w.Category
+		it.DestinationName, it.category, it.walletAccount = w.Name, w.Category, w.LedgerAccountID
 		if a.Outcome == contracts.AllocationAllocated {
 			entry = &contracts.PostEntry{AccountID: w.LedgerAccountID, Amount: a.Amount}
 		}
@@ -228,7 +228,7 @@ func (s *Service) item(ctx context.Context, r Run, i int, rule contracts.RuleRes
 				reason = payoutReason
 			}
 			it.payout = &contracts.PayoutRequest{UserID: r.UserID, RunID: r.ID, ItemID: it.ID, BeneficiaryID: b.ID,
-				BeneficiaryName: b.Name, Category: b.Category, RecipientCode: b.RecipientCode, Amount: a.Amount, Reason: reason}
+				BeneficiaryName: b.Name, Category: b.Category, RuleName: rule.Name, RecipientCode: b.RecipientCode, Amount: a.Amount, Reason: reason}
 		}
 	default:
 		return Item{}, nil, fmt.Errorf("rule %s pays an unknown destination %q", rule.ID, rule.Destination.Type)

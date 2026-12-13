@@ -38,7 +38,7 @@ type envelope struct {
 func (e *env) get(target, token string, users tokens) (int, envelope) {
 	e.t.Helper()
 	res := httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	m := New(Deps{DB: e.pool, Clock: e.clock, IDs: uuid.NewV7, Sessions: users, Responder: res})
+	m := New(Deps{DB: e.pool, Ledger: e.ledger, Clock: e.clock, IDs: uuid.NewV7, Sessions: users, Responder: res})
 	mux := http.NewServeMux()
 	m.RegisterRoutes(mux)
 	req := httptest.NewRequestWithContext(e.t.Context(), http.MethodGet, target, nil)
@@ -106,5 +106,44 @@ func TestHandleListRejects(t *testing.T) {
 	}
 	if code, out := e.get("/v1/transactions?from=2026-12-13&to=2026-12-13&search="+strings.Repeat("é", 100), "ada", users); code != http.StatusOK {
 		t.Errorf("one day and a 100-character search: %d %+v", code, out.Error)
+	}
+}
+
+func TestHandleGetAndReceipt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ada := uuid.Must(uuid.NewV7())
+	users := tokens{"ada": ada, "grace": uuid.Must(uuid.NewV7())}
+	x := salary(ada, 50_000_000, "T-1", start)
+	x.Settlement = e.journal(uuid.Must(uuid.NewV7()), 50_000_000)
+	pending := payout(ada, uuid.Must(uuid.NewV7()), "Mum", 1_000, start)
+	e.record(x, pending)
+	byRef := map[string]uuid.UUID{}
+	for _, r := range e.list(ada, contracts.TransactionFilter{}).Transactions {
+		byRef[r.Reference] = r.ID
+	}
+	tests := []struct {
+		path, token string
+		code        int
+		errCode     string
+	}{
+		{"/v1/transactions/" + byRef["T-1"].String(), "ada", http.StatusOK, ""},
+		{"/v1/transactions/" + byRef["T-1"].String() + "/receipt", "ada", http.StatusOK, ""},
+		{"/v1/transactions/" + byRef[pending.Reference].String() + "/receipt", "ada", http.StatusUnprocessableEntity, "receipt_unavailable"},
+		{"/v1/transactions/" + byRef["T-1"].String(), "grace", http.StatusNotFound, "transaction_not_found"},
+		{"/v1/transactions/" + byRef["T-1"].String() + "/receipt", "grace", http.StatusNotFound, "transaction_not_found"},
+		{"/v1/transactions/not-an-id", "ada", http.StatusNotFound, "transaction_not_found"},
+		{"/v1/transactions/not-an-id/receipt", "ada", http.StatusNotFound, "transaction_not_found"},
+		{"/v1/transactions/" + byRef["T-1"].String(), "", http.StatusUnauthorized, "unauthenticated"},
+	}
+	for _, tt := range tests {
+		code, out := e.get(tt.path, tt.token, users)
+		got := ""
+		if out.Error != nil {
+			got = out.Error.Code
+		}
+		if code != tt.code || got != tt.errCode {
+			t.Errorf("%s as %q: %d %s", tt.path, tt.token, code, got)
+		}
 	}
 }
