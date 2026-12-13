@@ -33,6 +33,7 @@ type Service struct {
 	payouts       contracts.Payouts
 	statuses      contracts.PayoutStatuses
 	notifier      contracts.Notifier
+	history       contracts.TransactionRecorder
 	eligibility   contracts.Eligibility
 	allocate      contracts.Allocator
 	auditor       contracts.Auditor
@@ -171,6 +172,9 @@ func (s *Service) execute(ctx context.Context, in contracts.SplitIncome, balance
 	if err := s.store.insertRun(ctx, r); err != nil {
 		return Run{}, err
 	}
+	if err := s.recordAllocations(ctx, r); err != nil {
+		return Run{}, err
+	}
 	for _, it := range r.Items {
 		if it.payout != nil {
 			if err := s.payouts.Queue(ctx, *it.payout); err != nil {
@@ -208,7 +212,7 @@ func (s *Service) item(ctx context.Context, r Run, i int, rule contracts.RuleRes
 		if err != nil {
 			return Item{}, nil, fmt.Errorf("wallet of rule %s: %w", rule.ID, err)
 		}
-		it.DestinationName = w.Name
+		it.DestinationName, it.category = w.Name, w.Category
 		if a.Outcome == contracts.AllocationAllocated {
 			entry = &contracts.PostEntry{AccountID: w.LedgerAccountID, Amount: a.Amount}
 		}

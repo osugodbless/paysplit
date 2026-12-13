@@ -35,6 +35,7 @@ type env struct {
 	auditor *fakes.Auditor
 	clock   *fakes.Clock
 	notes   *notices
+	history *fakes.History
 	logs    *syncBuffer
 }
 
@@ -61,9 +62,9 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, pool: pool, ledger: &ledger{accounts: map[uuid.UUID]*contracts.LedgerAccount{}, journals: map[string]contracts.Journal{}},
 		incomes: &incomes{by: map[uuid.UUID]contracts.SplitIncome{}}, rules: &rules{by: map[uuid.UUID][]contracts.RuleResponse{}},
 		dests: &destinations{wallets: map[uuid.UUID]contracts.Wallet{}, benefs: map[uuid.UUID]contracts.Beneficiary{}},
-		kyc:   &kyc{approved: map[uuid.UUID]bool{}}, payouts: &payouts{}, auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), notes: &notices{}, logs: &syncBuffer{}}
+		kyc:   &kyc{approved: map[uuid.UUID]bool{}}, payouts: &payouts{}, auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), notes: &notices{}, history: &fakes.History{}, logs: &syncBuffer{}}
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Ledger: e.ledger, Incomes: e.incomes, Rules: e.rules,
-		Wallets: e.dests, Beneficiaries: beneficiaries{e.dests}, Payouts: e.payouts, PayoutStatuses: e.payouts, Notifier: e.notes, Eligibility: e.kyc, Allocate: engine.Allocate,
+		Wallets: e.dests, Beneficiaries: beneficiaries{e.dests}, Payouts: e.payouts, PayoutStatuses: e.payouts, Notifier: e.notes, History: e.history, Eligibility: e.kyc, Allocate: engine.Allocate,
 		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(e.logs, nil))})
 	e.svc = m.service
 	return e
@@ -96,7 +97,7 @@ func (e *env) income(u user, amount int64) uuid.UUID {
 func (e *env) wallet(u user, name string) (uuid.UUID, uuid.UUID) {
 	id, acct := uuid.Must(uuid.NewV7()), e.ledger.open(u.id, "wallet", 0)
 	e.dests.mu.Lock()
-	e.dests.wallets[id] = contracts.Wallet{ID: id, UserID: u.id, Name: name, LedgerAccountID: acct}
+	e.dests.wallets[id] = contracts.Wallet{ID: id, UserID: u.id, Name: name, Category: "savings", LedgerAccountID: acct}
 	e.dests.mu.Unlock()
 	return id, acct
 }
@@ -222,6 +223,25 @@ func TestRunSplitsAnIncome(t *testing.T) {
 		got.Items[0].RuleID != mumRule || got.Items[0].Method != contracts.RulePercentage || *got.Items[0].BasisPoints != 1000 ||
 		got.Items[1].Amount == nil || *got.Items[1].Amount != 30_000_000 || got.Items[3].Priority != 4 {
 		t.Errorf("stored %+v", got)
+	}
+	// Only the wallets paid are recorded here; Mum's transfer records itself.
+	h := e.history.Entries()
+	if len(h) != 2 {
+		t.Fatalf("history %+v", h)
+	}
+	for i, w := range []struct {
+		item   Item
+		dest   uuid.UUID
+		amount int64
+	}{{r.Items[1], rent, 30_000_000}, {r.Items[2], travel, 10_000_000}} {
+		x := h[i]
+		if x.UserID != u.id || x.Source != contracts.SourceSplitItem || x.SourceID != w.item.ID ||
+			x.Type != contracts.TransactionWalletAllocation || x.Status != contracts.TransactionSuccessful || x.Amount != w.amount ||
+			x.Reference != w.item.ID.String() || x.Category != "savings" || x.DestinationType != contracts.DestinationWallet ||
+			*x.DestinationID != w.dest || x.DestinationName != w.item.DestinationName || !x.OccurredAt.Equal(r.CreatedAt) ||
+			x.Description != "Split to "+w.item.DestinationName+" by rule "+w.item.RuleName {
+			t.Errorf("history %d: %+v", i, x)
+		}
 	}
 	events := e.auditor.Events()
 	if len(events) != 1 || events[0].Action != "split.executed" || events[0].EntityID != r.ID ||

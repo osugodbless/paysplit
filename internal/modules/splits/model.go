@@ -91,6 +91,8 @@ type Item struct {
 	UpdatedAt     time.Time
 	// payout is the transfer a pending item asks for, while its run is made.
 	payout *contracts.PayoutRequest
+	// category is the wallet's, for the transaction history.
+	category string
 }
 
 // rollUp is a run's status from its items: pending while any transfer is

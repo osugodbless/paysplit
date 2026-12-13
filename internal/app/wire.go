@@ -133,7 +133,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	splitRuns := splits.New(splits.Deps{
 		DB: pool, UoW: uow, Ledger: books, Incomes: salaries.Incomes(), Rules: splitRules.Locker(),
 		Wallets: wallets.Wallets(), Beneficiaries: beneficiaries.Beneficiaries(), Payouts: payouts.Payouts(), PayoutStatuses: payouts.PayoutStatuses(), Notifier: notifications.Notifier(),
-		Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
+		History: history.Recorder(), Eligibility: verification.Eligibility(), Allocate: engine.Allocate, Auditor: auditor, Clock: clk, IDs: ids, Log: logger,
 		Sessions: accounts.SessionVerifier(), Responder: responder, Idempotency: keys.Middleware(),
 	})
 	salaries.AddIncomeListener(splitRuns.IncomeListener())

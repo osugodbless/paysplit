@@ -24,6 +24,7 @@ type Deps struct {
 	// PayoutStatuses reports each payout's latest attempt for run details.
 	PayoutStatuses contracts.PayoutStatuses
 	Notifier       contracts.Notifier
+	History        contracts.TransactionRecorder
 	Eligibility    contracts.Eligibility
 	Allocate       contracts.Allocator
 	Auditor        contracts.Auditor
@@ -43,7 +44,7 @@ type Module struct {
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, incomes: d.Incomes,
-		rules: d.Rules, wallets: d.Wallets, beneficiaries: d.Beneficiaries, payouts: d.Payouts, statuses: d.PayoutStatuses, notifier: d.Notifier, eligibility: d.Eligibility,
+		rules: d.Rules, wallets: d.Wallets, beneficiaries: d.Beneficiaries, payouts: d.Payouts, statuses: d.PayoutStatuses, notifier: d.Notifier, history: d.History, eligibility: d.Eligibility,
 		allocate: d.Allocate, auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}
 	return &Module{service: s, idem: d.Idempotency, handler: &Handler{service: s, sessions: d.Sessions, res: d.Responder}}
 }
