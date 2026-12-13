@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,10 +30,18 @@ func (tk tokens) VerifyAccessToken(_ context.Context, token string) (contracts.P
 
 func (e env) serve(t *testing.T, method, target, token string) *httptest.ResponseRecorder {
 	t.Helper()
+	return e.serveBody(t, method, target, token, "")
+}
+
+func (e env) serveBody(t *testing.T, method, target, token, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	res := httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	e.m.Inbox(tokens{"ada": ada, "grace": grace}, res).RegisterRoutes(mux)
-	req := httptest.NewRequestWithContext(t.Context(), method, target, nil)
+	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

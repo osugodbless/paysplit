@@ -2,6 +2,7 @@ package reporting
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -267,4 +268,44 @@ func (h *Handler) handleStatement(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body.Bytes())
+}
+
+// handleRunNotices godoc
+//
+//	@Summary		Send scheduled notices now
+//	@ID				runScheduledNotices
+//	@Description	Sends the next batch of scheduled notices at once, as the background sender does every 15 minutes. Dates are in Lagos time.
+//	@Description	monthly_summaries covers last month: every user with a successful movement in it is told what arrived and what was split. split_reminders covers tomorrow: every user whose salary day is tomorrow and who has an active rule is reminded. A salary day the month doesn't have falls on its last day.
+//	@Description	Each call handles up to 100 users per notice; call again until both are done. Safe to call at any time and from several places: each user gets each notice once. Users who switched a notice off still see it in their inbox but get no email. Audited as notices.sent.
+//	@Tags			admin
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	httpx.Envelope[contracts.NoticeRunResponse]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"admin_required"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/admin/notices/run [post]
+func (h *Handler) handleRunNotices(w http.ResponseWriter, r *http.Request) {
+	p, ok := httpx.PrincipalFrom(r.Context())
+	if !ok {
+		h.res.Error(w, r, contracts.ErrUnauthenticated)
+		return
+	}
+	var out contracts.NoticeRunResponse
+	err := h.service.uow.Do(r.Context(), func(ctx context.Context) error {
+		var err error
+		if out, err = h.service.SendNotices(ctx, noticeBatch); err != nil {
+			return err
+		}
+		return h.service.auditor.Record(ctx, contracts.AuditEvent{ActorType: contracts.ActorAdmin, ActorID: p.UserID,
+			Action: "notices.sent", Metadata: map[string]string{
+				"summary_month": out.MonthlySummaries.Period, "summaries": strconv.Itoa(out.MonthlySummaries.Sent),
+				"reminder_date": out.SplitReminders.Period, "reminders": strconv.Itoa(out.SplitReminders.Sent)}})
+	})
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
 }

@@ -70,6 +70,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	// receipts are checked against the ledger.
 	history := reporting.New(reporting.Deps{
 		DB: pool, Ledger: books, UoW: uow, Clock: clk, IDs: ids, Sessions: accounts.SessionVerifier(), Responder: responder,
+		Notifier: notifications.Notifier(), Calendar: accounts.SalaryCalendar(), Auditor: auditor, Log: logger,
 	})
 	wallets := wallet.New(wallet.Deps{
 		DB: pool, UoW: uow, Ledger: books, Auditor: auditor, Clock: clk, IDs: ids,
@@ -178,7 +179,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, splitRuns, testPayins, payouts,
 			history, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
-			payouts.Worker().Run, payouts.Reconciler().Run},
+			payouts.Worker().Run, payouts.Reconciler().Run, history.Notices().Run},
 	}, nil
 }
 

@@ -16,6 +16,8 @@ type inbox interface {
 	List(ctx context.Context, userID uuid.UUID, in ListInput) (Page, error)
 	MarkRead(ctx context.Context, userID, id uuid.UUID) error
 	MarkAllRead(ctx context.Context, userID uuid.UUID) error
+	Preferences(ctx context.Context, userID uuid.UUID) (contracts.NotificationPreferencesResponse, error)
+	SetPreferences(ctx context.Context, userID uuid.UUID, in contracts.UpdateNotificationPreferencesRequest) (contracts.NotificationPreferencesResponse, error)
 }
 
 // Handler serves the signed-in user's inbox.
@@ -152,6 +154,67 @@ func (h *Handler) handleMarkAllRead(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleGetPreferences godoc
+//
+//	@Summary		Get notification preferences
+//	@ID				getNotificationPreferences
+//	@Description	Every kind of notice, in the order settings show them, with whether it is emailed. Optional notices (salary received, disbursement receipts, split reminders, monthly summaries) are emailed until switched off. Mandatory notices (security, service and account notices) are always emailed. Every notice also appears in the inbox, whatever its preference, and preferences never change how money moves.
+//	@Tags			notifications
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	httpx.Envelope[contracts.NotificationPreferencesResponse]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/notifications/preferences [get]
+func (h *Handler) handleGetPreferences(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.inbox.Preferences(r.Context(), p.UserID)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}
+
+// handleSetPreferences godoc
+//
+//	@Summary		Change notification preferences
+//	@ID				updateNotificationPreferences
+//	@Description	Switches email on or off for the notices named; the others keep their setting. All changes apply or none do. Only optional notices can be switched off: salary_received, disbursement_receipt, split_reminder and monthly_summary. Switching a mandatory notice off is refused (422 notification_mandatory); switching one on changes nothing. Returns every preference.
+//	@Tags			notifications
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		contracts.UpdateNotificationPreferencesRequest	true	"The notices to change"
+//	@Success		200		{object}	httpx.Envelope[contracts.NotificationPreferencesResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: an empty list, an unknown type or a type named twice"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		422		{object}	httpx.ErrorEnvelope	"notification_mandatory: a mandatory notice can't be switched off"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/notifications/preferences [put]
+func (h *Handler) handleSetPreferences(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	var req contracts.UpdateNotificationPreferencesRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	out, err := h.inbox.SetPreferences(r.Context(), p.UserID, req)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}
+
 func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (contracts.Principal, bool) {
 	p, ok := httpx.PrincipalFrom(r.Context())
 	if !ok {
@@ -163,6 +226,8 @@ func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (contracts.P
 func (h *Handler) RegisterRoutes(mux httpx.Routes) {
 	authed := httpx.RequireAuth(h.verifier, h.res)
 	mux.Handle("GET /v1/notifications", authed(http.HandlerFunc(h.handleList)))
+	mux.Handle("GET /v1/notifications/preferences", authed(http.HandlerFunc(h.handleGetPreferences)))
+	mux.Handle("PUT /v1/notifications/preferences", authed(http.HandlerFunc(h.handleSetPreferences)))
 	mux.Handle("POST /v1/notifications/{id}/read", authed(http.HandlerFunc(h.handleMarkRead)))
 	mux.Handle("POST /v1/notifications/read-all", authed(http.HandlerFunc(h.handleMarkAllRead)))
 }

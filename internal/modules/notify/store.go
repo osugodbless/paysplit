@@ -58,6 +58,24 @@ func (s *store) emailEnabled(ctx context.Context, userID uuid.UUID, t contracts.
 	return enabled, nil
 }
 
+// emailOff returns the optional notices the user switched email off for.
+func (s *store) emailOff(ctx context.Context, userID uuid.UUID) (map[contracts.NotificationType]bool, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT type FROM notify.notification_preferences WHERE user_id = $1 AND NOT email_enabled`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("read preferences: %w", mapError(err))
+	}
+	types, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read preferences: %w", mapError(err))
+	}
+	off := make(map[contracts.NotificationType]bool, len(types))
+	for _, t := range types {
+		off[contracts.NotificationType(t)] = true
+	}
+	return off, nil
+}
+
 func (s *store) upsertPreference(ctx context.Context, userID uuid.UUID, t contracts.NotificationType, enabled bool, now time.Time) error {
 	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO notify.notification_preferences (user_id, type, email_enabled, updated_at)

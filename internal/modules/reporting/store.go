@@ -174,3 +174,63 @@ func nullable(s string) *string {
 	}
 	return &s
 }
+
+type scheduledRun struct {
+	cursor uuid.UUID
+	done   bool
+}
+
+// lockRun returns the job's run for period, created if new, locked until
+// the unit of work ends.
+func (s *store) lockRun(ctx context.Context, job, period string, now time.Time) (scheduledRun, error) {
+	q := database.FromContext(ctx, s.db)
+	if _, err := q.Exec(ctx, `
+		INSERT INTO reporting.scheduled_runs (job, period, updated_at) VALUES ($1, $2, $3)
+		ON CONFLICT (job, period) DO NOTHING`, job, period, now); err != nil {
+		return scheduledRun{}, fmt.Errorf("start scheduled run: %w", err)
+	}
+	var r scheduledRun
+	var cursor *uuid.UUID
+	err := q.QueryRow(ctx, `
+		SELECT cursor, completed_at IS NOT NULL FROM reporting.scheduled_runs
+		 WHERE job = $1 AND period = $2 FOR UPDATE`, job, period).Scan(&cursor, &r.done)
+	if err != nil {
+		return scheduledRun{}, fmt.Errorf("lock scheduled run: %w", err)
+	}
+	if cursor != nil {
+		r.cursor = *cursor
+	}
+	return r, nil
+}
+
+func (s *store) advanceRun(ctx context.Context, job, period string, cursor uuid.UUID, sent int, done bool, now time.Time) error {
+	var c *uuid.UUID
+	if cursor != uuid.Nil {
+		c = &cursor
+	}
+	_, err := database.FromContext(ctx, s.db).Exec(ctx, `
+		UPDATE reporting.scheduled_runs
+		   SET cursor = $3, sent = sent + $4, completed_at = CASE WHEN $5 THEN $6::timestamptz END, updated_at = $6
+		 WHERE job = $1 AND period = $2`, job, period, c, sent, done, now)
+	if err != nil {
+		return fmt.Errorf("advance scheduled run: %w", err)
+	}
+	return nil
+}
+
+// activeUsers returns users with a successful movement in [from, to), in id
+// order after `after`.
+func (s *store) activeUsers(ctx context.Context, from, to time.Time, after uuid.UUID, limit int) ([]uuid.UUID, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT DISTINCT user_id FROM reporting.transactions
+		 WHERE status = 'successful' AND occurred_at >= $1 AND occurred_at < $2 AND user_id > $3
+		 ORDER BY user_id LIMIT $4`, from, to, after, limit)
+	if err != nil {
+		return nil, fmt.Errorf("active users: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("active users: %w", err)
+	}
+	return ids, nil
+}

@@ -601,6 +601,30 @@ definitions:
         example: Email verified.
         type: string
     type: object
+  contracts.NoticePass:
+    properties:
+      done:
+        description: Done is true once every user has been handled for the period.
+        example: true
+        type: boolean
+      period:
+        description: |-
+          Period is the month summarised (YYYY-MM) or the salary date reminded
+          (YYYY-MM-DD), in Lagos time.
+        example: 2026-11
+        type: string
+      sent:
+        description: Sent counts the notices sent by this call.
+        example: 42
+        type: integer
+    type: object
+  contracts.NoticeRunResponse:
+    properties:
+      monthly_summaries:
+        $ref: '#/definitions/contracts.NoticePass'
+      split_reminders:
+        $ref: '#/definitions/contracts.NoticePass'
+    type: object
   contracts.NotificationPage:
     properties:
       next_cursor:
@@ -616,6 +640,59 @@ definitions:
         description: UnreadCount covers the whole inbox, not just this page.
         example: 3
         type: integer
+    type: object
+  contracts.NotificationPreference:
+    properties:
+      description:
+        example: A summary of last month's salary and splits
+        type: string
+      email:
+        example: true
+        type: boolean
+      mandatory:
+        description: |-
+          Mandatory notices (security, service and account notices) are always
+          emailed and can't be switched off.
+        example: false
+        type: boolean
+      type:
+        enum:
+        - welcome
+        - verification_result
+        - salary_received
+        - split_executed
+        - split_insufficient_funds
+        - split_reminder
+        - disbursement_receipt
+        - transfer_retrying
+        - transfer_failed
+        - monthly_summary
+        - security_alert
+        - email_verification
+        - password_reset
+        example: monthly_summary
+        type: string
+    type: object
+  contracts.NotificationPreferenceUpdate:
+    properties:
+      email:
+        example: false
+        type: boolean
+      type:
+        enum:
+        - salary_received
+        - disbursement_receipt
+        - split_reminder
+        - monthly_summary
+        example: monthly_summary
+        type: string
+    type: object
+  contracts.NotificationPreferencesResponse:
+    properties:
+      preferences:
+        items:
+          $ref: '#/definitions/contracts.NotificationPreference'
+        type: array
     type: object
   contracts.NotificationResponse:
     properties:
@@ -647,6 +724,7 @@ definitions:
         - transfer_retrying
         - split_executed
         - split_insufficient_funds
+        - split_reminder
         - monthly_summary
         - security_alert
         example: security_alert
@@ -1948,6 +2026,13 @@ definitions:
         example: Monthly upkeep
         type: string
     type: object
+  contracts.UpdateNotificationPreferencesRequest:
+    properties:
+      preferences:
+        items:
+          $ref: '#/definitions/contracts.NotificationPreferenceUpdate'
+        type: array
+    type: object
   contracts.UpdateProfileRequest:
     properties:
       country:
@@ -2238,10 +2323,20 @@ definitions:
       data:
         $ref: '#/definitions/contracts.MessageResponse'
     type: object
+  httpx.Envelope-contracts_NoticeRunResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.NoticeRunResponse'
+    type: object
   httpx.Envelope-contracts_NotificationPage:
     properties:
       data:
         $ref: '#/definitions/contracts.NotificationPage'
+    type: object
+  httpx.Envelope-contracts_NotificationPreferencesResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.NotificationPreferencesResponse'
     type: object
   httpx.Envelope-contracts_PayinEligibilityResponse:
     properties:
@@ -2794,6 +2889,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Update the admin's profile
+      tags:
+      - admin
+  /v1/admin/notices/run:
+    post:
+      description: |-
+        Sends the next batch of scheduled notices at once, as the background sender does every 15 minutes. Dates are in Lagos time.
+        monthly_summaries covers last month: every user with a successful movement in it is told what arrived and what was split. split_reminders covers tomorrow: every user whose salary day is tomorrow and who has an active rule is reminded. A salary day the month doesn't have falls on its last day.
+        Each call handles up to 100 users per notice; call again until both are done. Safe to call at any time and from several places: each user gets each notice once. Users who switched a notice off still see it in their inbox but get no email. Audited as notices.sent.
+      operationId: runScheduledNotices
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_NoticeRunResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Send scheduled notices now
       tags:
       - admin
   /v1/admin/payins:
@@ -4166,6 +4296,89 @@ paths:
       security:
       - BearerAuth: []
       summary: Mark a notification read
+      tags:
+      - notifications
+  /v1/notifications/preferences:
+    get:
+      description: Every kind of notice, in the order settings show them, with whether
+        it is emailed. Optional notices (salary received, disbursement receipts, split
+        reminders, monthly summaries) are emailed until switched off. Mandatory notices
+        (security, service and account notices) are always emailed. Every notice also
+        appears in the inbox, whatever its preference, and preferences never change
+        how money moves.
+      operationId: getNotificationPreferences
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_NotificationPreferencesResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get notification preferences
+      tags:
+      - notifications
+    put:
+      consumes:
+      - application/json
+      description: 'Switches email on or off for the notices named; the others keep
+        their setting. All changes apply or none do. Only optional notices can be
+        switched off: salary_received, disbursement_receipt, split_reminder and monthly_summary.
+        Switching a mandatory notice off is refused (422 notification_mandatory);
+        switching one on changes nothing. Returns every preference.'
+      operationId: updateNotificationPreferences
+      parameters:
+      - description: The notices to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.UpdateNotificationPreferencesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_NotificationPreferencesResponse'
+        "400":
+          description: 'invalid_input: an empty list, an unknown type or a type named
+            twice'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: 'notification_mandatory: a mandatory notice can''t be switched
+            off'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Change notification preferences
       tags:
       - notifications
   /v1/notifications/read-all:

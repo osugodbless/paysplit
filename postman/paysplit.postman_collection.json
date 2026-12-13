@@ -8936,6 +8936,360 @@
               "body": "{\n  \"error\": {\n    \"code\": \"invalid_session\",\n    \"message\": \"the session is invalid or has expired; log in again\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
             }
           ]
+        },
+        {
+          "name": "Get notification preferences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/notifications/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "preferences"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Every kind of notice, in the order settings show them, with whether it is emailed. Optional notices (salary_received, disbursement_receipt, split_reminder, monthly_summary) are emailed until switched off. Mandatory notices (security, account and service notices) are always emailed. Every notice still appears in the inbox, and preferences never change how money moves."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 defaults",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/notifications/preferences",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "notifications",
+                    "preferences"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"preferences\": [\n      {\n        \"type\": \"welcome\",\n        \"description\": \"Welcome to PaySplit\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"verification_result\",\n        \"description\": \"The result of your identity check\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"salary_received\",\n        \"description\": \"Salary arrived in your salary account\",\n        \"mandatory\": false,\n        \"email\": true\n      },\n      {\n        \"type\": \"split_executed\",\n        \"description\": \"Your salary was split\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"split_insufficient_funds\",\n        \"description\": \"A split rule was skipped because too little was left\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"split_reminder\",\n        \"description\": \"The day before your salary, and its split, is expected\",\n        \"mandatory\": false,\n        \"email\": true\n      },\n      {\n        \"type\": \"disbursement_receipt\",\n        \"description\": \"A receipt for each transfer that reached a beneficiary\",\n        \"mandatory\": false,\n        \"email\": true\n      },\n      {\n        \"type\": \"transfer_retrying\",\n        \"description\": \"A transfer is being sent again\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"transfer_failed\",\n        \"description\": \"A transfer failed and its money came back\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"monthly_summary\",\n        \"description\": \"A summary of last month's salary and splits\",\n        \"mandatory\": false,\n        \"email\": true\n      },\n      {\n        \"type\": \"security_alert\",\n        \"description\": \"Sign-ins and changes to your account's security\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"email_verification\",\n        \"description\": \"Codes to verify your email address\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"password_reset\",\n        \"description\": \"Codes to reset your password\",\n        \"mandatory\": true,\n        \"email\": true\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "401 unauthenticated",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/notifications/preferences",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "notifications",
+                    "preferences"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"unauthenticated\",\n    \"message\": \"unauthenticated\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Change notification preferences",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/notifications/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "preferences"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Switches email on or off for the notices named; the others keep their setting. All changes apply or none do. Only optional notices can be switched off: salary_received, disbursement_receipt, split_reminder and monthly_summary. Switching a mandatory notice off is refused with 422 notification_mandatory; switching one on changes nothing. Returns every preference.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"preferences\": [\n    {\n      \"type\": \"monthly_summary\",\n      \"email\": false\n    },\n    {\n      \"type\": \"split_reminder\",\n      \"email\": false\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 422, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 summary and reminder emails off",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/notifications/preferences",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "notifications",
+                    "preferences"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"preferences\": [\n    {\n      \"type\": \"monthly_summary\",\n      \"email\": false\n    },\n    {\n      \"type\": \"split_reminder\",\n      \"email\": false\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"preferences\": [\n      {\n        \"type\": \"welcome\",\n        \"description\": \"Welcome to PaySplit\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"verification_result\",\n        \"description\": \"The result of your identity check\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"salary_received\",\n        \"description\": \"Salary arrived in your salary account\",\n        \"mandatory\": false,\n        \"email\": true\n      },\n      {\n        \"type\": \"split_executed\",\n        \"description\": \"Your salary was split\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"split_insufficient_funds\",\n        \"description\": \"A split rule was skipped because too little was left\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"split_reminder\",\n        \"description\": \"The day before your salary, and its split, is expected\",\n        \"mandatory\": false,\n        \"email\": false\n      },\n      {\n        \"type\": \"disbursement_receipt\",\n        \"description\": \"A receipt for each transfer that reached a beneficiary\",\n        \"mandatory\": false,\n        \"email\": true\n      },\n      {\n        \"type\": \"transfer_retrying\",\n        \"description\": \"A transfer is being sent again\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"transfer_failed\",\n        \"description\": \"A transfer failed and its money came back\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"monthly_summary\",\n        \"description\": \"A summary of last month's salary and splits\",\n        \"mandatory\": false,\n        \"email\": false\n      },\n      {\n        \"type\": \"security_alert\",\n        \"description\": \"Sign-ins and changes to your account's security\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"email_verification\",\n        \"description\": \"Codes to verify your email address\",\n        \"mandatory\": true,\n        \"email\": true\n      },\n      {\n        \"type\": \"password_reset\",\n        \"description\": \"Codes to reset your password\",\n        \"mandatory\": true,\n        \"email\": true\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/notifications/preferences",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "notifications",
+                    "preferences"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"preferences\": [\n    {\n      \"type\": \"birthday\",\n      \"email\": false\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"fields\": {\n      \"preferences[0].type\": \"unknown notification type\"\n    }\n  }\n}"
+            },
+            {
+              "name": "422 notification_mandatory",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/notifications/preferences",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "notifications",
+                    "preferences"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"preferences\": [\n    {\n      \"type\": \"security_alert\",\n      \"email\": false\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"notification_mandatory\",\n    \"message\": \"this notification is mandatory and can't be turned off\"\n  }\n}"
+            }
+          ]
         }
       ]
     },
@@ -10342,6 +10696,139 @@
                 }
               ],
               "body": "{\n  \"error\": {\n    \"code\": \"admin_required\",\n    \"message\": \"this needs an admin account\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Send scheduled notices now",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/notices/run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "notices",
+                "run"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Sends the next batch of scheduled notices at once, as the background sender does every 15 minutes. Dates are in Lagos time. monthly_summaries covers last month: every user with a successful movement in it is told what arrived and what was split. split_reminders covers tomorrow: every user whose salary day is tomorrow and who has an active rule is reminded; a salary day the month doesn't have falls on its last day. Each call handles up to 100 users per notice: call again until both are done. Safe to call at any time: each user gets each notice once. Users who switched a notice off still see it in their inbox but get no email. Audited as notices.sent."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 both passes done",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/notices/run",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "notices",
+                    "run"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"monthly_summaries\": {\n      \"period\": \"2026-11\",\n      \"sent\": 42,\n      \"done\": true\n    },\n    \"split_reminders\": {\n      \"period\": \"2026-12-25\",\n      \"sent\": 7,\n      \"done\": true\n    }\n  }\n}"
+            },
+            {
+              "name": "403 admin_required",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/notices/run",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "notices",
+                    "run"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"admin_required\",\n    \"message\": \"this needs an admin account\"\n  }\n}"
             }
           ]
         },

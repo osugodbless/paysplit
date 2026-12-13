@@ -1,8 +1,16 @@
 package auth
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/database/dbtest"
+	"github.com/osugodbless/paysplit/migrations"
 )
 
 func TestNextSalaryDate(t *testing.T) {
@@ -58,5 +66,72 @@ func TestNextSalaryDateProperties(t *testing.T) {
 				t.Fatalf("nextSalaryDate(%d, %s) = %s", day, now.Format(time.DateOnly), got.Format(time.DateOnly))
 			}
 		}
+	}
+}
+
+// PaidOn agrees with nextSalaryDate: on every day of four years, the users
+// returned are exactly those whose next salary date is that day.
+func TestPaidOn(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t, migrations.FS)
+	s := &store{db: pool}
+	byDay := map[uuid.UUID]int{}
+	add := func(day int, role contracts.Role) uuid.UUID {
+		u := dbUser(fmt.Sprintf("u%d-%s@example.com", day, role))
+		u.Role = role
+		if err := s.CreateUser(t.Context(), u); err != nil {
+			t.Fatal(err)
+		}
+		if day > 0 {
+			if _, err := pool.Exec(t.Context(), `UPDATE auth.users SET salary_day = $1 WHERE id = $2`, day, u.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return u.ID
+	}
+	for day := 1; day <= 31; day++ {
+		byDay[add(day, contracts.RoleUser)] = day
+	}
+	add(0, contracts.RoleUser)
+	add(25, contracts.RoleAdmin)
+	c := calendar{db: pool}
+	for day := time.Date(2026, 1, 1, 0, 0, 0, 0, lagos); day.Year() < 2030; day = day.AddDate(0, 0, 1) {
+		var want []uuid.UUID
+		for id, d := range byDay {
+			if nextSalaryDate(d, day).Equal(day) {
+				want = append(want, id)
+			}
+		}
+		slices.SortFunc(want, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+		got, err := c.PaidOn(t.Context(), day, uuid.Nil, 100)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%s: got %v, want %v (%v)", day.Format(time.DateOnly), got, want, err)
+		}
+	}
+	// Pages: after and limit walk the same set in id order.
+	feb := time.Date(2027, 2, 28, 0, 0, 0, 0, lagos)
+	all, err := c.PaidOn(t.Context(), feb, uuid.Nil, 100)
+	if err != nil || len(all) != 4 {
+		t.Fatalf("28 February 2027: %d users, %v; want the 28th to the 31st", len(all), err)
+	}
+	var walked []uuid.UUID
+	for after := uuid.Nil; ; {
+		page, err := c.PaidOn(t.Context(), feb, after, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		walked = append(walked, page...)
+		if len(page) < 3 {
+			break
+		}
+		after = page[len(page)-1]
+	}
+	if !slices.Equal(walked, all) {
+		t.Errorf("paged %v, want %v", walked, all)
+	}
+	// A UTC instant late on the 24th is already the 25th in Lagos.
+	late, err := c.PaidOn(t.Context(), time.Date(2026, 12, 24, 23, 30, 0, 0, time.UTC), uuid.Nil, 100)
+	if err != nil || len(late) != 1 || byDay[late[0]] != 25 {
+		t.Errorf("23:30 UTC on 24 December: %v, %v", late, err)
 	}
 }

@@ -253,6 +253,25 @@ Each notice lands in your inbox (`GET /v1/notifications`) and is emailed:
 
 A notice is written in the same transaction as the change it reports and is keyed by the split, item or attempt, so repeated webhooks or reconciler passes never send it twice. Notices carry amounts and beneficiary names, never account numbers. Transfer receipts are optional email; the others are always sent.
 
+### Scheduled Notices
+
+- **Your salary split is coming up:** the day before your salary day, if you have an active split rule. A salary day the month doesn't have (say the 31st in April) falls on its last day
+- **Your monthly summary:** early on the 1st, what arrived in your salary account last month and what was split, if anything moved
+
+Dates are in Lagos time. A background sender sends them every 15 minutes, 100 users at a time; admins can run a batch at once with `POST /v1/admin/notices/run` (audited as `notices.sent`). Progress is saved with each batch, so a run that stops resumes where it left off, and each user gets each notice once however often it runs.
+
+### Notification Preferences
+
+`GET /v1/notifications/preferences` lists every notice and whether it is emailed. `PUT /v1/notifications/preferences` switches email on or off for the notices it names; the rest keep their setting:
+
+```json
+{ "preferences": [ { "type": "monthly_summary", "email": false } ] }
+```
+
+- Optional, emailed until you switch them off: `salary_received`, `disbursement_receipt`, `split_reminder`, `monthly_summary`
+- Mandatory, always emailed: security, account and service notices, failed transfers and split results. Switching one off is refused with `422 notification_mandatory`, and nothing in that request is applied
+- Every notice still appears in your inbox, and preferences never change how money moves
+
 ### Dashboard & Transaction History
 
 - Dashboard summary: salary account, balance, received amount, allocated amount, Wallet balances, remaining salary, next expected salary/split date, verification prompts
