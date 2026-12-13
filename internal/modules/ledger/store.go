@@ -162,6 +162,26 @@ func (s *store) journal(ctx context.Context, column string, value any) (contract
 	return j, nil
 }
 
+func (s *store) journalEntries(ctx context.Context, journalIDs []uuid.UUID) ([]contracts.LedgerEntry, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT e.id, e.journal_id, e.account_id, e.amount, e.balance, e.created_at, j.kind, j.reference, j.description
+		  FROM ledger.entries e JOIN ledger.journals j ON j.id = e.journal_id
+		 WHERE e.journal_id = ANY($1)`, journalIDs)
+	if err != nil {
+		return nil, fmt.Errorf("read journal entries: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (contracts.LedgerEntry, error) {
+		var e contracts.LedgerEntry
+		err := r.Scan(&e.ID, &e.JournalID, &e.AccountID, &e.Amount, &e.Balance, &e.CreatedAt, &e.JournalKind,
+			&e.JournalReference, &e.JournalDescription)
+		return e, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read journal entries: %w", err)
+	}
+	return out, nil
+}
+
 func (s *store) entries(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]contracts.LedgerEntry, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
 		SELECT e.id, e.journal_id, e.account_id, e.amount, e.balance, e.created_at, j.kind, j.reference, j.description

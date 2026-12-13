@@ -8073,6 +8073,236 @@
               "body": "{\n  \"error\": {\n    \"code\": \"transaction_not_found\",\n    \"message\": \"transaction not found\"\n  }\n}"
             }
           ]
+        },
+        {
+          "name": "Download a statement",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/statements?from=2026-12-01&to=2026-12-31&format=csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "statements"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31"
+                },
+                {
+                  "key": "format",
+                  "value": "csv"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Your transactions from one day to another (Lagos time, both included), oldest first, as a CSV file. Without from and to it covers this month up to today; at most 366 days and 5,000 transactions. The last lines have type total: salary received, allocated to wallets, sent to beneficiaries and total allocated (only what succeeded), then transfers still waiting, which are not counted. Every successful line is checked against the ledger journal that moved it before the file is made. Cells a spreadsheet would run as a formula are prefixed with '. Amounts are kobo, with naira beside them. Only csv is available for now."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 422, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('body is a CSV statement', () => {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+                  "    pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment');",
+                  "    pm.expect(pm.response.text().split('\\n')[0]).to.equal('date,time,reference,type,status,description,category,source,destination,amount_kobo,amount_ngn,provider_reference,rule,failure_reason,journal_id');",
+                  "  });",
+                  "} else {",
+                  "  pm.test('error is an envelope with code and message', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(Object.keys(body)).to.eql(['error']);",
+                  "    pm.expect(body.error.code).to.be.a('string');",
+                  "    pm.expect(body.error.message).to.be.a('string');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/statements?from=2026-12-01&to=2026-12-31&format=csv",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "statements"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "2026-12-01"
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-12-31"
+                    },
+                    {
+                      "key": "format",
+                      "value": "csv"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/csv; charset=utf-8"
+                },
+                {
+                  "key": "Content-Disposition",
+                  "value": "attachment; filename=\"paysplit-statement-2026-12-01-to-2026-12-31.csv\""
+                },
+                {
+                  "key": "Cache-Control",
+                  "value": "no-store"
+                }
+              ],
+              "body": "date,time,reference,type,status,description,category,source,destination,amount_kobo,amount_ngn,provider_reference,rule,failure_reason,journal_id\n2026-12-13,09:00:05,T-0193f0a2,salary_received,successful,Salary received,,Salary pay-in,Salary account,50000000,500000.00,4099260516,,,0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0\n2026-12-13,09:00:06,0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20,wallet_allocation,successful,Split to Rent by rule Rent,rent,Salary account,Rent,10000000,100000.00,,Rent,,0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec1\n2026-12-13,09:00:06,0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1,beneficiary_transfer,successful,Transfer to Mum,family,Salary account,Mum,2000000,20000.00,TRF_1ptvuv321ahaa7q,Mum monthly,,0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec2\n2026-12-31,,,total,successful,Salary received,,,,50000000,500000.00,,,,\n2026-12-31,,,total,successful,Allocated to wallets,,,,10000000,100000.00,,,,\n2026-12-31,,,total,successful,Sent to beneficiaries,,,,2000000,20000.00,,,,\n2026-12-31,,,total,successful,Total allocated,,,,12000000,120000.00,,,,\n2026-12-31,,,total,pending,\"Transfers waiting, not counted (0)\",,,,0,0.00,,,,\n"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/statements?from=2026-12-01&to=2026-12-31&format=csv",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "statements"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "2026-12-01"
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-12-31"
+                    },
+                    {
+                      "key": "format",
+                      "value": "csv"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"fields\": {\n      \"format\": \"format must be csv; other formats aren't available yet\"\n    }\n  }\n}"
+            },
+            {
+              "name": "422 statement_too_large",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/statements?from=2026-12-01&to=2026-12-31&format=csv",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "statements"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "2026-12-01"
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-12-31"
+                    },
+                    {
+                      "key": "format",
+                      "value": "csv"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"statement_too_large\",\n    \"message\": \"this period has more than 5,000 transactions; choose a shorter period\"\n  }\n}"
+            }
+          ]
         }
       ]
     },

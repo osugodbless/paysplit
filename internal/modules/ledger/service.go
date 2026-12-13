@@ -205,6 +205,13 @@ func (s *Service) Journal(ctx context.Context, id uuid.UUID) (contracts.Journal,
 	return s.store.journal(ctx, "id", id)
 }
 
+func (s *Service) JournalEntries(ctx context.Context, journalIDs []uuid.UUID) ([]contracts.LedgerEntry, error) {
+	if len(journalIDs) == 0 {
+		return nil, nil
+	}
+	return s.store.journalEntries(ctx, journalIDs)
+}
+
 func (s *Service) Entries(ctx context.Context, accountID uuid.UUID, before *uuid.UUID, limit int) ([]contracts.LedgerEntry, error) {
 	if limit < 1 || limit > maxEntryPage {
 		limit = maxEntryPage

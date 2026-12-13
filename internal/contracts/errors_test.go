@@ -72,6 +72,8 @@ var domainErrors = []struct {
 	{"ErrTransactionNotFound", contracts.ErrTransactionNotFound, contracts.ErrNotFound, "transaction_not_found", "transaction not found"},
 	{"ErrReceiptUnavailable", contracts.ErrReceiptUnavailable, contracts.ErrBusinessRule, "receipt_unavailable",
 		"a receipt is available only for a successful transaction"},
+	{"ErrStatementTooLarge", contracts.ErrStatementTooLarge, contracts.ErrBusinessRule, "statement_too_large",
+		"this period has more than 5,000 transactions; choose a shorter period"},
 	{"ErrTransferRejected", contracts.ErrTransferRejected, contracts.ErrBusinessRule, "transfer_rejected", "the payment provider refused this transfer"},
 	{"ErrTransferNotFound", contracts.ErrTransferNotFound, contracts.ErrNotFound, "transfer_not_found", "the payment provider has no transfer with this reference"},
 	{"ErrTooManyRules", contracts.ErrTooManyRules, contracts.ErrBusinessRule, "too_many_rules", "you have reached the limit of 50 split rules"},

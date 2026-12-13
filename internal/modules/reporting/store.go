@@ -139,6 +139,25 @@ func (s *store) list(ctx context.Context, userID uuid.UUID, f contracts.Transact
 	return out, nil
 }
 
+// statement returns up to limit of the user's rows in [from, to), oldest
+// first.
+func (s *store) statement(ctx context.Context, userID uuid.UUID, from, to time.Time, limit int) ([]row, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT `+columns+`
+		  FROM reporting.transactions
+		 WHERE user_id = $1 AND occurred_at >= $2 AND occurred_at < $3
+		 ORDER BY occurred_at, id
+		 LIMIT $4`, userID, from, to, limit)
+	if err != nil {
+		return nil, fmt.Errorf("statement: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, scan)
+	if err != nil {
+		return nil, fmt.Errorf("statement: %w", err)
+	}
+	return out, nil
+}
+
 func scan(rw pgx.CollectableRow) (row, error) {
 	var r row
 	err := rw.Scan(&r.ID, &r.UserID, &r.Source, &r.SourceID, &r.Type, &r.Status, &r.Amount, &r.Reference, &r.Description,

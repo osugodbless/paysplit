@@ -43,6 +43,17 @@ func (j *journals) Journal(_ context.Context, id uuid.UUID) (contracts.Journal, 
 	return got, nil
 }
 
+func (j *journals) JournalEntries(_ context.Context, ids []uuid.UUID) ([]contracts.LedgerEntry, error) {
+	var out []contracts.LedgerEntry
+	for _, id := range ids {
+		for _, e := range j.by[id].Entries {
+			e.JournalID = id
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 // journal adds a journal crediting amount to account and returns the
 // settlement naming it.
 func (e *env) journal(account uuid.UUID, amount int64) contracts.Settlement {

@@ -130,6 +130,24 @@ func TestPostMovesMoney(t *testing.T) {
 	if _, err := f.ledger.Journal(t.Context(), uuid.New()); !errors.Is(err, contracts.ErrJournalNotFound) {
 		t.Errorf("unknown journal: %v", err)
 	}
+	funded, _ := f.ledger.Entries(t.Context(), salary.ID, nil, 10)
+	both, err := f.ledger.JournalEntries(t.Context(), []uuid.UUID{j.ID, funded[1].JournalID, uuid.New()})
+	if err != nil || len(both) != 4 {
+		t.Fatalf("entries of two journals: %+v, %v", both, err)
+	}
+	var sum int64
+	for _, e := range both {
+		sum += e.Amount
+		if e.JournalID == j.ID && e.JournalReference != "alloc:1" {
+			t.Errorf("entry %+v", e)
+		}
+	}
+	if sum != 0 {
+		t.Errorf("two balanced journals sum to %d", sum)
+	}
+	if none, err := f.ledger.JournalEntries(t.Context(), nil); err != nil || len(none) != 0 {
+		t.Errorf("no journals: %+v, %v", none, err)
+	}
 	page, err := f.ledger.Entries(t.Context(), salary.ID, &got[0].ID, 10)
 	if err != nil || len(page) != 1 || page[0].ID != got[1].ID {
 		t.Errorf("second page: %+v, %v", page, err)

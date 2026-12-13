@@ -279,6 +279,15 @@ A notice is written in the same transaction as the change it reports and is keye
 - Each row is written in the same transaction as the movement it reports and is keyed by its source, so a repeated Paystack event never adds a row, and a status only moves forward (a paid transfer can only become reversed)
 - Movements from before this history existed aren't listed
 
+#### Statements
+
+- `GET /v1/statements?from=YYYY-MM-DD&to=YYYY-MM-DD&format=csv` downloads your transactions for a period as a CSV file, oldest first. Days are in Lagos time and both are included; without them the statement covers this month up to today. A statement covers at most 366 days and 5,000 transactions (422 `statement_too_large` beyond that)
+- Columns: `date`, `time`, `reference`, `type`, `status`, `description`, `category`, `source`, `destination`, `amount_kobo`, `amount_ngn`, `provider_reference`, `rule`, `failure_reason`, `journal_id`. Failed and reversed transactions are listed with their reason
+- The last lines have type `total`: salary received, allocated to wallets, sent to beneficiaries and total allocated, counting only what succeeded, then transfers still waiting, which are not counted. For a calendar month these totals equal the dashboard's
+- Before the file is made, every successful line is matched to its own credit in the ledger journal it names; if any line disagrees with the ledger, no statement is issued (500)
+- Names and descriptions come from users, so a cell that a spreadsheet would run as a formula (starting with `=`, `+`, `-` or `@`) is prefixed with `'`
+- Only CSV is available for now
+
 #### Transaction Detail and Receipts
 
 - `GET /v1/transactions/{id}` shows one transaction: everything in its list row, plus the split run and rule it came from, Paystack's reference (the transfer code for a transfer, the payment id for salary), the fee (always 0) and, when it failed or was reversed, why and what happens next
