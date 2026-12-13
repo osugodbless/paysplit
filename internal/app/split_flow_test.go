@@ -386,6 +386,19 @@ func TestTransferOutcomesSettleTheLedger(t *testing.T) {
 	if run != "failed" || item != "failed" || reason != "reversed" || unbalanced != 0 {
 		t.Errorf("run %s, item %s (%s), %d unbalanced journals", run, item, reason, unbalanced)
 	}
+
+	// Every event was delivered at least twice; each notice and its email
+	// exist once.
+	deliver("transfer.reversed", "reversed")
+	f.waitFor(`SELECT count(*) = 0 FROM webhooks.events WHERE status = 'pending'`)
+	var notices string
+	f.scan(`SELECT string_agg(n.type || ':' || n.title, ', ' ORDER BY n.created_at, n.type)
+		FROM notify.notifications n JOIN notify.email_outbox o ON o.notification_id = n.id
+		WHERE n.type IN ('split_executed', 'split_insufficient_funds', 'disbursement_receipt', 'transfer_failed', 'transfer_retrying')`,
+		nil, &notices)
+	if want := "split_executed:Your salary was split, disbursement_receipt:Transfer sent, transfer_failed:Transfer failed"; notices != want {
+		t.Errorf("notices %q, want %q", notices, want)
+	}
 }
 
 // A payout whose answer was lost is checked with the provider on an
