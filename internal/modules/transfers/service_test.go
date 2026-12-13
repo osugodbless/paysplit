@@ -116,7 +116,7 @@ func newEnv(t *testing.T) *env {
 	pool := dbtest.New(t, migrations.FS)
 	e := &env{t: t, pool: pool, provider: fakes.NewPaymentProvider(), kyc: &kyc{approved: map[uuid.UUID]bool{}},
 		outcomes: &outcomes{}, auditor: &fakes.Auditor{}, clock: fakes.NewClock(start)}
-	e.m = New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Sender: e.provider, Eligibility: e.kyc,
+	e.m = New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Sender: e.provider, Verifier: e.provider, Eligibility: e.kyc,
 		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	e.m.SetPayoutOutcomes(e.outcomes)
 	return e
