@@ -121,6 +121,12 @@ func (s *Service) receive(ctx context.Context, a account, t contracts.Transactio
 			return err
 		}
 		recorded = &in
+		if err := s.history.Record(ctx, contracts.HistoryEntry{UserID: a.UserID, Source: contracts.SourceSalaryIncome,
+			SourceID: id, Type: contracts.TransactionSalaryReceived, Status: contracts.TransactionSuccessful, Amount: t.Amount,
+			Reference: t.Reference, Description: "Salary received", SourceName: "Salary pay-in",
+			DestinationType: contracts.DestinationSalaryAccount, DestinationName: "Salary account", OccurredAt: paidAt}); err != nil {
+			return fmt.Errorf("record salary received: %w", err)
+		}
 		if err := s.notifier.Notify(ctx, contracts.Notification{UserID: a.UserID, Type: contracts.NotifySalaryReceived,
 			EventKey: t.Reference, Data: map[string]string{"amount_kobo": strconv.FormatInt(t.Amount, 10)}}); err != nil {
 			return fmt.Errorf("notify salary received: %w", err)

@@ -167,6 +167,7 @@ type env struct {
 	profiles *profiles
 	auditor  *fakes.Auditor
 	notifier *fakes.Notifier
+	history  *fakes.History
 	mux      *http.ServeMux
 }
 
@@ -185,10 +186,10 @@ func newEnv(t *testing.T) *env {
 	pool := dbtest.New(t, migrations.FS)
 	e := &env{t: t, pool: pool, clock: fakes.NewClock(start), ledger: &fakeLedger{accounts: map[uuid.UUID]contracts.LedgerAccount{}, journals: map[string]contracts.Journal{}},
 		provider: &gated{PaymentProvider: fakes.NewPaymentProvider()}, elig: &eligibility{approved: map[uuid.UUID]bool{}},
-		profiles: &profiles{by: map[uuid.UUID]contracts.User{}}, auditor: &fakes.Auditor{}, notifier: &fakes.Notifier{}}
+		profiles: &profiles{by: map[uuid.UUID]contracts.User{}}, auditor: &fakes.Auditor{}, notifier: &fakes.Notifier{}, history: &fakes.History{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Ledger: e.ledger, Payments: e.provider, Eligibility: e.elig,
-		Profiles: e.profiles, Auditor: e.auditor, Notifier: e.notifier, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log), Log: log})
+		Profiles: e.profiles, Auditor: e.auditor, Notifier: e.notifier, History: e.history, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log), Log: log})
 	e.svc = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
