@@ -275,3 +275,29 @@ func TestAWalletItemIsNeverReversed(t *testing.T) {
 		t.Errorf("run %+v", got)
 	}
 }
+
+// Every failure reason a payout can settle with is one the store accepts.
+func TestEveryPayoutFailureIsStored(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []contracts.PayoutFailure{contracts.PayoutKYCRequired, contracts.PayoutTransactionLimit,
+		contracts.PayoutDailyLimit, contracts.PayoutRejected, contracts.PayoutProviderFailed, contracts.PayoutReversed,
+		contracts.PayoutNotSent} {
+		t.Run(string(reason), func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			u := e.user(10_000)
+			in := e.income(u, 10_000)
+			e.rule(u, "Mum", contracts.RuleToBeneficiary, e.beneficiary(u, "Mum"), contracts.RuleFixed, 3_000, 1)
+			r, err := e.svc.Run(t.Context(), u.id, in, TriggerAutomatic)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.svc.PayoutFailed(t.Context(), r.Items[0].ID, reason); err != nil {
+				t.Fatal(err)
+			}
+			if it := e.stored(in).Items[0]; it.Status != ItemFailed || *it.FailureReason != reason {
+				t.Errorf("item %+v", it)
+			}
+		})
+	}
+}
