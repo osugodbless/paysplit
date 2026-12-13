@@ -7291,6 +7291,231 @@
       ]
     },
     {
+      "name": "Transactions",
+      "description": "One history of every money movement: salary, wallet allocations and beneficiary transfers.",
+      "item": [
+        {
+          "name": "List transactions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transactions?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "type",
+                  "value": "beneficiary_transfer",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "successful",
+                  "disabled": true
+                },
+                {
+                  "key": "destination_id",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "before",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Your money movements in one list, newest first: salary received, wallet allocations and beneficiary transfers. Each shows its reference, description, type, category, source, destination, when it happened, amount (kobo) and status. A beneficiary transfer is pending while it settles, retrying while one that never reached the bank is sent again (its reference is the latest attempt's), then successful, failed or reversed. Failed and reversed transfers stay listed, and a repeated Paystack event never adds a row. Filters combine: type, status, destination_id (a wallet or beneficiary), from and to (YYYY-MM-DD in Lagos time, both inclusive) and search (part of a reference or description). Pass next_before as before for the next page; limit is 1 to 100."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    },
+                    {
+                      "key": "type",
+                      "value": "beneficiary_transfer",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "successful",
+                      "disabled": true
+                    },
+                    {
+                      "key": "destination_id",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "2026-12-01",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-12-31",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "before",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"transactions\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f21\",\n        \"type\": \"beneficiary_transfer\",\n        \"status\": \"successful\",\n        \"amount\": 2000000,\n        \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n        \"description\": \"Transfer to Mum\",\n        \"category\": \"family\",\n        \"source\": \"Salary account\",\n        \"destination_type\": \"beneficiary\",\n        \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n        \"destination\": \"Mum\",\n        \"occurred_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:02:10Z\"\n      },\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20\",\n        \"type\": \"wallet_allocation\",\n        \"status\": \"successful\",\n        \"amount\": 3000000,\n        \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n        \"description\": \"Split to Rent by rule Rent\",\n        \"category\": \"rent\",\n        \"source\": \"Salary account\",\n        \"destination_type\": \"wallet\",\n        \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n        \"destination\": \"Rent\",\n        \"occurred_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      },\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f1f\",\n        \"type\": \"salary_received\",\n        \"status\": \"successful\",\n        \"amount\": 10000000,\n        \"reference\": \"T685312322670591\",\n        \"description\": \"Salary received\",\n        \"category\": null,\n        \"source\": \"Salary pay-in\",\n        \"destination_type\": \"salary_account\",\n        \"destination_id\": null,\n        \"destination\": \"Salary account\",\n        \"occurred_at\": \"2026-12-13T08:59:55Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"next_before\": null\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transactions?type=fee",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "type",
+                      "value": "fee"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"type\": \"type must be salary_received, wallet_allocation or beneficiary_transfer\"\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Webhooks",
       "item": [
         {
