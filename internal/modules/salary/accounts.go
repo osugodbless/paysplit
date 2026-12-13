@@ -42,3 +42,15 @@ func (i incomes) LockIncome(ctx context.Context, userID, incomeID uuid.UUID) (co
 func (i incomes) MarkSplit(ctx context.Context, incomeID uuid.UUID) error {
 	return i.s.store.markSplit(ctx, incomeID)
 }
+
+func (i incomes) UnsplitIncomes(ctx context.Context, userID uuid.UUID, limit int) ([]contracts.SplitIncome, error) {
+	ins, ledgerID, err := i.s.store.unsplitIncomes(ctx, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contracts.SplitIncome, len(ins))
+	for k, in := range ins {
+		out[k] = contracts.SplitIncome{Income: in.contract(), SalaryLedgerAccountID: ledgerID}
+	}
+	return out, nil
+}

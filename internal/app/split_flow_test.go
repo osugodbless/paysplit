@@ -35,6 +35,8 @@ type flow struct {
 	pool     *pgxpool.Pool
 	h        http.Handler
 	payments *fakes.PaymentProvider
+	// key, when set, is sent as the Idempotency-Key.
+	key string
 }
 
 func newFlow(t *testing.T) *flow {
@@ -77,6 +79,9 @@ func (f *flow) do(method, path, token string, body any) (int, json.RawMessage) {
 	req.Header.Set("paystack-signature", "t=1,v1=k:00")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if f.key != "" {
+		req.Header.Set(contracts.IdempotencyKeyHeader, f.key)
 	}
 	rec := httptest.NewRecorder()
 	f.h.ServeHTTP(rec, req)
@@ -426,5 +431,64 @@ func TestAdminReconcilesALostTransfer(t *testing.T) {
 	f.scan(`SELECT count(*) FROM audit.audit_logs WHERE action = 'transfers.reconciled'`, nil, &audits)
 	if status != "successful" || held != 0 || len(f.payments.Transfers()) != 1 || audits != 1 {
 		t.Errorf("transfer %s, held %d, %d sent, %d audits", status, held, len(f.payments.Transfers()), audits)
+	}
+}
+
+// Salary that arrived before any rule was active is split by hand: once,
+// whatever the double clicks.
+func TestRunNowSplitsWaitingSalary(t *testing.T) {
+	t.Parallel()
+	f := newFlow(t)
+	tok, customer := f.verifiedUser("tobi.runnow@example.com")
+	f.payIn(customer, "T-flow-6", 10_000_000, "")
+	f.payIn(customer, "T-flow-7", 4_000_000, "")
+	f.waitFor(`SELECT count(*) = 2 FROM salary.incomes`)
+	if code, _ := f.do(http.MethodGet, "/v1/splits/run-now", tok, nil); code != http.StatusUnprocessableEntity {
+		t.Fatalf("review before a rule is active: %d", code)
+	}
+	var preview contracts.RunNowPreviewResponse
+
+	rent := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/wallets", tok, map[string]string{"name": "Rent", "category": "rent"}))
+	r := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/rules", tok, map[string]any{"name": "Rent",
+		"destination_type": "wallet", "destination_id": rent, "method": "percentage", "basis_points": 2_500, "priority": 1}))
+	f.must(http.StatusOK, http.MethodPost, "/v1/rules/"+r+"/activate", tok, nil)
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodGet, "/v1/splits/run-now", tok, nil), &preview)
+	if len(preview.Incomes) != 2 || preview.Incomes[0].Allocated != 2_500_000 || preview.Incomes[1].Allocated != 1_000_000 {
+		t.Fatalf("preview %+v", preview)
+	}
+	first := preview.Incomes[0].Income.ID
+
+	if code, _ := f.do(http.MethodPost, "/v1/splits/run-now", tok, map[string]any{"income_id": first}); code != http.StatusBadRequest {
+		t.Errorf("without a key: %d", code)
+	}
+	f.key = "run-now-1"
+	var one, again contracts.RunNowResponse
+	_ = json.Unmarshal(f.must(http.StatusCreated, http.MethodPost, "/v1/splits/run-now", tok, map[string]any{"income_id": first}), &one)
+	_ = json.Unmarshal(f.must(http.StatusCreated, http.MethodPost, "/v1/splits/run-now", tok, map[string]any{"income_id": first}), &again)
+	if len(one.Runs) != 1 || !one.More || len(again.Runs) != 1 || again.Runs[0].ID != one.Runs[0].ID || one.Runs[0].Trigger != "manual" {
+		t.Fatalf("first %+v, double click %+v", one, again)
+	}
+	f.key = "run-now-2"
+	if code, _ := f.do(http.MethodPost, "/v1/splits/run-now", tok, map[string]any{"income_id": first}); code != http.StatusConflict {
+		t.Errorf("the same income with a new key: %d", code)
+	}
+	f.key = "run-now-3"
+	var all contracts.RunNowResponse
+	_ = json.Unmarshal(f.must(http.StatusCreated, http.MethodPost, "/v1/splits/run-now", tok, map[string]any{"all": true}), &all)
+	if len(all.Runs) != 1 || all.More || all.Runs[0].ToWallets != 1_000_000 {
+		t.Errorf("all %+v", all)
+	}
+	f.key = "run-now-4"
+	if code, _ := f.do(http.MethodPost, "/v1/splits/run-now", tok, map[string]any{"all": true}); code != http.StatusUnprocessableEntity {
+		t.Errorf("nothing left: %d", code)
+	}
+	f.key = ""
+
+	var runs, manual int
+	var wallet int64
+	f.scan(`SELECT count(*), count(*) FILTER (WHERE trigger = 'manual') FROM splits.runs`, nil, &runs, &manual)
+	f.scan(`SELECT a.balance FROM ledger.accounts a JOIN wallet.wallets w ON w.ledger_account_id = a.id`, nil, &wallet)
+	if runs != 2 || manual != 2 || wallet != 3_500_000 {
+		t.Errorf("%d runs, %d manual, wallet %d", runs, manual, wallet)
 	}
 }

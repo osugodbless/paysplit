@@ -4,9 +4,11 @@ package splits
 
 import (
 	"log/slog"
+	"net/http"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 	"github.com/osugodbless/paysplit/internal/platform/database"
+	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
 
 type Deps struct {
@@ -25,16 +27,28 @@ type Deps struct {
 	Clock       contracts.Clock
 	IDs         contracts.IDGenerator
 	Log         *slog.Logger
+	Sessions    contracts.SessionVerifier
+	Responder   *httpx.Responder
+	Idempotency contracts.Idempotency
 }
 
 type Module struct {
 	service *Service
+	handler *Handler
+	idem    contracts.Idempotency
 }
 
 func New(d Deps) *Module {
-	return &Module{service: &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, incomes: d.Incomes,
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, incomes: d.Incomes,
 		rules: d.Rules, wallets: d.Wallets, beneficiaries: d.Beneficiaries, payouts: d.Payouts, eligibility: d.Eligibility,
-		allocate: d.Allocate, auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}}
+		allocate: d.Allocate, auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}
+	return &Module{service: s, idem: d.Idempotency, handler: &Handler{service: s, sessions: d.Sessions, res: d.Responder}}
+}
+
+func (m *Module) RegisterRoutes(mux httpx.Routes) {
+	authed := httpx.RequireAuth(m.handler.sessions, m.handler.res)
+	mux.Handle("GET /v1/splits/run-now", authed(http.HandlerFunc(m.handler.handlePreview)))
+	mux.Handle("POST /v1/splits/run-now", authed(m.idem.Wrap(http.HandlerFunc(m.handler.handleRunNow))))
 }
 
 // IncomeListener splits each new salary income as it arrives.

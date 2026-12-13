@@ -6453,6 +6453,543 @@
       ]
     },
     {
+      "name": "Splits",
+      "description": "Split salary payments that are waiting, by hand: review, then run one or all.",
+      "item": [
+        {
+          "name": "Review Run Now",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/splits/run-now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "splits",
+                "run-now"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Your salary payments that no split has taken yet, oldest first (at most 12; more is true when others wait), each with what splitting it on its own would do now: your active rules in order, what each asks for and would get. Amounts are kobo (10000000 is \u20a6100,000.00). A split spends at most the payment and never more than the salary account holds (available); what the rules don't take stays in the salary account and is never split again. An empty list means nothing is waiting. Needs identity verification (403 kyc_required) and an active rule (422 no_active_rules). Saves the oldest payment's id as {{incomeId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 422, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200 && pm.response.json().data.incomes.length > 0) {",
+                  "  pm.collectionVariables.set('incomeId', pm.response.json().data.incomes[0].income.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 one payment waiting",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/run-now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "run-now"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"incomes\": [\n      {\n        \"income\": {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n          \"user_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n          \"amount\": 10000000,\n          \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n          \"paid_at\": \"2026-12-12T09:00:05Z\",\n          \"journal_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ec0\",\n          \"recorded_at\": \"2026-12-12T09:00:06Z\"\n        },\n        \"available\": 10000000,\n        \"lines\": [\n          {\n            \"rule\": {\n              \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n              \"name\": \"Rent\",\n              \"destination\": {\n                \"type\": \"wallet\",\n                \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n                \"name\": \"Rent\"\n              },\n              \"method\": \"fixed\",\n              \"amount\": 3000000,\n              \"basis_points\": null,\n              \"priority\": 1,\n              \"status\": \"active\",\n              \"created_at\": \"2026-12-12T08:00:00Z\",\n              \"updated_at\": \"2026-12-12T08:00:00Z\"\n            },\n            \"requested\": 3000000,\n            \"available\": 10000000,\n            \"amount\": 3000000,\n            \"outcome\": \"allocated\"\n          },\n          {\n            \"rule\": {\n              \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n              \"name\": \"Mum\",\n              \"destination\": {\n                \"type\": \"beneficiary\",\n                \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n                \"name\": \"Mum\"\n              },\n              \"method\": \"percentage\",\n              \"amount\": null,\n              \"basis_points\": 2000,\n              \"priority\": 2,\n              \"status\": \"active\",\n              \"created_at\": \"2026-12-12T08:00:00Z\",\n              \"updated_at\": \"2026-12-12T08:00:00Z\"\n            },\n            \"requested\": 2000000,\n            \"available\": 7000000,\n            \"amount\": 2000000,\n            \"outcome\": \"allocated\"\n          }\n        ],\n        \"allocated\": 5000000,\n        \"remaining\": 5000000\n      }\n    ],\n    \"more\": false\n  }\n}"
+            },
+            {
+              "name": "422 no_active_rules",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/run-now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "run-now"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"no_active_rules\",\n    \"message\": \"activate a split rule before splitting your salary\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Run Now for one salary payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/splits/run-now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "splits",
+                "run-now"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Splits one waiting salary payment, {{incomeId}} from Review Run Now, by your active rules, as reviewed. It gets its own run with trigger manual. Wallets are paid at once; a beneficiary's share is held and its transfer sent in the background, so its item is pending until the transfer settles. Items are successful, pending, failed or skipped, with counts. Amounts are kobo. A payment already split gets 409 income_already_split. Needs an Idempotency-Key; the pre-request script makes a fresh one, and a retry with the same key and body returns the first answer.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"income_id\": \"{{incomeId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([201, 400, 401, 403, 404, 409, 415, 422, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 split",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/run-now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "run-now"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"income_id\": \"{{incomeId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"manual\",\n        \"status\": \"pending\",\n        \"base\": 10000000,\n        \"available\": 10000000,\n        \"to_wallets\": 3000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 5000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 0\n        },\n        \"items\": [\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n            \"position\": 1,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n            \"rule_name\": \"Rent\",\n            \"destination_type\": \"wallet\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n            \"destination_name\": \"Rent\",\n            \"method\": \"fixed\",\n            \"requested\": 3000000,\n            \"available\": 10000000,\n            \"actual\": 3000000,\n            \"status\": \"successful\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          },\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n            \"position\": 2,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n            \"rule_name\": \"Mum\",\n            \"destination_type\": \"beneficiary\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n            \"destination_name\": \"Mum\",\n            \"method\": \"percentage\",\n            \"requested\": 2000000,\n            \"available\": 7000000,\n            \"actual\": 2000000,\n            \"status\": \"pending\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          }\n        ],\n        \"created_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"more\": false\n  }\n}"
+            },
+            {
+              "name": "409 income_already_split",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/run-now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "run-now"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"income_id\": \"{{incomeId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"income_already_split\",\n    \"message\": \"this salary payment was already split\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Run Now for all salary payments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/splits/run-now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "splits",
+                "run-now"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Splits every waiting salary payment, oldest first, at most 12 per call (more is true when others are left), each against what the ones before it left. Each gets its own manual run; the runs succeed or fail together. Nothing waiting gets 422 nothing_to_split. Needs an Idempotency-Key; the pre-request script makes a fresh one.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"all\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([201, 400, 401, 403, 409, 415, 422, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 split",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/run-now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "run-now"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"all\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"manual\",\n        \"status\": \"pending\",\n        \"base\": 10000000,\n        \"available\": 10000000,\n        \"to_wallets\": 3000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 5000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 0\n        },\n        \"items\": [\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n            \"position\": 1,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n            \"rule_name\": \"Rent\",\n            \"destination_type\": \"wallet\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n            \"destination_name\": \"Rent\",\n            \"method\": \"fixed\",\n            \"requested\": 3000000,\n            \"available\": 10000000,\n            \"actual\": 3000000,\n            \"status\": \"successful\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          },\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n            \"position\": 2,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n            \"rule_name\": \"Mum\",\n            \"destination_type\": \"beneficiary\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n            \"destination_name\": \"Mum\",\n            \"method\": \"percentage\",\n            \"requested\": 2000000,\n            \"available\": 7000000,\n            \"actual\": 2000000,\n            \"status\": \"pending\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          }\n        ],\n        \"created_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"more\": false\n  }\n}"
+            },
+            {
+              "name": "422 nothing_to_split",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotencyKey}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/run-now",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "run-now"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"all\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"nothing_to_split\",\n    \"message\": \"no salary payment is waiting to be split\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Webhooks",
       "item": [
         {
@@ -9180,6 +9717,10 @@
     },
     {
       "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "incomeId",
       "value": ""
     }
   ]

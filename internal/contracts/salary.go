@@ -84,6 +84,9 @@ type SalaryIncomes interface {
 	// MarkSplit records that a split run took the income, or returns
 	// ErrIncomeAlreadySplit if one already had.
 	MarkSplit(ctx context.Context, incomeID uuid.UUID) error
+	// UnsplitIncomes returns up to limit of the user's incomes no split run
+	// has taken, oldest paid first.
+	UnsplitIncomes(ctx context.Context, userID uuid.UUID, limit int) ([]SplitIncome, error)
 }
 
 var (

@@ -3,6 +3,7 @@ package salary
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -124,5 +125,59 @@ func TestLockAndMarkIncomeSplit(t *testing.T) {
 	}
 	if rows := e.incomes(); len(rows) != 1 || rows[0].status != "split" {
 		t.Errorf("incomes %+v", rows)
+	}
+}
+
+func TestUnsplitIncomesOldestFirst(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u, code := e.active()
+	other, otherCode := e.active()
+	ports := incomes{e.svc}
+	if got, err := ports.UnsplitIncomes(t.Context(), u, 10); err != nil || len(got) != 0 {
+		t.Fatalf("before any income: %v %v", got, err)
+	}
+	for _, p := range []struct {
+		ref, code string
+		amount    int64
+		paid      string
+	}{{"ref-b", code, 200, "2026-12-02"}, {"ref-a", code, 100, "2026-12-01"}, {"ref-c", code, 300, "2026-12-03"},
+		{"ref-d", code, 400, "2026-12-04"}, {"ref-x", otherCode, 999, "2026-11-01"}} {
+		e.provider.AddPayment(payment(p.ref, p.code, p.amount))
+		if err := e.svc.HandleWebhook(t.Context(), event(p.ref)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.pool.Exec(t.Context(), `UPDATE salary.incomes SET paid_at = $2::date WHERE provider_reference = $1`,
+			p.ref, p.paid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, _ := e.svc.store.incomeByReference(t.Context(), "ref-c")
+	if err := ports.MarkSplit(t.Context(), c.ID); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := e.svc.store.get(t.Context(), u)
+
+	for _, tt := range []struct {
+		limit int
+		want  []int64
+	}{{10, []int64{100, 200, 400}}, {2, []int64{100, 200}}, {1, []int64{100}}} {
+		got, err := ports.UnsplitIncomes(t.Context(), u, tt.limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var amounts []int64
+		for _, in := range got {
+			amounts = append(amounts, in.Income.Amount)
+			if in.Split || in.Income.UserID != u || in.SalaryLedgerAccountID != *a.LedgerID {
+				t.Errorf("limit %d: %+v", tt.limit, in)
+			}
+		}
+		if !slices.Equal(amounts, tt.want) {
+			t.Errorf("limit %d: amounts %v, want %v", tt.limit, amounts, tt.want)
+		}
+	}
+	if got, _ := ports.UnsplitIncomes(t.Context(), other, 10); len(got) != 1 || got[0].Income.Amount != 999 {
+		t.Errorf("other user %+v", got)
 	}
 }

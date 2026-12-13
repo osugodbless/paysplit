@@ -3351,6 +3351,161 @@
                 }
             }
         },
+        "/v1/splits/run-now": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's salary payments that no split has taken yet, oldest first (at most 12; more is true when others wait), each with what splitting it on its own would do now: the active rules in execution order with what each asks for and would get. Amounts are kobo (10000000 is ₦100,000.00).\nA split of one payment spends at most the payment, and never more than the salary account holds (available). Percentages are of the payment. What a payment's rules don't take stays in the salary account and is never split again. Splitting all runs them in this order, each against what the ones before it left, so later payments may get less than shown when the salary account holds less than they add up to.\nAn empty list means nothing is waiting. Nothing changes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "splits"
+                ],
+                "summary": "Review Run Now",
+                "operationId": "previewRunNow",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RunNowPreviewResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "kyc_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "no_active_rules",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Splits salary payments no split has taken yet by the caller's active rules, as reviewed with GET /v1/splits/run-now: one payment (income_id) or all of them (all: true), oldest first, at most 12 per call (more is true when others are left). Each payment gets its own run, recorded with trigger manual.\nWallets are paid at once. A beneficiary's share is held and its transfer sent in the background, so its item is pending until the transfer settles. A rule that asks for more than is left is skipped. Each run lists its items as successful, pending, failed or skipped, with counts. Amounts are kobo.\nWith all, the runs succeed or fail together. A payment is never split twice: one already split gets 409 income_already_split. Needs an Idempotency-Key: a retry with the same key and body returns the first answer and splits nothing again. Audited as split.executed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "splits"
+                ],
+                "summary": "Run Now",
+                "operationId": "runNow",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Unique per Run Now, 1 to 255 visible ASCII characters",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "One payment, or all",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.RunNowRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_RunNowResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields), malformed_body or idempotency_key_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "kyc_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "salary_income_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "income_already_split or idempotency_in_progress",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "no_active_rules, nothing_to_split or idempotency_key_reused",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/wallets": {
             "get": {
                 "security": [
@@ -4776,6 +4931,27 @@
                 }
             }
         },
+        "contracts.PayoutFailure": {
+            "type": "string",
+            "enum": [
+                "kyc_required",
+                "transaction_limit",
+                "daily_limit",
+                "rejected",
+                "provider_failed",
+                "reversed",
+                "not_sent"
+            ],
+            "x-enum-varnames": [
+                "PayoutKYCRequired",
+                "PayoutTransactionLimit",
+                "PayoutDailyLimit",
+                "PayoutRejected",
+                "PayoutProviderFailed",
+                "PayoutReversed",
+                "PayoutNotSent"
+            ]
+        },
         "contracts.ProfileResponse": {
             "type": "object",
             "properties": {
@@ -5249,6 +5425,56 @@
                 "RulePaused"
             ]
         },
+        "contracts.RunNowPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "incomes": {
+                    "description": "Oldest first, at most 12. Splitting all of them runs in this order,\neach against what the ones before it left.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.UnsplitIncomePreview"
+                    }
+                },
+                "more": {
+                    "description": "More unsplit incomes wait beyond these.",
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "contracts.RunNowRequest": {
+            "type": "object",
+            "properties": {
+                "all": {
+                    "description": "Split every unsplit income, oldest first, up to 12.",
+                    "type": "boolean",
+                    "example": false
+                },
+                "income_id": {
+                    "description": "An unsplit income from GET /v1/splits/run-now.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"
+                }
+            }
+        },
+        "contracts.RunNowResponse": {
+            "type": "object",
+            "properties": {
+                "more": {
+                    "description": "Unsplit incomes are left for another Run Now.",
+                    "type": "boolean",
+                    "example": false
+                },
+                "runs": {
+                    "description": "One run per income split, oldest income first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.SplitRunResponse"
+                    }
+                }
+            }
+        },
         "contracts.SalaryAccountResponse": {
             "type": "object",
             "properties": {
@@ -5391,6 +5617,194 @@
                 }
             }
         },
+        "contracts.SplitItemCounts": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "pending": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "skipped": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "successful": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "contracts.SplitItemResponse": {
+            "type": "object",
+            "properties": {
+                "actual": {
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "available": {
+                    "type": "integer",
+                    "example": 10000000
+                },
+                "destination_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"
+                },
+                "destination_name": {
+                    "type": "string",
+                    "example": "Mum"
+                },
+                "destination_type": {
+                    "enum": [
+                        "wallet",
+                        "beneficiary"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleDestinationType"
+                        }
+                    ],
+                    "example": "beneficiary"
+                },
+                "failure_reason": {
+                    "description": "Why a transfer failed; its money went back to the salary account.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.PayoutFailure"
+                        }
+                    ],
+                    "x-nullable": true,
+                    "example": "rejected"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10"
+                },
+                "method": {
+                    "enum": [
+                        "fixed",
+                        "percentage"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleMethod"
+                        }
+                    ],
+                    "example": "fixed"
+                },
+                "position": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "requested": {
+                    "description": "Kobo asked for and left for this rule; actual is what it got.",
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "rule_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"
+                },
+                "rule_name": {
+                    "type": "string",
+                    "example": "Mum"
+                },
+                "skip_reason": {
+                    "description": "Why a rule was skipped; null otherwise.",
+                    "type": "string",
+                    "enum": [
+                        "insufficient_funds",
+                        "zero_amount"
+                    ],
+                    "x-nullable": true,
+                    "example": "insufficient_funds"
+                },
+                "status": {
+                    "description": "pending while a beneficiary transfer settles.",
+                    "type": "string",
+                    "enum": [
+                        "successful",
+                        "pending",
+                        "failed",
+                        "skipped"
+                    ],
+                    "example": "pending"
+                }
+            }
+        },
+        "contracts.SplitRunResponse": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "integer",
+                    "example": 10000000
+                },
+                "base": {
+                    "description": "Kobo.",
+                    "type": "integer",
+                    "example": 10000000
+                },
+                "counts": {
+                    "$ref": "#/definitions/contracts.SplitItemCounts"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00"
+                },
+                "income_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.SplitItemResponse"
+                    }
+                },
+                "remainder": {
+                    "type": "integer",
+                    "example": 5000000
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "successful",
+                        "partially_completed",
+                        "failed"
+                    ],
+                    "example": "pending"
+                },
+                "to_beneficiaries": {
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "to_wallets": {
+                    "type": "integer",
+                    "example": 3000000
+                },
+                "trigger": {
+                    "description": "manual for Run Now, automatic when the salary arrived.",
+                    "type": "string",
+                    "enum": [
+                        "automatic",
+                        "manual"
+                    ],
+                    "example": "manual"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:00Z"
+                }
+            }
+        },
         "contracts.TargetProgress": {
             "type": "object",
             "properties": {
@@ -5469,6 +5883,36 @@
                 "transfer_id": {
                     "type": "string",
                     "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                }
+            }
+        },
+        "contracts.UnsplitIncomePreview": {
+            "type": "object",
+            "properties": {
+                "allocated": {
+                    "description": "Kobo the rules would take.",
+                    "type": "integer",
+                    "example": 12500000
+                },
+                "available": {
+                    "description": "Kobo the split may spend: the income, or the salary balance if that\nis less.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "income": {
+                    "$ref": "#/definitions/contracts.SalaryIncome"
+                },
+                "lines": {
+                    "description": "The active rules in execution order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.RulePreviewLine"
+                    }
+                },
+                "remaining": {
+                    "description": "Kobo of the income that would stay in the salary account, never to be\nsplit again.",
+                    "type": "integer",
+                    "example": 37500000
                 }
             }
         },
@@ -5997,6 +6441,22 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.RuleResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_RunNowPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.RunNowPreviewResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_RunNowResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.RunNowResponse"
                 }
             }
         },

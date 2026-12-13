@@ -165,3 +165,39 @@ func (s *store) markSplit(ctx context.Context, incomeID uuid.UUID) error {
 	}
 	return nil
 }
+
+// unsplitIncomes returns up to limit of the user's unsplit incomes, oldest
+// paid first, with the ledger account they were credited to.
+func (s *store) unsplitIncomes(ctx context.Context, userID uuid.UUID, limit int) ([]income, uuid.UUID, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT i.id, i.user_id, i.provider_reference, i.provider_transaction_id, i.amount, i.currency, i.channel, i.paid_at,
+		       i.journal_id, i.created_at, a.ledger_account_id
+		  FROM salary.incomes i JOIN salary.accounts a ON a.user_id = i.user_id
+		 WHERE i.user_id = $1 AND i.split_status = 'unsplit'
+		 ORDER BY i.paid_at, i.id
+		 LIMIT $2`, userID, limit)
+	if err != nil {
+		return nil, uuid.Nil, fmt.Errorf("unsplit incomes: %w", err)
+	}
+	defer rows.Close()
+	var out []income
+	var ledgerID *uuid.UUID
+	for rows.Next() {
+		var in income
+		if err := rows.Scan(&in.ID, &in.UserID, &in.Reference, &in.TransactionID, &in.Amount, &in.Currency, &in.Channel,
+			&in.PaidAt, &in.JournalID, &in.CreatedAt, &ledgerID); err != nil {
+			return nil, uuid.Nil, fmt.Errorf("unsplit incomes: %w", err)
+		}
+		out = append(out, in)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, uuid.Nil, fmt.Errorf("unsplit incomes: %w", err)
+	}
+	if len(out) > 0 && ledgerID == nil {
+		return nil, uuid.Nil, fmt.Errorf("unsplit incomes: salary account of user %s has no ledger account", userID)
+	}
+	if ledgerID == nil {
+		return out, uuid.Nil, nil
+	}
+	return out, *ledgerID, nil
+}
