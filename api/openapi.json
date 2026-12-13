@@ -3634,6 +3634,125 @@
                 }
             }
         },
+        "/v1/transactions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's money movements in one list, newest first: salary received, wallet allocations and beneficiary transfers. Each shows its reference, description, type, category, source, destination, when it happened, amount (kobo: 2000000 is ₦20,000.00) and status.\nstatus is pending while a beneficiary transfer settles, retrying while one that never reached the bank is sent again (its reference is the latest attempt's), then successful, failed or reversed. Failed and reversed transfers stay listed. A repeated provider event never adds a row.\nFilters combine: type, status, destination_id (a wallet or beneficiary), from and to (dates in Lagos time, both inclusive) and search (part of a reference or description, ignoring case). Pass next_before as before for the next page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "transactions"
+                ],
+                "summary": "List transactions",
+                "operationId": "listTransactions",
+                "parameters": [
+                    {
+                        "enum": [
+                            "salary_received",
+                            "wallet_allocation",
+                            "beneficiary_transfer"
+                        ],
+                        "type": "string",
+                        "description": "Transaction type",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "retrying",
+                            "successful",
+                            "failed",
+                            "reversed"
+                        ],
+                        "type": "string",
+                        "description": "Status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Wallet or beneficiary id",
+                        "name": "destination_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date",
+                        "description": "First day, YYYY-MM-DD in Lagos time",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Last day, YYYY-MM-DD in Lagos time",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Part of a reference or description, 1 to 100 characters",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Transaction id from next_before",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_TransactionListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/wallets": {
             "get": {
                 "security": [
@@ -6124,6 +6243,157 @@
                 }
             }
         },
+        "contracts.TransactionDestination": {
+            "type": "string",
+            "enum": [
+                "salary_account",
+                "wallet",
+                "beneficiary"
+            ],
+            "x-enum-varnames": [
+                "DestinationSalaryAccount",
+                "DestinationWallet",
+                "DestinationBeneficiary"
+            ]
+        },
+        "contracts.TransactionListResponse": {
+            "type": "object",
+            "properties": {
+                "next_before": {
+                    "description": "NextBefore fetches the next, older page; null on the last page.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20"
+                },
+                "transactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.TransactionResponse"
+                    }
+                }
+            }
+        },
+        "contracts.TransactionResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo: 2000000 is ₦20,000.00.",
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "category": {
+                    "description": "Category of the wallet or beneficiary; null for salary.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "family"
+                },
+                "description": {
+                    "type": "string",
+                    "example": "Transfer to Mum"
+                },
+                "destination": {
+                    "type": "string",
+                    "example": "Mum"
+                },
+                "destination_id": {
+                    "description": "DestinationID is the wallet or beneficiary; null for the salary account.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"
+                },
+                "destination_type": {
+                    "enum": [
+                        "salary_account",
+                        "wallet",
+                        "beneficiary"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionDestination"
+                        }
+                    ],
+                    "example": "beneficiary"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f20"
+                },
+                "occurred_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:00Z"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                },
+                "source": {
+                    "type": "string",
+                    "example": "Salary account"
+                },
+                "status": {
+                    "enum": [
+                        "pending",
+                        "retrying",
+                        "successful",
+                        "failed",
+                        "reversed"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionStatus"
+                        }
+                    ],
+                    "example": "successful"
+                },
+                "type": {
+                    "enum": [
+                        "salary_received",
+                        "wallet_allocation",
+                        "beneficiary_transfer"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.TransactionType"
+                        }
+                    ],
+                    "example": "beneficiary_transfer"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:05Z"
+                }
+            }
+        },
+        "contracts.TransactionStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "retrying",
+                "successful",
+                "failed",
+                "reversed"
+            ],
+            "x-enum-varnames": [
+                "TransactionPending",
+                "TransactionRetrying",
+                "TransactionSuccessful",
+                "TransactionFailed",
+                "TransactionReversed"
+            ]
+        },
+        "contracts.TransactionType": {
+            "type": "string",
+            "enum": [
+                "salary_received",
+                "wallet_allocation",
+                "beneficiary_transfer"
+            ],
+            "x-enum-varnames": [
+                "TransactionSalaryReceived",
+                "TransactionWalletAllocation",
+                "TransactionBeneficiaryTransfer"
+            ]
+        },
         "contracts.TransferMismatch": {
             "type": "object",
             "properties": {
@@ -6770,6 +7040,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.TokenResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_TransactionListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.TransactionListResponse"
                 }
             }
         },
