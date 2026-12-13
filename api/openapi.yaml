@@ -670,6 +670,36 @@ definitions:
     - PayoutProviderFailed
     - PayoutReversed
     - PayoutNotSent
+  contracts.PayoutStatus:
+    properties:
+      attempt:
+        description: |-
+          1 for the first attempt; a payout that never reached the provider is
+          sent again under a new reference.
+        example: 1
+        type: integer
+      reference:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1
+        type: string
+      status:
+        description: queued, sending, submitted and unknown are still in flight.
+        enum:
+        - queued
+        - sending
+        - submitted
+        - unknown
+        - successful
+        - failed
+        - reversed
+        example: submitted
+        type: string
+      transfer_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1
+        type: string
+      updated_at:
+        example: "2026-12-13T09:00:05Z"
+        type: string
+    type: object
   contracts.ProfileResponse:
     properties:
       country:
@@ -1179,9 +1209,20 @@ definitions:
       actual:
         example: 2000000
         type: integer
+      amount:
+        description: |-
+          The rule as it ran: kobo for fixed, basis points (2500 is 25%) for
+          percentage; the other is null.
+        example: 2000000
+        type: integer
+        x-nullable: true
       available:
         example: 10000000
         type: integer
+      basis_points:
+        example: 2500
+        type: integer
+        x-nullable: true
       destination_id:
         example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90
         type: string
@@ -1214,6 +1255,10 @@ definitions:
       position:
         example: 1
         type: integer
+      priority:
+        description: 1 ran first.
+        example: 1
+        type: integer
       requested:
         description: Kobo asked for and left for this rule; actual is what it got.
         example: 2000000
@@ -1241,6 +1286,26 @@ definitions:
         - skipped
         example: pending
         type: string
+      transfer:
+        allOf:
+        - $ref: '#/definitions/contracts.PayoutStatus'
+        description: |-
+          The beneficiary payout's latest attempt; null for wallets and for
+          rules that paid nothing.
+        x-nullable: true
+    type: object
+  contracts.SplitRunListResponse:
+    properties:
+      next_before:
+        description: Pass as before to get the next page; null on the last page.
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00
+        type: string
+        x-nullable: true
+      runs:
+        description: Newest first.
+        items:
+          $ref: '#/definitions/contracts.SplitRunSummary'
+        type: array
     type: object
   contracts.SplitRunResponse:
     properties:
@@ -1292,6 +1357,55 @@ definitions:
         type: string
       updated_at:
         example: "2026-12-13T09:00:00Z"
+        type: string
+    type: object
+  contracts.SplitRunSummary:
+    properties:
+      available:
+        example: 10000000
+        type: integer
+      base:
+        description: |-
+          Kobo: the salary received, what the split could spend, and where it
+          went. to_wallets + to_beneficiaries + remainder = base.
+        example: 10000000
+        type: integer
+      counts:
+        $ref: '#/definitions/contracts.SplitItemCounts'
+      created_at:
+        example: "2026-12-13T09:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00
+        type: string
+      income_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0
+        type: string
+      remainder:
+        example: 5000000
+        type: integer
+      status:
+        enum:
+        - pending
+        - successful
+        - partially_completed
+        - failed
+        example: successful
+        type: string
+      to_beneficiaries:
+        example: 2000000
+        type: integer
+      to_wallets:
+        example: 3000000
+        type: integer
+      trigger:
+        enum:
+        - automatic
+        - manual
+        example: automatic
+        type: string
+      updated_at:
+        example: "2026-12-13T09:05:00Z"
         type: string
     type: object
   contracts.TargetProgress:
@@ -1775,6 +1889,16 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.SignupResponse'
+    type: object
+  httpx.Envelope-contracts_SplitRunListResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.SplitRunListResponse'
+    type: object
+  httpx.Envelope-contracts_SplitRunResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.SplitRunResponse'
     type: object
   httpx.Envelope-contracts_TokenResponse:
     properties:
@@ -4185,6 +4309,94 @@ paths:
       summary: Open the salary account
       tags:
       - salary
+  /v1/splits:
+    get:
+      description: |-
+        The caller's splits, newest first: one per salary payment split, automatically when it arrived or by Run Now (trigger). Each shows when it ran, the salary (base), what it could spend (available), the totals to wallets and beneficiaries, what stayed in the salary account (remainder), its status and its items counted by status. Amounts are kobo (10000000 is ₦100,000.00); to_wallets + to_beneficiaries + remainder = base.
+        status is pending while a beneficiary transfer is still settling, successful when every rule was paid, partially_completed when some were and others were skipped or failed, failed when none were. Pass next_before as before for the next page.
+      operationId: listSplits
+      parameters:
+      - description: Split id from next_before
+        format: uuid
+        in: query
+        name: before
+        type: string
+      - default: 20
+        description: Page size, 1 to 100
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_SplitRunListResponse'
+        "400":
+          description: invalid_input (before or limit)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List split history
+      tags:
+      - splits
+  /v1/splits/{id}:
+    get:
+      description: |-
+        One of the caller's splits with every rule as it ran, in execution order: its name, destination, method, fixed amount or basis points, priority, what it asked for, what was left for it, what it got and its status. Skipped rules say why (insufficient_funds or zero_amount); failed payouts say why (failure_reason).
+        Each beneficiary item carries its payout's latest attempt (transfer): queued, sending, submitted or unknown while in flight, then successful, failed or reversed; attempt counts payouts sent again after never reaching Paystack. Wallet items and skipped rules have none. The record keeps the names and amounts it ran with, so later edits or deletes of rules, wallets and beneficiaries don't change it. Amounts are kobo.
+      operationId: getSplit
+      parameters:
+      - description: Split id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_SplitRunResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: 'split_run_not_found: not the caller''s, or no such split'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get a split
+      tags:
+      - splits
   /v1/splits/run-now:
     get:
       description: |-

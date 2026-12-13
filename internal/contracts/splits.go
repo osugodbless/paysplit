@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,6 +107,12 @@ type SplitItemResponse struct {
 	DestinationID   uuid.UUID           `json:"destination_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90"`
 	DestinationName string              `json:"destination_name" example:"Mum"`
 	Method          RuleMethod          `json:"method" example:"fixed" enums:"fixed,percentage"`
+	// The rule as it ran: kobo for fixed, basis points (2500 is 25%) for
+	// percentage; the other is null.
+	Amount      *int64 `json:"amount" example:"2000000" extensions:"x-nullable"`
+	BasisPoints *int   `json:"basis_points" example:"2500" extensions:"x-nullable"`
+	// 1 ran first.
+	Priority int `json:"priority" example:"1"`
 	// Kobo asked for and left for this rule; actual is what it got.
 	Requested int64 `json:"requested" example:"2000000"`
 	Available int64 `json:"available" example:"10000000"`
@@ -116,6 +123,9 @@ type SplitItemResponse struct {
 	SkipReason *string `json:"skip_reason" example:"insufficient_funds" enums:"insufficient_funds,zero_amount" extensions:"x-nullable"`
 	// Why a transfer failed; its money went back to the salary account.
 	FailureReason *PayoutFailure `json:"failure_reason" example:"rejected" extensions:"x-nullable"`
+	// The beneficiary payout's latest attempt; null for wallets and for
+	// rules that paid nothing.
+	Transfer *PayoutStatus `json:"transfer" extensions:"x-nullable"`
 }
 
 // SplitRunResponse is one income shared out by rules. Kobo amounts add up:
@@ -146,3 +156,48 @@ type RunNowResponse struct {
 }
 
 var ErrNothingToSplit = NewError(ErrBusinessRule, "nothing_to_split", "no salary payment is waiting to be split")
+
+// SplitRunSummary is one run in the history, without its items.
+type SplitRunSummary struct {
+	ID       uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00"`
+	IncomeID uuid.UUID `json:"income_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"`
+	Trigger  string    `json:"trigger" example:"automatic" enums:"automatic,manual"`
+	Status   string    `json:"status" example:"successful" enums:"pending,successful,partially_completed,failed"`
+	// Kobo: the salary received, what the split could spend, and where it
+	// went. to_wallets + to_beneficiaries + remainder = base.
+	Base            int64           `json:"base" example:"10000000"`
+	Available       int64           `json:"available" example:"10000000"`
+	ToWallets       int64           `json:"to_wallets" example:"3000000"`
+	ToBeneficiaries int64           `json:"to_beneficiaries" example:"2000000"`
+	Remainder       int64           `json:"remainder" example:"5000000"`
+	Counts          SplitItemCounts `json:"counts"`
+	CreatedAt       time.Time       `json:"created_at" example:"2026-12-13T09:00:00Z"`
+	UpdatedAt       time.Time       `json:"updated_at" example:"2026-12-13T09:05:00Z"`
+}
+
+type SplitRunListResponse struct {
+	// Newest first.
+	Runs []SplitRunSummary `json:"runs"`
+	// Pass as before to get the next page; null on the last page.
+	NextBefore *uuid.UUID `json:"next_before" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00" extensions:"x-nullable"`
+}
+
+// PayoutStatus is the latest attempt to pay a split item to a beneficiary.
+type PayoutStatus struct {
+	TransferID uuid.UUID `json:"transfer_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"`
+	// queued, sending, submitted and unknown are still in flight.
+	Status string `json:"status" example:"submitted" enums:"queued,sending,submitted,unknown,successful,failed,reversed"`
+	// 1 for the first attempt; a payout that never reached the provider is
+	// sent again under a new reference.
+	Attempt   int       `json:"attempt" example:"1"`
+	Reference string    `json:"reference" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"`
+	UpdatedAt time.Time `json:"updated_at" example:"2026-12-13T09:00:05Z"`
+}
+
+// PayoutStatuses reports the latest payout attempt of split items.
+type PayoutStatuses interface {
+	// LatestPayouts maps each item that has a payout to its newest attempt.
+	LatestPayouts(ctx context.Context, itemIDs []uuid.UUID) (map[uuid.UUID]PayoutStatus, error)
+}
+
+var ErrSplitRunNotFound = NewError(ErrNotFound, "split_run_not_found", "split not found")

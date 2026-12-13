@@ -207,6 +207,13 @@ How a split shares out a salary (the preview and the split run use the same engi
 - Status: `pending` while a transfer is waiting, `successful` when every rule was paid, `partially_completed` when some were and others were skipped or failed, `failed` when none were
 - Each split records every rule as it was (name, destination, method, amount, priority), so history survives later edits and deletes
 
+#### Split History
+
+- `GET /v1/splits` lists your splits newest first, 20 a page (`limit` 1 to 100, pass `next_before` as `before` for the next page). Each shows when it ran, the salary, what it could spend, the totals to wallets and beneficiaries, the remainder, its status and its items counted by status
+- `GET /v1/splits/{id}` shows every rule as it ran: destination, method, amount or basis points, priority, requested and actual amounts, status, and why a rule was skipped or a payout failed
+- Each beneficiary item carries its payout's latest attempt (`transfer`): status, attempt number and reference, so a payout still in flight shows where it is
+- The record keeps the names and amounts it ran with, so editing or deleting a rule, wallet or beneficiary later doesn't change it
+
 #### Run Now
 
 Salary that arrived before you were verified or had an active rule waits, unsplit, until you split it by hand:

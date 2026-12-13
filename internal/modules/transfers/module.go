@@ -51,6 +51,9 @@ func (m *Module) Reconciler() *Reconciler { return &Reconciler{s: m.service, log
 // Payouts queues beneficiary payouts.
 func (m *Module) Payouts() contracts.Payouts { return m.service }
 
+// PayoutStatuses reports each split item's latest payout attempt.
+func (m *Module) PayoutStatuses() contracts.PayoutStatuses { return m.service }
+
 // SetPayoutOutcomes sets where failed payouts are settled. Splits queues
 // payouts and settles them, so it is set after both modules are built and
 // before the worker runs.

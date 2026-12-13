@@ -6730,7 +6730,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"manual\",\n        \"status\": \"pending\",\n        \"base\": 10000000,\n        \"available\": 10000000,\n        \"to_wallets\": 3000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 5000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 0\n        },\n        \"items\": [\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n            \"position\": 1,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n            \"rule_name\": \"Rent\",\n            \"destination_type\": \"wallet\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n            \"destination_name\": \"Rent\",\n            \"method\": \"fixed\",\n            \"requested\": 3000000,\n            \"available\": 10000000,\n            \"actual\": 3000000,\n            \"status\": \"successful\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          },\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n            \"position\": 2,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n            \"rule_name\": \"Mum\",\n            \"destination_type\": \"beneficiary\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n            \"destination_name\": \"Mum\",\n            \"method\": \"percentage\",\n            \"requested\": 2000000,\n            \"available\": 7000000,\n            \"actual\": 2000000,\n            \"status\": \"pending\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          }\n        ],\n        \"created_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"more\": false\n  }\n}"
+              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"manual\",\n        \"status\": \"pending\",\n        \"base\": 10000000,\n        \"available\": 10000000,\n        \"to_wallets\": 3000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 5000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 0\n        },\n        \"items\": [\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n            \"position\": 1,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n            \"rule_name\": \"Rent\",\n            \"destination_type\": \"wallet\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n            \"destination_name\": \"Rent\",\n            \"method\": \"fixed\",\n            \"amount\": 3000000,\n            \"basis_points\": null,\n            \"priority\": 1,\n            \"requested\": 3000000,\n            \"available\": 10000000,\n            \"actual\": 3000000,\n            \"status\": \"successful\",\n            \"skip_reason\": null,\n            \"failure_reason\": null,\n            \"transfer\": null\n          },\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n            \"position\": 2,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n            \"rule_name\": \"Mum\",\n            \"destination_type\": \"beneficiary\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n            \"destination_name\": \"Mum\",\n            \"method\": \"percentage\",\n            \"amount\": null,\n            \"basis_points\": 2000,\n            \"priority\": 2,\n            \"requested\": 2000000,\n            \"available\": 7000000,\n            \"actual\": 2000000,\n            \"status\": \"pending\",\n            \"skip_reason\": null,\n            \"failure_reason\": null,\n            \"transfer\": {\n              \"transfer_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n              \"status\": \"queued\",\n              \"attempt\": 1,\n              \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n              \"updated_at\": \"2026-12-13T09:00:00Z\"\n            }\n          }\n        ],\n        \"created_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"more\": false\n  }\n}"
             },
             {
               "name": "409 income_already_split",
@@ -6927,7 +6927,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"manual\",\n        \"status\": \"pending\",\n        \"base\": 10000000,\n        \"available\": 10000000,\n        \"to_wallets\": 3000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 5000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 0\n        },\n        \"items\": [\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n            \"position\": 1,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n            \"rule_name\": \"Rent\",\n            \"destination_type\": \"wallet\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n            \"destination_name\": \"Rent\",\n            \"method\": \"fixed\",\n            \"requested\": 3000000,\n            \"available\": 10000000,\n            \"actual\": 3000000,\n            \"status\": \"successful\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          },\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n            \"position\": 2,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n            \"rule_name\": \"Mum\",\n            \"destination_type\": \"beneficiary\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n            \"destination_name\": \"Mum\",\n            \"method\": \"percentage\",\n            \"requested\": 2000000,\n            \"available\": 7000000,\n            \"actual\": 2000000,\n            \"status\": \"pending\",\n            \"skip_reason\": null,\n            \"failure_reason\": null\n          }\n        ],\n        \"created_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"more\": false\n  }\n}"
+              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"manual\",\n        \"status\": \"pending\",\n        \"base\": 10000000,\n        \"available\": 10000000,\n        \"to_wallets\": 3000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 5000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 0\n        },\n        \"items\": [\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n            \"position\": 1,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n            \"rule_name\": \"Rent\",\n            \"destination_type\": \"wallet\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n            \"destination_name\": \"Rent\",\n            \"method\": \"fixed\",\n            \"amount\": 3000000,\n            \"basis_points\": null,\n            \"priority\": 1,\n            \"requested\": 3000000,\n            \"available\": 10000000,\n            \"actual\": 3000000,\n            \"status\": \"successful\",\n            \"skip_reason\": null,\n            \"failure_reason\": null,\n            \"transfer\": null\n          },\n          {\n            \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n            \"position\": 2,\n            \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n            \"rule_name\": \"Mum\",\n            \"destination_type\": \"beneficiary\",\n            \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n            \"destination_name\": \"Mum\",\n            \"method\": \"percentage\",\n            \"amount\": null,\n            \"basis_points\": 2000,\n            \"priority\": 2,\n            \"requested\": 2000000,\n            \"available\": 7000000,\n            \"actual\": 2000000,\n            \"status\": \"pending\",\n            \"skip_reason\": null,\n            \"failure_reason\": null,\n            \"transfer\": {\n              \"transfer_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n              \"status\": \"queued\",\n              \"attempt\": 1,\n              \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n              \"updated_at\": \"2026-12-13T09:00:00Z\"\n            }\n          }\n        ],\n        \"created_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"more\": false\n  }\n}"
             },
             {
               "name": "422 nothing_to_split",
@@ -6984,6 +6984,307 @@
                 }
               ],
               "body": "{\n  \"error\": {\n    \"code\": \"nothing_to_split\",\n    \"message\": \"no salary payment is waiting to be split\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List split history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/splits?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "splits"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "before",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Your splits, newest first: one per salary payment split, automatically when it arrived or by Run Now (trigger). Each shows the salary (base), what it could spend (available), totals to wallets and beneficiaries, what stayed in the salary account (remainder), its status and its items counted by status. Amounts are kobo; to_wallets + to_beneficiaries + remainder = base. Pass next_before as before for the next page; limit is 1 to 100. Saves the newest split's id as {{splitId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200 && pm.response.json().data.runs.length > 0) {",
+                  "  pm.collectionVariables.set('splitId', pm.response.json().data.runs[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    },
+                    {
+                      "key": "before",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"automatic\",\n        \"status\": \"pending\",\n        \"base\": 10000000,\n        \"available\": 10000000,\n        \"to_wallets\": 3000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 5000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 0\n        },\n        \"created_at\": \"2026-12-13T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T09:00:00Z\"\n      }\n    ],\n    \"next_before\": null\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    },
+                    {
+                      "key": "before",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"limit\": \"limit must be a whole number from 1 to 100\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get a split",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/splits/{{splitId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "splits",
+                "{{splitId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "One of your splits, {{splitId}} from List split history, with every rule as it ran: name, destination, method, fixed amount or basis points, priority, what it asked for, what was left for it, what it got and its status. Skipped rules say why; failed payouts say why. Each beneficiary item carries its payout's latest attempt (transfer): queued, sending, submitted or unknown while in flight, then successful, failed or reversed. The record keeps the names and amounts it ran with, so later edits or deletes don't change it. Amounts are kobo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 404, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/{{splitId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "{{splitId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n    \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n    \"trigger\": \"automatic\",\n    \"status\": \"pending\",\n    \"base\": 10000000,\n    \"available\": 10000000,\n    \"to_wallets\": 3000000,\n    \"to_beneficiaries\": 2000000,\n    \"remainder\": 5000000,\n    \"counts\": {\n      \"successful\": 1,\n      \"pending\": 1,\n      \"failed\": 0,\n      \"skipped\": 0\n    },\n    \"items\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n        \"position\": 1,\n        \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n        \"rule_name\": \"Rent\",\n        \"destination_type\": \"wallet\",\n        \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n        \"destination_name\": \"Rent\",\n        \"method\": \"fixed\",\n        \"amount\": 3000000,\n        \"basis_points\": null,\n        \"priority\": 1,\n        \"requested\": 3000000,\n        \"available\": 10000000,\n        \"actual\": 3000000,\n        \"status\": \"successful\",\n        \"skip_reason\": null,\n        \"failure_reason\": null,\n        \"transfer\": null\n      },\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n        \"position\": 2,\n        \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n        \"rule_name\": \"Mum\",\n        \"destination_type\": \"beneficiary\",\n        \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e90\",\n        \"destination_name\": \"Mum\",\n        \"method\": \"percentage\",\n        \"amount\": null,\n        \"basis_points\": 2000,\n        \"priority\": 2,\n        \"requested\": 2000000,\n        \"available\": 7000000,\n        \"actual\": 2000000,\n        \"status\": \"pending\",\n        \"skip_reason\": null,\n        \"failure_reason\": null,\n        \"transfer\": {\n          \"transfer_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n          \"status\": \"submitted\",\n          \"attempt\": 1,\n          \"reference\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n          \"updated_at\": \"2026-12-13T09:00:05Z\"\n        }\n      }\n    ],\n    \"created_at\": \"2026-12-13T09:00:00Z\",\n    \"updated_at\": \"2026-12-13T09:00:00Z\"\n  }\n}"
+            },
+            {
+              "name": "404 split_run_not_found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/splits/{{splitId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "splits",
+                    "{{splitId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"split_run_not_found\",\n    \"message\": \"split not found\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\"\n  }\n}"
             }
           ]
         }
@@ -9721,6 +10022,10 @@
     },
     {
       "key": "incomeId",
+      "value": ""
+    },
+    {
+      "key": "splitId",
       "value": ""
     }
   ]

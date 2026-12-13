@@ -3351,6 +3351,74 @@
                 }
             }
         },
+        "/v1/splits": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's splits, newest first: one per salary payment split, automatically when it arrived or by Run Now (trigger). Each shows when it ran, the salary (base), what it could spend (available), the totals to wallets and beneficiaries, what stayed in the salary account (remainder), its status and its items counted by status. Amounts are kobo (10000000 is ₦100,000.00); to_wallets + to_beneficiaries + remainder = base.\nstatus is pending while a beneficiary transfer is still settling, successful when every rule was paid, partially_completed when some were and others were skipped or failed, failed when none were. Pass next_before as before for the next page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "splits"
+                ],
+                "summary": "List split history",
+                "operationId": "listSplits",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Split id from next_before",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_SplitRunListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (before or limit)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/splits/run-now": {
             "get": {
                 "security": [
@@ -3487,6 +3555,66 @@
                     },
                     "422": {
                         "description": "no_active_rules, nothing_to_split or idempotency_key_reused",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/splits/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One of the caller's splits with every rule as it ran, in execution order: its name, destination, method, fixed amount or basis points, priority, what it asked for, what was left for it, what it got and its status. Skipped rules say why (insufficient_funds or zero_amount); failed payouts say why (failure_reason).\nEach beneficiary item carries its payout's latest attempt (transfer): queued, sending, submitted or unknown while in flight, then successful, failed or reversed; attempt counts payouts sent again after never reaching Paystack. Wallet items and skipped rules have none. The record keeps the names and amounts it ran with, so later edits or deletes of rules, wallets and beneficiaries don't change it. Amounts are kobo.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "splits"
+                ],
+                "summary": "Get a split",
+                "operationId": "getSplit",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Split id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_SplitRunResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "split_run_not_found: not the caller's, or no such split",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4952,6 +5080,42 @@
                 "PayoutNotSent"
             ]
         },
+        "contracts.PayoutStatus": {
+            "type": "object",
+            "properties": {
+                "attempt": {
+                    "description": "1 for the first attempt; a payout that never reached the provider is\nsent again under a new reference.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                },
+                "status": {
+                    "description": "queued, sending, submitted and unknown are still in flight.",
+                    "type": "string",
+                    "enum": [
+                        "queued",
+                        "sending",
+                        "submitted",
+                        "unknown",
+                        "successful",
+                        "failed",
+                        "reversed"
+                    ],
+                    "example": "submitted"
+                },
+                "transfer_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:05Z"
+                }
+            }
+        },
         "contracts.ProfileResponse": {
             "type": "object",
             "properties": {
@@ -5645,9 +5809,20 @@
                     "type": "integer",
                     "example": 2000000
                 },
+                "amount": {
+                    "description": "The rule as it ran: kobo for fixed, basis points (2500 is 25%) for\npercentage; the other is null.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 2000000
+                },
                 "available": {
                     "type": "integer",
                     "example": 10000000
+                },
+                "basis_points": {
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 2500
                 },
                 "destination_id": {
                     "type": "string",
@@ -5699,6 +5874,11 @@
                     "type": "integer",
                     "example": 1
                 },
+                "priority": {
+                    "description": "1 ran first.",
+                    "type": "integer",
+                    "example": 1
+                },
                 "requested": {
                     "description": "Kobo asked for and left for this rule; actual is what it got.",
                     "type": "integer",
@@ -5732,6 +5912,33 @@
                         "skipped"
                     ],
                     "example": "pending"
+                },
+                "transfer": {
+                    "description": "The beneficiary payout's latest attempt; null for wallets and for\nrules that paid nothing.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.PayoutStatus"
+                        }
+                    ],
+                    "x-nullable": true
+                }
+            }
+        },
+        "contracts.SplitRunListResponse": {
+            "type": "object",
+            "properties": {
+                "next_before": {
+                    "description": "Pass as before to get the next page; null on the last page.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00"
+                },
+                "runs": {
+                    "description": "Newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.SplitRunSummary"
+                    }
                 }
             }
         },
@@ -5802,6 +6009,69 @@
                 "updated_at": {
                     "type": "string",
                     "example": "2026-12-13T09:00:00Z"
+                }
+            }
+        },
+        "contracts.SplitRunSummary": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "type": "integer",
+                    "example": 10000000
+                },
+                "base": {
+                    "description": "Kobo: the salary received, what the split could spend, and where it\nwent. to_wallets + to_beneficiaries + remainder = base.",
+                    "type": "integer",
+                    "example": 10000000
+                },
+                "counts": {
+                    "$ref": "#/definitions/contracts.SplitItemCounts"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:00:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00"
+                },
+                "income_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"
+                },
+                "remainder": {
+                    "type": "integer",
+                    "example": 5000000
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "successful",
+                        "partially_completed",
+                        "failed"
+                    ],
+                    "example": "successful"
+                },
+                "to_beneficiaries": {
+                    "type": "integer",
+                    "example": 2000000
+                },
+                "to_wallets": {
+                    "type": "integer",
+                    "example": 3000000
+                },
+                "trigger": {
+                    "type": "string",
+                    "enum": [
+                        "automatic",
+                        "manual"
+                    ],
+                    "example": "automatic"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-13T09:05:00Z"
                 }
             }
         },
@@ -6473,6 +6743,22 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.SignupResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_SplitRunListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.SplitRunListResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_SplitRunResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.SplitRunResponse"
                 }
             }
         },

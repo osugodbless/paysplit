@@ -182,3 +182,18 @@ func (s *store) itemTransfers(ctx context.Context, itemID uuid.UUID) ([]Transfer
 	}
 	return out, nil
 }
+
+// latestAttempts returns the newest attempt of each item that has one.
+func (s *store) latestAttempts(ctx context.Context, itemIDs []uuid.UUID) ([]Transfer, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT DISTINCT ON (item_id) `+columns+` FROM transfers.transfers
+		 WHERE item_id = ANY($1) ORDER BY item_id, attempt DESC`, itemIDs)
+	if err != nil {
+		return nil, fmt.Errorf("latest attempts: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Transfer, error) { return scan(r) })
+	if err != nil {
+		return nil, fmt.Errorf("latest attempts: %w", err)
+	}
+	return out, nil
+}

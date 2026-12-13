@@ -68,6 +68,7 @@ var domainErrors = []struct {
 	{"ErrSalaryIncomeNotFound", contracts.ErrSalaryIncomeNotFound, contracts.ErrNotFound, "salary_income_not_found", "salary payment not found"},
 	{"ErrIncomeAlreadySplit", contracts.ErrIncomeAlreadySplit, contracts.ErrConflict, "income_already_split", "this salary payment was already split"},
 	{"ErrNothingToSplit", contracts.ErrNothingToSplit, contracts.ErrBusinessRule, "nothing_to_split", "no salary payment is waiting to be split"},
+	{"ErrSplitRunNotFound", contracts.ErrSplitRunNotFound, contracts.ErrNotFound, "split_run_not_found", "split not found"},
 	{"ErrTransferRejected", contracts.ErrTransferRejected, contracts.ErrBusinessRule, "transfer_rejected", "the payment provider refused this transfer"},
 	{"ErrTransferNotFound", contracts.ErrTransferNotFound, contracts.ErrNotFound, "transfer_not_found", "the payment provider has no transfer with this reference"},
 	{"ErrTooManyRules", contracts.ErrTooManyRules, contracts.ErrBusinessRule, "too_many_rules", "you have reached the limit of 50 split rules"},

@@ -33,6 +33,7 @@ type env struct {
 	kyc     *kyc
 	payouts *payouts
 	auditor *fakes.Auditor
+	clock   *fakes.Clock
 	logs    *syncBuffer
 }
 
@@ -59,10 +60,10 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, pool: pool, ledger: &ledger{accounts: map[uuid.UUID]*contracts.LedgerAccount{}, journals: map[string]contracts.Journal{}},
 		incomes: &incomes{by: map[uuid.UUID]contracts.SplitIncome{}}, rules: &rules{by: map[uuid.UUID][]contracts.RuleResponse{}},
 		dests: &destinations{wallets: map[uuid.UUID]contracts.Wallet{}, benefs: map[uuid.UUID]contracts.Beneficiary{}},
-		kyc:   &kyc{approved: map[uuid.UUID]bool{}}, payouts: &payouts{}, auditor: &fakes.Auditor{}, logs: &syncBuffer{}}
+		kyc:   &kyc{approved: map[uuid.UUID]bool{}}, payouts: &payouts{}, auditor: &fakes.Auditor{}, clock: fakes.NewClock(start), logs: &syncBuffer{}}
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Ledger: e.ledger, Incomes: e.incomes, Rules: e.rules,
-		Wallets: e.dests, Beneficiaries: beneficiaries{e.dests}, Payouts: e.payouts, Eligibility: e.kyc, Allocate: engine.Allocate,
-		Auditor: e.auditor, Clock: fakes.NewClock(start), IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(e.logs, nil))})
+		Wallets: e.dests, Beneficiaries: beneficiaries{e.dests}, Payouts: e.payouts, PayoutStatuses: e.payouts, Eligibility: e.kyc, Allocate: engine.Allocate,
+		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(e.logs, nil))})
 	e.svc = m.service
 	return e
 }
