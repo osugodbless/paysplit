@@ -109,6 +109,7 @@ type env struct {
 	outcomes *outcomes
 	auditor  *fakes.Auditor
 	notes    *notices
+	history  *fakes.History
 	clock    *fakes.Clock
 }
 
@@ -116,9 +117,9 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
 	e := &env{t: t, pool: pool, provider: fakes.NewPaymentProvider(), kyc: &kyc{approved: map[uuid.UUID]bool{}},
-		outcomes: &outcomes{}, auditor: &fakes.Auditor{}, notes: &notices{}, clock: fakes.NewClock(start)}
+		outcomes: &outcomes{}, auditor: &fakes.Auditor{}, notes: &notices{}, history: &fakes.History{}, clock: fakes.NewClock(start)}
 	e.m = New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Sender: e.provider, Verifier: e.provider, Eligibility: e.kyc,
-		Auditor: e.auditor, Notifier: e.notes, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		Auditor: e.auditor, Notifier: e.notes, History: e.history, Clock: e.clock, IDs: uuid.NewV7, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	e.m.SetPayoutOutcomes(e.outcomes)
 	return e
 }
@@ -142,7 +143,8 @@ func (e *env) queue(user uuid.UUID, amount int64) uuid.UUID {
 func (e *env) queueItem(user, item uuid.UUID, amount int64) {
 	e.t.Helper()
 	if err := e.m.Payouts().Queue(e.t.Context(), contracts.PayoutRequest{UserID: user, RunID: uuid.Must(uuid.NewV7()),
-		ItemID: item, BeneficiaryID: uuid.Must(uuid.NewV7()), RecipientCode: "RCP_mum", Amount: amount,
+		ItemID: item, BeneficiaryID: uuid.Must(uuid.NewV7()), BeneficiaryName: "Mum", Category: "family",
+		RecipientCode: "RCP_mum", Amount: amount,
 		Reason: "Monthly upkeep"}); err != nil {
 		e.t.Fatal(err)
 	}
@@ -204,6 +206,14 @@ func TestSendSubmitsAQueuedTransfer(t *testing.T) {
 	if n := e.send(); n != 0 || len(e.provider.Transfers()) != 1 {
 		t.Errorf("a second pass sent %d", n)
 	}
+	h := e.history.Entries()
+	if len(h) != 1 || h[0].Source != contracts.SourceSplitItem || h[0].SourceID != item ||
+		h[0].Type != contracts.TransactionBeneficiaryTransfer || h[0].Status != contracts.TransactionPending ||
+		h[0].Amount != 5_000_000 || h[0].Reference != tr.Reference || h[0].Description != "Transfer to Mum" ||
+		h[0].Category != "family" || h[0].DestinationName != "Mum" || h[0].DestinationType != contracts.DestinationBeneficiary ||
+		*h[0].DestinationID != tr.BeneficiaryID || !h[0].OccurredAt.Equal(start) {
+		t.Errorf("history %+v", h)
+	}
 }
 
 func TestRejectedTransferReleasesItsMoney(t *testing.T) {
@@ -227,6 +237,9 @@ func TestRejectedTransferReleasesItsMoney(t *testing.T) {
 	}
 	if got := e.actions(); !slices.Equal(got, []string{"transfer.failed"}) {
 		t.Errorf("audit %v", got)
+	}
+	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionFailed {
+		t.Errorf("history %+v", h)
 	}
 }
 

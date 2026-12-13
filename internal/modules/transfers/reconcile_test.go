@@ -121,6 +121,9 @@ func TestNeverReachedIsRetried(t *testing.T) {
 	if _, _, failed := e.settled(); len(failed) != 0 {
 		t.Errorf("the money was released on a retry: %v", failed)
 	}
+	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionRetrying || h[0].Reference != ts[1].Reference {
+		t.Errorf("history %+v", h)
+	}
 	again := e.reconcile()
 	if again.Retried != 0 {
 		t.Errorf("a second pass retried again %+v", again)
@@ -174,6 +177,9 @@ func TestReleasedAfterMaxAttempts(t *testing.T) {
 	}
 	if _, _, got := e.settled(); !slices.Equal(got, []failed{{item, contracts.PayoutNotSent}}) {
 		t.Errorf("released %v", got)
+	}
+	if h := e.history.Entries(); len(h) != 1 || h[0].Status != contracts.TransactionFailed || h[0].Reference != ts[2].Reference {
+		t.Errorf("history %+v", h)
 	}
 	// The last attempt isn't retried, so its notice is the failure the
 	// split sends, not another retry.
