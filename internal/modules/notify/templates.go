@@ -47,6 +47,10 @@ var templateText = map[contracts.NotificationType]message{
 		"Some split rules were skipped",
 		"There wasn't enough left of {{naira .base_kobo}} for {{.rules}}, so nothing was paid to them. That money stays in your salary account.",
 	},
+	contracts.NotifySplitReminder: {
+		"Your salary split is coming up",
+		"Your salary is expected on {{.date}}. When it arrives, PaySplit will split it by your active rules, so check them today if anything has changed.",
+	},
 	contracts.NotifyMonthlySummary: {
 		"Your {{.month}} summary",
 		"In {{.month}} you received {{naira .received_kobo}} and split {{naira .allocated_kobo}}.",

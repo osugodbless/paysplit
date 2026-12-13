@@ -25,6 +25,8 @@ const (
 	NotifySplitInsufficientFunds NotificationType = "split_insufficient_funds"
 	// A payout that never reached the provider is being sent again.
 	NotifyTransferRetrying NotificationType = "transfer_retrying"
+	// The salary, and so a split, is expected tomorrow.
+	NotifySplitReminder NotificationType = "split_reminder"
 )
 
 // Notification is one event to tell a user about.
@@ -48,7 +50,7 @@ type Notifier interface {
 // NotificationResponse is one entry in the inbox.
 type NotificationResponse struct {
 	ID        string           `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70"`
-	Type      NotificationType `json:"type" example:"security_alert" swaggertype:"string" enums:"welcome,verification_result,salary_received,disbursement_receipt,transfer_failed,transfer_retrying,split_executed,split_insufficient_funds,monthly_summary,security_alert"`
+	Type      NotificationType `json:"type" example:"security_alert" swaggertype:"string" enums:"welcome,verification_result,salary_received,disbursement_receipt,transfer_failed,transfer_retrying,split_executed,split_insufficient_funds,split_reminder,monthly_summary,security_alert"`
 	Title     string           `json:"title" example:"New sign-in to your PaySplit account"`
 	Body      string           `json:"body" example:"A sign-in token for your PaySplit account was used twice, so we signed that session out."`
 	CreatedAt time.Time        `json:"created_at" example:"2026-12-12T09:00:00Z"`
@@ -64,3 +66,32 @@ type NotificationPage struct {
 	// UnreadCount covers the whole inbox, not just this page.
 	UnreadCount int `json:"unread_count" example:"3"`
 }
+
+// NotificationPreference is whether one kind of notice is emailed. Every
+// notice also appears in the inbox, whatever its preference.
+type NotificationPreference struct {
+	Type        NotificationType `json:"type" example:"monthly_summary" swaggertype:"string" enums:"welcome,verification_result,salary_received,split_executed,split_insufficient_funds,split_reminder,disbursement_receipt,transfer_retrying,transfer_failed,monthly_summary,security_alert,email_verification,password_reset"`
+	Description string           `json:"description" example:"A summary of last month's salary and splits"`
+	// Mandatory notices (security, service and account notices) are always
+	// emailed and can't be switched off.
+	Mandatory bool `json:"mandatory" example:"false"`
+	Email     bool `json:"email" example:"true"`
+}
+
+type NotificationPreferencesResponse struct {
+	Preferences []NotificationPreference `json:"preferences"`
+}
+
+// NotificationPreferenceUpdate switches email for one optional notice.
+type NotificationPreferenceUpdate struct {
+	Type  NotificationType `json:"type" example:"monthly_summary" swaggertype:"string" enums:"salary_received,disbursement_receipt,split_reminder,monthly_summary"`
+	Email bool             `json:"email" example:"false"`
+}
+
+// UpdateNotificationPreferencesRequest changes only the notices it names.
+type UpdateNotificationPreferencesRequest struct {
+	Preferences []NotificationPreferenceUpdate `json:"preferences"`
+}
+
+var ErrNotificationMandatory = NewError(ErrBusinessRule, "notification_mandatory",
+	"this notification is mandatory and can't be turned off")

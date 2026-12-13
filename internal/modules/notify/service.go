@@ -3,12 +3,14 @@ package notify
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/validator"
 )
 
 const (
@@ -23,10 +25,33 @@ var optional = map[contracts.NotificationType]bool{
 	contracts.NotifySalaryReceived:      true,
 	contracts.NotifyDisbursementReceipt: true,
 	contracts.NotifyMonthlySummary:      true,
+	contracts.NotifySplitReminder:       true,
 }
 
-var errMandatory = contracts.NewError(contracts.ErrBusinessRule, "notification_mandatory",
-	"this notification is mandatory and can't be turned off")
+type kind struct {
+	t    contracts.NotificationType
+	desc string
+}
+
+// kinds lists every notice a user can receive, in the order settings show
+// them, with what each is for.
+var kinds = []kind{
+	{contracts.NotifyWelcome, "Welcome to PaySplit"},
+	{contracts.NotifyVerificationResult, "The result of your identity check"},
+	{contracts.NotifySalaryReceived, "Salary arrived in your salary account"},
+	{contracts.NotifySplitExecuted, "Your salary was split"},
+	{contracts.NotifySplitInsufficientFunds, "A split rule was skipped because too little was left"},
+	{contracts.NotifySplitReminder, "The day before your salary, and its split, is expected"},
+	{contracts.NotifyDisbursementReceipt, "A receipt for each transfer that reached a beneficiary"},
+	{contracts.NotifyTransferRetrying, "A transfer is being sent again"},
+	{contracts.NotifyTransferFailed, "A transfer failed and its money came back"},
+	{contracts.NotifyMonthlySummary, "A summary of last month's salary and splits"},
+	{contracts.NotifySecurityAlert, "Sign-ins and changes to your account's security"},
+	{contracts.NotifyEmailVerification, "Codes to verify your email address"},
+	{contracts.NotifyPasswordReset, "Codes to reset your password"},
+}
+
+var errMandatory = contracts.ErrNotificationMandatory
 
 var _ contracts.Notifier = (*Service)(nil)
 
@@ -88,6 +113,60 @@ func (s *Service) SetEmailPreference(ctx context.Context, userID uuid.UUID, t co
 		return errMandatory
 	}
 	return s.store.upsertPreference(ctx, userID, t, enabled, s.clock.Now().UTC())
+}
+
+// Preferences lists whether each notice is emailed to the user. Optional
+// notices are emailed until switched off; mandatory ones always are.
+func (s *Service) Preferences(ctx context.Context, userID uuid.UUID) (contracts.NotificationPreferencesResponse, error) {
+	off, err := s.store.emailOff(ctx, userID)
+	if err != nil {
+		return contracts.NotificationPreferencesResponse{}, err
+	}
+	out := contracts.NotificationPreferencesResponse{Preferences: make([]contracts.NotificationPreference, len(kinds))}
+	for i, k := range kinds {
+		out.Preferences[i] = contracts.NotificationPreference{Type: k.t, Description: k.desc, Mandatory: !optional[k.t],
+			Email: !off[k.t]}
+	}
+	return out, nil
+}
+
+// SetPreferences applies every update or none. Switching a mandatory notice
+// on is accepted and changes nothing; switching one off is refused.
+func (s *Service) SetPreferences(ctx context.Context, userID uuid.UUID, in contracts.UpdateNotificationPreferencesRequest) (contracts.NotificationPreferencesResponse, error) {
+	v := validator.NewValidator()
+	v.Check(len(in.Preferences) > 0, "preferences", "send at least one preference")
+	v.Check(len(in.Preferences) <= len(kinds), "preferences", fmt.Sprintf("send at most %d preferences", len(kinds)))
+	seen := map[contracts.NotificationType]bool{}
+	for i, u := range in.Preferences {
+		field := fmt.Sprintf("preferences[%d].type", i)
+		v.Check(slices.ContainsFunc(kinds, func(k kind) bool { return k.t == u.Type }), field, "unknown notification type")
+		v.Check(!seen[u.Type], field, "each type may appear once")
+		seen[u.Type] = true
+	}
+	if !v.Valid() {
+		return contracts.NotificationPreferencesResponse{}, v
+	}
+	for _, u := range in.Preferences {
+		if !optional[u.Type] && !u.Email {
+			return contracts.NotificationPreferencesResponse{}, errMandatory
+		}
+	}
+	now := s.clock.Now().UTC()
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		for _, u := range in.Preferences {
+			if !optional[u.Type] {
+				continue
+			}
+			if err := s.store.upsertPreference(ctx, userID, u.Type, u.Email, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return contracts.NotificationPreferencesResponse{}, fmt.Errorf("save preferences: %w", err)
+	}
+	return s.Preferences(ctx, userID)
 }
 
 // clean makes caller data safe to store: values may be user-entered (a

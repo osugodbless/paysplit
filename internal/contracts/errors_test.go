@@ -72,6 +72,8 @@ var domainErrors = []struct {
 	{"ErrTransactionNotFound", contracts.ErrTransactionNotFound, contracts.ErrNotFound, "transaction_not_found", "transaction not found"},
 	{"ErrReceiptUnavailable", contracts.ErrReceiptUnavailable, contracts.ErrBusinessRule, "receipt_unavailable",
 		"a receipt is available only for a successful transaction"},
+	{"ErrNotificationMandatory", contracts.ErrNotificationMandatory, contracts.ErrBusinessRule, "notification_mandatory",
+		"this notification is mandatory and can't be turned off"},
 	{"ErrStatementTooLarge", contracts.ErrStatementTooLarge, contracts.ErrBusinessRule, "statement_too_large",
 		"this period has more than 5,000 transactions; choose a shorter period"},
 	{"ErrTransferRejected", contracts.ErrTransferRejected, contracts.ErrBusinessRule, "transfer_rejected", "the payment provider refused this transfer"},

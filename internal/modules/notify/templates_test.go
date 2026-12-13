@@ -33,6 +33,8 @@ func TestRender(t *testing.T) {
 		{contracts.NotifySplitInsufficientFunds, map[string]string{"base_kobo": "10000000", "rules": "Holiday, Car"},
 			"Some split rules were skipped",
 			"There wasn't enough left of ₦100,000.00 for Holiday, Car, so nothing was paid to them. That money stays in your salary account."},
+		{contracts.NotifySplitReminder, map[string]string{"date": "Friday 25 December"}, "Your salary split is coming up",
+			"Your salary is expected on Friday 25 December. When it arrives, PaySplit will split it by your active rules, so check them today if anything has changed."},
 		{contracts.NotifyMonthlySummary, map[string]string{"month": "November 2026", "received_kobo": "100", "allocated_kobo": "99"},
 			"Your November 2026 summary", "In November 2026 you received ₦1.00 and split ₦0.99."},
 		{contracts.NotifySecurityAlert, map[string]string{"message": "New sign-in from Lagos."},
