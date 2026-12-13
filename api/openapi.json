@@ -768,6 +768,56 @@
                 }
             }
         },
+        "/v1/admin/transfers/reconcile": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Runs one reconciling pass at once, as the background reconciler does every 30 seconds: up to 5 beneficiary transfers due a check (sending, submitted or unknown) are verified with Paystack (GET /transfer/verify/{reference}) and acted on.\nA final status settles the transfer and its split item (settled). One still in progress is checked again later (waiting). One Paystack has no record of 10 minutes after sending never arrived: it is sent again under a new reference (retried), or after 3 attempts its money goes back to the salary account (released). A provider that can't be reached is counted in errors and checked again later.\nWhere Paystack's amount or status disagrees with PaySplit's record, nothing changes: the transfer is listed in mismatches, recorded and logged for a person to look at. Amounts are kobo. Safe to call again at any time: a transfer is never sent twice. Audited as transfers.reconciled.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Reconcile uncertain transfers now",
+                "operationId": "reconcileTransfers",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ReconcileResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/users/{id}/payin-eligibility": {
             "get": {
                 "security": [
@@ -4786,6 +4836,47 @@
                 }
             }
         },
+        "contracts.ReconcileResponse": {
+            "type": "object",
+            "properties": {
+                "checked": {
+                    "description": "Transfers checked with the provider.",
+                    "type": "integer",
+                    "example": 4
+                },
+                "errors": {
+                    "description": "Not answered this time (the provider was unreachable); checked again later.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "mismatches": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.TransferMismatch"
+                    }
+                },
+                "released": {
+                    "description": "Never reached the provider after every retry; the money went back to\nthe salary account.",
+                    "type": "integer",
+                    "example": 0
+                },
+                "retried": {
+                    "description": "Never reached the provider; sent again under a new reference.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "settled": {
+                    "description": "Settled as paid, failed or reversed.",
+                    "type": "integer",
+                    "example": 2
+                },
+                "waiting": {
+                    "description": "Still in progress at the provider; checked again later.",
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
         "contracts.RefreshRequest": {
             "type": "object",
             "properties": {
@@ -5346,6 +5437,41 @@
                 }
             }
         },
+        "contracts.TransferMismatch": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "amount",
+                        "status"
+                    ],
+                    "example": "status"
+                },
+                "local_amount": {
+                    "description": "Kobo: 500000 is ₦5,000.00.",
+                    "type": "integer",
+                    "example": 500000
+                },
+                "local_status": {
+                    "type": "string",
+                    "example": "successful"
+                },
+                "provider_amount": {
+                    "description": "Kobo; null when the provider didn't report the transfer.",
+                    "type": "integer",
+                    "example": 500000
+                },
+                "provider_status": {
+                    "type": "string",
+                    "example": "failed"
+                },
+                "transfer_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1"
+                }
+            }
+        },
         "contracts.UpdateAdminProfileRequest": {
             "type": "object",
             "properties": {
@@ -5823,6 +5949,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.ProfileResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_ReconcileResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.ReconcileResponse"
                 }
             }
         },

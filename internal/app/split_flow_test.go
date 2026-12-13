@@ -382,3 +382,49 @@ func TestTransferOutcomesSettleTheLedger(t *testing.T) {
 		t.Errorf("run %s, item %s (%s), %d unbalanced journals", run, item, reason, unbalanced)
 	}
 }
+
+// A payout whose answer was lost is checked with the provider on an
+// admin's request and settled, never sent twice; other users can't ask.
+func TestAdminReconcilesALostTransfer(t *testing.T) {
+	t.Parallel()
+	f := newFlow(t)
+	f.payments.LoseTransferAnswers = true
+	tok, customer := f.verifiedUser("mary.reconcile@example.com")
+	mum := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/beneficiaries", tok, map[string]string{"name": "Mum",
+		"category": "family", "bank_code": "044", "account_number": "0123456789"}))
+	r := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/rules", tok, map[string]any{"name": "Mum",
+		"destination_type": "beneficiary", "destination_id": mum, "method": "fixed", "amount": 2_000_000, "priority": 1}))
+	f.must(http.StatusOK, http.MethodPost, "/v1/rules/"+r+"/activate", tok, nil)
+	f.payIn(customer, "T-flow-5", 10_000_000, "")
+	f.waitFor(`SELECT count(*) = 1 FROM transfers.transfers WHERE status = 'unknown'`)
+
+	if code, _ := f.do(http.MethodPost, "/v1/admin/transfers/reconcile", tok, nil); code != http.StatusForbidden {
+		t.Errorf("a user reconciled: %d", code)
+	}
+	f.must(http.StatusAccepted, http.MethodPost, "/v1/auth/signup", "", map[string]string{"first_name": "Ada", "last_name": "Admin",
+		"email": "ada.admin@example.com", "password": "correct-horse-battery", "confirm_password": "correct-horse-battery"})
+	f.exec(`UPDATE auth.users SET email_verified_at = now(), role = 'admin' WHERE email = 'ada.admin@example.com'`)
+	var login struct {
+		AccessToken string `json:"access_token"`
+	}
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodPost, "/v1/admin/auth/login", "",
+		map[string]string{"email": "ada.admin@example.com", "password": "correct-horse-battery"}), &login)
+
+	var ref string
+	f.scan(`SELECT reference FROM transfers.transfers`, nil, &ref)
+	f.payments.SetTransferStatus(ref, "success")
+	f.exec(`UPDATE transfers.transfers SET next_check_at = now() - interval '1 second'`)
+	var out contracts.ReconcileResponse
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodPost, "/v1/admin/transfers/reconcile", login.AccessToken, nil), &out)
+	if out.Checked != 1 || out.Settled != 1 || out.Mismatches == nil {
+		t.Errorf("reconcile %+v", out)
+	}
+	var status string
+	var held, audits int64
+	f.scan(`SELECT status FROM transfers.transfers`, nil, &status)
+	f.scan(`SELECT a.balance FROM ledger.accounts a JOIN splits.payout_holds h ON h.ledger_account_id = a.id`, nil, &held)
+	f.scan(`SELECT count(*) FROM audit.audit_logs WHERE action = 'transfers.reconciled'`, nil, &audits)
+	if status != "successful" || held != 0 || len(f.payments.Transfers()) != 1 || audits != 1 {
+		t.Errorf("transfer %s, held %d, %d sent, %d audits", status, held, len(f.payments.Transfers()), audits)
+	}
+}
