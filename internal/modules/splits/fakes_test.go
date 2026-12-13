@@ -1,8 +1,10 @@
 package splits
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -139,6 +141,24 @@ func (i *incomes) MarkSplit(_ context.Context, incomeID uuid.UUID) error {
 	in.Split = true
 	i.by[incomeID] = in
 	return nil
+}
+
+func (i *incomes) UnsplitIncomes(_ context.Context, userID uuid.UUID, limit int) ([]contracts.SplitIncome, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	var out []contracts.SplitIncome
+	for _, in := range i.by {
+		if in.Income.UserID == userID && !in.Split {
+			out = append(out, in)
+		}
+	}
+	slices.SortFunc(out, func(a, b contracts.SplitIncome) int {
+		if c := a.Income.PaidAt.Compare(b.Income.PaidAt); c != 0 {
+			return c
+		}
+		return bytes.Compare(a.Income.ID[:], b.Income.ID[:])
+	})
+	return out[:min(limit, len(out))], nil
 }
 
 func (i *incomes) split(id uuid.UUID) bool {
