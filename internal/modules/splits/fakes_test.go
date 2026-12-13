@@ -198,3 +198,22 @@ func (k *kyc) RequireFinancial(_ context.Context, u uuid.UUID) error {
 func (k *kyc) Eligibility(ctx context.Context, u uuid.UUID) (contracts.EligibilityStatus, error) {
 	return contracts.EligibilityStatus{CanUseFinancialActions: k.RequireFinancial(ctx, u) == nil}, nil
 }
+
+// payouts records the payouts queued.
+type payouts struct {
+	mu   sync.Mutex
+	reqs []contracts.PayoutRequest
+}
+
+func (p *payouts) Queue(_ context.Context, in contracts.PayoutRequest) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.reqs = append(p.reqs, in)
+	return nil
+}
+
+func (p *payouts) queued() []contracts.PayoutRequest {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]contracts.PayoutRequest(nil), p.reqs...)
+}

@@ -85,8 +85,12 @@ type Item struct {
 	Actual          int64
 	Status          ItemStatus
 	SkipReason      *SkipReason
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// Why a beneficiary payout failed; its money went back to salary.
+	FailureReason *contracts.PayoutFailure
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	// payout is the transfer a pending item asks for, while its run is made.
+	payout *contracts.PayoutRequest
 }
 
 // rollUp is a run's status from its items: pending while any transfer is
