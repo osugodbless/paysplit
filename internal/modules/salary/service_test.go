@@ -188,7 +188,7 @@ func newEnv(t *testing.T) *env {
 		provider: &gated{PaymentProvider: fakes.NewPaymentProvider()}, elig: &eligibility{approved: map[uuid.UUID]bool{}},
 		profiles: &profiles{by: map[uuid.UUID]contracts.User{}}, auditor: &fakes.Auditor{}, notifier: &fakes.Notifier{}, history: &fakes.History{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Ledger: e.ledger, Payments: e.provider, Eligibility: e.elig,
+	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Ledger: e.ledger, Payments: e.provider, Closer: e.provider, Eligibility: e.elig,
 		Profiles: e.profiles, Auditor: e.auditor, Notifier: e.notifier, History: e.history, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log), Log: log})
 	e.svc = m.service
 	e.mux = http.NewServeMux()
