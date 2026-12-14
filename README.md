@@ -137,6 +137,15 @@ Every route, health checks included, is under `/v1/`. The API refuses to start i
 - `salary_day` (1-31) is the expected salary day; `next_salary_date` shows the next such date
 - Onboarding steps: `email`, `profile`, `kyc`, `salary_account` with `next_step` and `complete`
 
+#### Re-authentication
+
+Sensitive changes need the current password in the same request:
+
+- changing a phone or country that is already set (`PATCH /v1/me` and `PATCH /v1/admin/me`) needs `current_password`. Setting them the first time, and changing names or the salary day, don't
+- changing the password (`POST /v1/auth/password/change`) already asks for `current_password`
+
+A wrong password counts toward the sign-in lockout just as a failed login does. Five wrong passwords in a row, from any of these routes, lock sign-in and sensitive changes for 15 minutes; the owner gets a security alert, and requests get `429 too_many_password_attempts` until the lockout ends. A right password resets the count. Each wrong password is audited as `auth.reauth_failed`.
+
 ### Identity Verification (KYC)
 
 - `GET /v1/kyc/status` — check verification status
