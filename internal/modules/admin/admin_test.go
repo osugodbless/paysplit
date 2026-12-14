@@ -147,6 +147,8 @@ type env struct {
 	customers *customers
 	kyc       kyc
 	payins    *payins
+	incomes   *incomes
+	runs      *runs
 	mux       *http.ServeMux
 	admin     string
 }
@@ -172,8 +174,9 @@ func newEnv(t *testing.T, n int) *env {
 		e.customers.list = append([]contracts.Customer{c}, e.customers.list...)
 	}
 	e.payins = &payins{kyc: e.kyc}
+	e.incomes, e.runs = &incomes{}, &runs{byIncome: map[uuid.UUID]contracts.SplitRunResponse{}}
 	m := New(Deps{Customers: e.customers, KYC: e.kyc, Salaries: salaries{contracts.SalaryTotals{Amount: 700_100, Payments: 2}},
-		Accounts: accounts{e.kyc}, Payins: e.payins, Verifier: verifier{},
+		Accounts: accounts{e.kyc}, Payins: e.payins, Incomes: e.incomes, Runs: e.runs, Verifier: verifier{},
 		Responder: httpx.NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))})
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
