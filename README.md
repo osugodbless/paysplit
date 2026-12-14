@@ -349,6 +349,12 @@ Dates are in Lagos time. A background sender sends them every 15 minutes, 100 us
 - Admin can view users, salary transactions, Wallets, Beneficiaries, split rules and execution outcomes
 - Admin can initiate salary pay-ins to verified users' salary accounts
 
+#### Platform totals and customers
+
+- `GET /v1/admin/stats` counts customers (closed accounts included, admins never), how many passed identity verification and how many haven't, how many accounts are closed, and totals the salary paid in from confirmed receipts (kobo)
+- `GET /v1/admin/users` lists customers newest first. `search` matches the email, first name, last name or full name, ignoring case; pass `next_before` back as `before` for the next page (`limit` 1 to 100, default 20). Each customer shows `verified` and `payin`: whether they can receive a test pay-in and, if not, why (`payin_kyc_required` or `payin_no_salary_account`), decided by the same rule the pay-in uses
+- `GET /v1/admin/users/{id}` shows one customer: profile with the phone masked, verification status and limits, salary account, pay-in eligibility and when the account was closed. Admin accounts are `404`
+
 ### Test Salary Pay-ins
 
 Admins can send a test salary payment to a customer, to run the real pay-in flow end to end. Paystack test mode only; no real money moves.
