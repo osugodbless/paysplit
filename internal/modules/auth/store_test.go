@@ -679,6 +679,32 @@ func TestStorePasswordAndLockout(t *testing.T) {
 	}
 }
 
+func TestStoreCloseUser(t *testing.T) {
+	t.Parallel()
+	s, _, u, _ := sessionFixture(t)
+	ctx := t.Context()
+	if got, _ := s.GetUserByID(ctx, u.ID); got.ClosedAt != nil {
+		t.Fatalf("a new user is closed: %v", got.ClosedAt)
+	}
+	at := start.Add(time.Hour)
+	if err := s.CloseUser(ctx, u.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetUserByEmail(ctx, u.Email)
+	if err != nil || got.ClosedAt == nil || !got.ClosedAt.Equal(at) || !got.UpdatedAt.Equal(at) {
+		t.Errorf("closed user: %+v, %v", got, err)
+	}
+	if err := s.CloseUser(ctx, u.ID, at.Add(time.Hour)); !errors.Is(err, contracts.ErrUserNotFound) {
+		t.Errorf("closing twice = %v", err)
+	}
+	if got, _ := s.GetUserByID(ctx, u.ID); !got.ClosedAt.Equal(at) {
+		t.Errorf("closing twice moved the time to %v", got.ClosedAt)
+	}
+	if err := s.CloseUser(ctx, uuid.Must(uuid.NewV7()), at); !errors.Is(err, contracts.ErrUserNotFound) {
+		t.Errorf("closing a missing user = %v", err)
+	}
+}
+
 func TestStoreSessionDevicesAndOtherSessions(t *testing.T) {
 	t.Parallel()
 	s, _, u, session := sessionFixture(t)

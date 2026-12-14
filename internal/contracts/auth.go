@@ -40,6 +40,10 @@ type AuthService interface {
 	Profile(ctx context.Context, p Principal) (*Profile, error)
 	// UpdateProfile changes the fields that are set and returns the result.
 	UpdateProfile(ctx context.Context, p Principal, in UpdateProfileInput) (*Profile, error)
+	// ClosureStatus lists what keeps the caller's account from closing.
+	ClosureStatus(ctx context.Context, p Principal) (ClosureStatusResponse, error)
+	// CloseAccount closes the caller's account once nothing is left in it.
+	CloseAccount(ctx context.Context, p Principal, in CloseAccountInput) error
 }
 
 type AuthStore interface {
@@ -82,6 +86,8 @@ type AuthStore interface {
 
 	// UpdateProfile writes the user's names, country and phone.
 	UpdateProfile(ctx context.Context, userID uuid.UUID, u ProfileUpdate) error
+	// CloseUser marks the user closed at the time given.
+	CloseUser(ctx context.Context, userID uuid.UUID, at time.Time) error
 	// SetPassword stores a new password hash and clears any login lockout.
 	SetPassword(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error
 	// LoginFailures returns the consecutive failed logins and the lockout end.
@@ -222,4 +228,6 @@ type User struct {
 	// SalaryDay is the day of the month salary is expected, 1 to 31, or 0
 	// when not set.
 	SalaryDay int
+	// ClosedAt is set once the account is closed; it can't sign in then.
+	ClosedAt *time.Time
 }

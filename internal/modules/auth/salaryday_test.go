@@ -94,6 +94,16 @@ func TestPaidOn(t *testing.T) {
 	}
 	add(0, contracts.RoleUser)
 	add(25, contracts.RoleAdmin)
+	closed := dbUser("closed@example.com")
+	if err := s.CreateUser(t.Context(), closed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE auth.users SET salary_day = 25 WHERE id = $1`, closed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseUser(t.Context(), closed.ID, start); err != nil {
+		t.Fatal(err)
+	}
 	c := calendar{db: pool}
 	for day := time.Date(2026, 1, 1, 0, 0, 0, 0, lagos); day.Year() < 2030; day = day.AddDate(0, 0, 1) {
 		var want []uuid.UUID

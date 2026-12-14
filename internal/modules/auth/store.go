@@ -22,7 +22,7 @@ type store struct {
 const userColumns = `id, first_name, last_name, email, password_hash, email_verified_at, created_at, updated_at, role`
 
 // userSelect reads userColumns plus the profile, in contracts.User order.
-const userSelect = userColumns + `, COALESCE(country, ''), COALESCE(phone, ''), COALESCE(salary_day, 0)`
+const userSelect = userColumns + `, COALESCE(country, ''), COALESCE(phone, ''), COALESCE(salary_day, 0), closed_at`
 
 // CreateUser uses ON CONFLICT so a taken email doesn't abort the
 // surrounding transaction.
@@ -266,6 +266,18 @@ func (s *store) PrincipalByAccess(ctx context.Context, accessHash []byte, now ti
 		return contracts.Principal{}, fmt.Errorf("find session: %w", err)
 	}
 	return p, nil
+}
+
+func (s *store) CloseUser(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx,
+		`UPDATE auth.users SET closed_at = $2, updated_at = $2 WHERE id = $1 AND closed_at IS NULL`, userID, at)
+	if err != nil {
+		return fmt.Errorf("close user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrUserNotFound
+	}
+	return nil
 }
 
 func (s *store) SetPassword(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error {

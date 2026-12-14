@@ -69,7 +69,7 @@ func (s *AuthService) forgotPassword(ctx context.Context, email string, role con
 		if err != nil {
 			return err
 		}
-		if user.Role != role {
+		if user.Role != role || user.ClosedAt != nil {
 			return nil
 		}
 		return s.sendCode(ctx, user.ID, contracts.TokenPasswordReset)
@@ -112,7 +112,7 @@ func (s *AuthService) resetPassword(ctx context.Context, in contracts.ResetPassw
 	err = s.uow.Do(ctx, func(ctx context.Context) error {
 		result = nil
 		user, err := s.store.GetUserByEmail(ctx, email)
-		if errors.Is(err, contracts.ErrUserNotFound) || err == nil && user.Role != role {
+		if errors.Is(err, contracts.ErrUserNotFound) || err == nil && (user.Role != role || user.ClosedAt != nil) {
 			result = contracts.ErrInvalidResetCode
 			return nil
 		}

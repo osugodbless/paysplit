@@ -43,7 +43,7 @@ func (c calendar) PaidOn(ctx context.Context, day time.Time, after uuid.UUID, li
 	lastDay := d == clampDay(y, m, 31)
 	rows, err := database.FromContext(ctx, c.db).Query(ctx, `
 		SELECT id FROM auth.users
-		 WHERE role = 'user' AND (salary_day = $1 OR ($2 AND salary_day > $1)) AND id > $3
+		 WHERE role = 'user' AND closed_at IS NULL AND (salary_day = $1 OR ($2 AND salary_day > $1)) AND id > $3
 		 ORDER BY id LIMIT $4`, d, lastDay, after, limit)
 	if err != nil {
 		return nil, fmt.Errorf("users paid on %s: %w", day.Format(time.DateOnly), err)
