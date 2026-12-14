@@ -29,6 +29,8 @@ type Service struct {
 	profiles    contracts.ProfileSource
 	eligibility contracts.Eligibility
 	salary      contracts.SalaryAccounts
+	kyc         contracts.KYCDirectory
+	salaries    contracts.SalaryDirectory
 	rules       contracts.RuleReader
 	charges     contracts.TestPayins
 	payments    contracts.PaymentProvider
@@ -69,18 +71,42 @@ func (s *Service) check(ctx context.Context, userID uuid.UUID) (contracts.PayinE
 		User:      contracts.PayinUser{ID: userID, FirstName: prof.User.FirstName, LastName: prof.User.LastName, Email: prof.User.Email},
 		KYCStatus: kyc.Status, SalaryAccount: account, ActiveRules: rules, Eligible: true,
 	}
+	out.Eligible, out.Block = decide(kyc, account.Status)
+	return out, prof.User.Email, nil
+}
+
+// decide is the pay-in rule: a verified user with an active salary
+// account.
+func decide(kyc contracts.EligibilityStatus, account contracts.SalaryAccountStatus) (bool, *contracts.PayinBlock) {
 	var block *contracts.Error
 	switch {
 	case !kyc.CanUseFinancialActions:
 		block = contracts.ErrPayinKYCRequired
-	case account.Status != contracts.SalaryAccountActive:
+	case account != contracts.SalaryAccountActive:
 		block = contracts.ErrPayinNoSalaryAccount
+	default:
+		return true, nil
 	}
-	if block != nil {
-		out.Eligible = false
-		out.Block = &contracts.PayinBlock{Code: block.Code(), Message: block.Error()}
+	return false, &contracts.PayinBlock{Code: block.Code(), Message: block.Error()}
+}
+
+// PayinChecks checks many customers with one lookup in each module.
+func (s *Service) PayinChecks(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]contracts.PayinCheck, error) {
+	kyc, err := s.kyc.Eligibilities(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("pay-in statuses: %w", err)
 	}
-	return out, prof.User.Email, nil
+	accounts, err := s.salaries.AccountStatuses(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("pay-in statuses: %w", err)
+	}
+	out := make(map[uuid.UUID]contracts.PayinCheck, len(ids))
+	for _, id := range ids {
+		st := contracts.PayinCheck{KYCStatus: kyc[id].Status, SalaryAccountStatus: accounts[id]}
+		st.Eligible, st.Block = decide(kyc[id], accounts[id])
+		out[id] = st
+	}
+	return out, nil
 }
 
 // Create starts a test pay-in through the provider. It comes back

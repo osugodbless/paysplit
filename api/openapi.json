@@ -830,6 +830,56 @@
                 }
             }
         },
+        "/v1/admin/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Customers registered (closed accounts included), how many passed identity verification and how many haven't, how many accounts are closed, and the salary paid in through PaySplit: the total and count of confirmed salary receipts. Amounts are kobo. Admin accounts aren't counted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Show platform totals",
+                "operationId": "adminStats",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_AdminStatsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/transfers/reconcile": {
             "post": {
                 "security": [
@@ -861,6 +911,153 @@
                     },
                     "403": {
                         "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/users": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Customers newest first, each with whether they passed identity verification and whether they can receive a test pay-in. payin.block says why not: payin_kyc_required or payin_no_salary_account, the same answer the pay-in itself gives. Admin accounts are never listed.\nsearch matches the email, first name, last name or full name, ignoring case. Pass next_before as before for the next page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List and search customers",
+                "operationId": "adminListUsers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "ada",
+                        "description": "Email or name, 1 to 100 characters",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "next_before from the previous page",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_AdminUserListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/users/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One customer: profile (phone masked), identity verification status and limits, salary account, whether they can receive a test pay-in and why not, and when the account was closed. Admin accounts and unknown ids are 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get a customer",
+                "operationId": "adminGetUser",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_AdminUserDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -5214,6 +5411,152 @@
                 }
             }
         },
+        "contracts.AdminStatsResponse": {
+            "type": "object",
+            "properties": {
+                "closed_users": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "registered_users": {
+                    "description": "Every customer who signed up, closed accounts included.",
+                    "type": "integer",
+                    "example": 120
+                },
+                "salary_paid": {
+                    "description": "Kobo, from confirmed salary receipts: 4250000000 is ₦42,500,000.00.",
+                    "type": "integer",
+                    "example": 4250000000
+                },
+                "salary_payments": {
+                    "type": "integer",
+                    "example": 96
+                },
+                "unverified_users": {
+                    "type": "integer",
+                    "example": 35
+                },
+                "verified_users": {
+                    "description": "Customers who passed identity verification.",
+                    "type": "integer",
+                    "example": 85
+                }
+            }
+        },
+        "contracts.AdminUserDetail": {
+            "type": "object",
+            "properties": {
+                "closed_at": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-14T09:00:00Z"
+                },
+                "country": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "NG"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-01T09:00:00Z"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                },
+                "email_verified": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "first_name": {
+                    "type": "string",
+                    "example": "Ada"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Lovelace"
+                },
+                "payin": {
+                    "$ref": "#/definitions/contracts.PayinCheck"
+                },
+                "phone": {
+                    "description": "Masked; null until set.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "+234******4567"
+                },
+                "salary_account": {
+                    "$ref": "#/definitions/contracts.SalaryAccountResponse"
+                },
+                "salary_day": {
+                    "description": "Day of the month salary is expected; null until set.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 25
+                },
+                "verification": {
+                    "$ref": "#/definitions/contracts.EligibilityStatus"
+                }
+            }
+        },
+        "contracts.AdminUserListResponse": {
+            "type": "object",
+            "properties": {
+                "next_before": {
+                    "description": "NextBefore fetches the next, older page; null on the last page.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                },
+                "users": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.AdminUserSummary"
+                    }
+                }
+            }
+        },
+        "contracts.AdminUserSummary": {
+            "type": "object",
+            "properties": {
+                "closed": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-01T09:00:00Z"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                },
+                "first_name": {
+                    "type": "string",
+                    "example": "Ada"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Lovelace"
+                },
+                "payin": {
+                    "$ref": "#/definitions/contracts.PayinCheck"
+                },
+                "verified": {
+                    "description": "Verified is true once identity verification is approved.",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
         "contracts.AllocationOutcome": {
             "type": "string",
             "enum": [
@@ -6229,6 +6572,47 @@
                 "message": {
                     "type": "string",
                     "example": "this user hasn't passed identity verification"
+                }
+            }
+        },
+        "contracts.PayinCheck": {
+            "type": "object",
+            "properties": {
+                "block": {
+                    "description": "Null when eligible.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.PayinBlock"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "eligible": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "kyc_status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.KYCStatus"
+                        }
+                    ],
+                    "example": "approved"
+                },
+                "salary_account_status": {
+                    "enum": [
+                        "not_started",
+                        "pending",
+                        "active",
+                        "failed",
+                        "closed"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.SalaryAccountStatus"
+                        }
+                    ],
+                    "example": "active"
                 }
             }
         },
@@ -8293,6 +8677,30 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.AdminProfileResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_AdminStatsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.AdminStatsResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_AdminUserDetail": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.AdminUserDetail"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_AdminUserListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.AdminUserListResponse"
                 }
             }
         },

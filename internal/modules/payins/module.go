@@ -17,6 +17,8 @@ type Deps struct {
 	Profiles    contracts.ProfileSource
 	Eligibility contracts.Eligibility
 	Salary      contracts.SalaryAccounts
+	KYC         contracts.KYCDirectory
+	Salaries    contracts.SalaryDirectory
 	Rules       contracts.RuleReader
 	Charges     contracts.TestPayins
 	// Payments verifies a charge whose income hasn't arrived yet.
@@ -38,7 +40,7 @@ type Module struct {
 
 func New(d Deps) *Module {
 	s := &Service{store: &store{db: d.DB}, uow: d.UoW, profiles: d.Profiles, eligibility: d.Eligibility, salary: d.Salary,
-		rules: d.Rules, charges: d.Charges, payments: d.Payments, auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}
+		kyc: d.KYC, salaries: d.Salaries, rules: d.Rules, charges: d.Charges, payments: d.Payments, auditor: d.Auditor, clock: d.Clock, ids: d.IDs, log: d.Log}
 	return &Module{service: s, idem: d.Idempotency, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 
@@ -52,3 +54,6 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("GET /v1/admin/payins", admin(http.HandlerFunc(m.handler.handleList)))
 	mux.Handle("GET /v1/admin/payins/{id}", admin(http.HandlerFunc(m.handler.handleGet)))
 }
+
+// Statuses checks many customers at once by the pay-in rule.
+func (m *Module) Statuses() contracts.PayinEligibilities { return m.service }

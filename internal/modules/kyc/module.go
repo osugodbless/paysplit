@@ -79,3 +79,6 @@ func (o onboarding) StepDone(ctx context.Context, userID uuid.UUID) (bool, error
 	p, err := o.s.store.get(ctx, userID)
 	return err == nil && p.Status == contracts.KYCApproved, err
 }
+
+// Directory gives admin views verification for many users at once.
+func (m *Module) Directory() contracts.KYCDirectory { return m.service }

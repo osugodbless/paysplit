@@ -91,3 +91,6 @@ func (o onboarding) StepDone(ctx context.Context, userID uuid.UUID) (bool, error
 	a, err := o.s.store.get(ctx, userID)
 	return err == nil && a.Status == contracts.SalaryAccountActive, err
 }
+
+// Directory gives admin views salary accounts and receipts across users.
+func (m *Module) Directory() contracts.SalaryDirectory { return directory{m.service} }
