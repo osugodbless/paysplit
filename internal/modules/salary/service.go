@@ -25,6 +25,7 @@ const (
 const (
 	reasonRefused     = "We couldn't open your salary account with the details on your profile. Check your name and phone number, then try again."
 	reasonUnavailable = "We couldn't open your salary account just now. Try again in a few minutes."
+	reasonReopened    = "Your account was reopened. Open your salary account again to get a new account number."
 )
 
 type Service struct {
@@ -106,13 +107,17 @@ func (s *Service) open(ctx context.Context, p contracts.Principal, actor contrac
 		})
 	} else {
 		a, err = s.finish(ctx, p.UserID, actor, &da, func(a account) (account, error) {
-			ledgerAccount, err := s.ledger.OpenAccount(ctx, contracts.OpenAccountInput{OwnerID: p.UserID, Kind: ledgerKind,
-				Name: "Salary"})
-			if err != nil {
-				return account{}, err
+			// A reopened account keeps its ledger account, and the money in it.
+			if a.LedgerID == nil {
+				ledgerAccount, err := s.ledger.OpenAccount(ctx, contracts.OpenAccountInput{OwnerID: p.UserID, Kind: ledgerKind,
+					Name: "Salary"})
+				if err != nil {
+					return account{}, err
+				}
+				a.LedgerID = &ledgerAccount.ID
 			}
 			a.Status, a.Reason = contracts.SalaryAccountActive, ""
-			a.CustomerCode, a.ProviderID, a.LedgerID = &da.CustomerCode, &da.ProviderID, &ledgerAccount.ID
+			a.CustomerCode, a.ProviderID = &da.CustomerCode, &da.ProviderID
 			a.AccountNumber, a.AccountName, a.BankName = &da.AccountNumber, &da.AccountName, &da.BankName
 			return a, nil
 		})

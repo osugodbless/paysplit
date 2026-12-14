@@ -71,6 +71,9 @@ func (m *Module) AddIncomeListener(l contracts.IncomeListener) {
 // ClosureListener closes the salary account with the user's account.
 func (m *Module) ClosureListener() contracts.ClosureListener { return m.service }
 
+// ReopenListener reopens the salary account with the user's account.
+func (m *Module) ReopenListener() contracts.ReopenListener { return m.service }
+
 // ClosureCheck blocks a closure while salary is waiting to be split.
 func (m *Module) ClosureCheck() contracts.ClosureCheck { return m.service }
 

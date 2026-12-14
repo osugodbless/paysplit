@@ -309,3 +309,104 @@ func TestDeactivationWait(t *testing.T) {
 		}
 	}
 }
+
+func (e *env) reopenAccount(u uuid.UUID) {
+	e.t.Helper()
+	c := contracts.AccountClosure{UserID: u, ActorType: contracts.ActorAdmin, ActorID: uuid.Must(uuid.NewV7()), At: e.clock.Now(), Reason: "reopen"}
+	if err := database.NewUnitOfWork(e.pool).Do(e.t.Context(), func(ctx context.Context) error {
+		return e.svc.OnAccountReopened(ctx, c)
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// Reopened before the provider deactivated it, the account comes back as it
+// was, and takes and splits salary again.
+func TestReopenBeforeDeactivation(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	listener := &incomeListener{}
+	e.svc.incomeListeners = append(e.svc.incomeListeners, listener)
+	u, code := e.active()
+	before := e.account(u)
+	e.closeAccount(u)
+	e.reopenAccount(u)
+	a := e.account(u)
+	if a.Status != contracts.SalaryAccountActive || a.ClosedAt != nil || a.NextDeactivationAt != nil ||
+		*a.AccountNumber != *before.AccountNumber || *a.LedgerID != *before.LedgerID {
+		t.Fatalf("reopened %+v", a)
+	}
+	if countAction(e.auditor.Events(), "salary_account.reopened") != 1 {
+		t.Error("reopening not audited")
+	}
+	if n, _ := e.svc.Deactivate(t.Context(), 10); n != 0 || len(e.provider.Deactivated()) != 0 {
+		t.Error("a reopened account was deactivated")
+	}
+	e.provider.AddPayment(payment("T-reopened", code, 100))
+	if err := e.svc.HandleWebhook(t.Context(), event("T-reopened")); err != nil {
+		t.Fatal(err)
+	}
+	if len(listener.heard) != 1 {
+		t.Error("salary on a reopened account wasn't sent to be split")
+	}
+	// Reopening an open account changes nothing.
+	e.reopenAccount(u)
+	if countAction(e.auditor.Events(), "salary_account.reopened") != 1 {
+		t.Error("an open account was reopened")
+	}
+}
+
+// Reopened after the provider deactivated it, the account opens again with
+// a new number and the same ledger account, so the money in it is kept.
+func TestReopenAfterDeactivation(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u, code := e.active()
+	e.provider.AddPayment(payment("T-frozen", code, 700_000))
+	if err := e.svc.HandleWebhook(t.Context(), event("T-frozen")); err != nil {
+		t.Fatal(err)
+	}
+	before := e.account(u)
+	e.closeAccount(u)
+	if n, err := e.svc.Deactivate(t.Context(), 10); err != nil || n != 1 {
+		t.Fatalf("deactivate: %d, %v", n, err)
+	}
+	e.reopenAccount(u)
+	code1, _, got := e.call(http.MethodGet, u)
+	if code1 != http.StatusOK || got.Status != contracts.SalaryAccountFailed || step(got) != "retry" || got.Reason != reasonReopened {
+		t.Fatalf("after reopening: %d %+v", code1, got)
+	}
+	if a := e.account(u); a.ClosedAt != nil || a.DeactivatedAt != nil || a.DeactivationAttempts != 0 {
+		t.Errorf("closure details kept: %+v", a)
+	}
+	ledgers := e.ledger.count()
+	if _, _, got = e.call(http.MethodPost, u); got.Status != contracts.SalaryAccountActive || got.Balance != 700_000 ||
+		*got.AccountNumber == *before.AccountNumber {
+		t.Fatalf("opened again: %+v", got)
+	}
+	if a := e.account(u); *a.LedgerID != *before.LedgerID || e.ledger.count() != ledgers {
+		t.Error("opening again made a new ledger account")
+	}
+}
+
+// A reopen that lands while the provider is deactivating the account
+// leaves it to be opened again, not active on a dead account.
+func TestReopenWhileDeactivating(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	u, _ := e.active()
+	e.closeAccount(u)
+	e.provider.Fail = func(op string) error {
+		if op == "DeactivateDedicatedAccount" {
+			e.reopenAccount(u)
+		}
+		return nil
+	}
+	if n, err := e.svc.Deactivate(t.Context(), 10); err != nil || n != 1 {
+		t.Fatalf("deactivate: %d, %v", n, err)
+	}
+	a := e.account(u)
+	if a.Status != contracts.SalaryAccountFailed || a.Reason != reasonReopened {
+		t.Errorf("account %+v", a)
+	}
+}
