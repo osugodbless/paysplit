@@ -40,7 +40,27 @@ func (s *AuthService) UpdateProfile(ctx context.Context, p contracts.Principal, 
 	if in.FirstName == nil && in.LastName == nil && in.Country == nil && in.Phone == nil && in.SalaryDay == nil {
 		return nil, validator.NewValidatorError(map[string]string{"body": "Send at least one of first_name, last_name, country, phone or salary_day"})
 	}
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
+	user, err := s.store.GetUserByID(ctx, p.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("update profile: %w", err)
+	}
+	_, changed, err := applyProfile(user, in)
+	if err != nil {
+		return nil, fmt.Errorf("update profile: %w", err)
+	}
+	// Hash outside the unit of work, so the user row isn't locked meanwhile.
+	var passwordOK bool
+	if sensitive(user, changed) {
+		if in.CurrentPassword == "" {
+			return nil, validator.NewValidatorError(map[string]string{
+				"current_password": "Enter your password to change your phone number or country"})
+		}
+		if passwordOK, err = s.hasher.Verify(user.PasswordHash, in.CurrentPassword); err != nil {
+			return nil, fmt.Errorf("update profile: %w", err)
+		}
+	}
+	var denied error
+	err = s.uow.Do(ctx, func(ctx context.Context) error {
 		if err := s.store.LockUser(ctx, p.UserID); err != nil {
 			return err
 		}
@@ -55,6 +75,16 @@ func (s *AuthService) UpdateProfile(ctx context.Context, p contracts.Principal, 
 		if len(changed) == 0 {
 			return nil
 		}
+		if sensitive(user, changed) {
+			if in.CurrentPassword == "" {
+				// The phone or country was set while this request waited.
+				return validator.NewValidatorError(map[string]string{
+					"current_password": "Enter your password to change your phone number or country"})
+			}
+			if denied, err = s.reauth(ctx, user, passwordOK); err != nil || denied != nil {
+				return err
+			}
+		}
 		next.At = s.clock.Now().UTC()
 		if err := s.store.UpdateProfile(ctx, user.ID, next); err != nil {
 			return err
@@ -68,7 +98,21 @@ func (s *AuthService) UpdateProfile(ctx context.Context, p contracts.Principal, 
 	if err != nil {
 		return nil, fmt.Errorf("update profile: %w", err)
 	}
+	if denied != nil {
+		return nil, denied
+	}
 	return s.Profile(ctx, p)
+}
+
+// sensitive reports whether the change replaces a phone or country already
+// set: those need the current password. Setting them the first time doesn't.
+func sensitive(user *contracts.User, changed []string) bool {
+	for _, f := range changed {
+		if (f == "phone" && user.Phone != "") || (f == "country" && user.Country != "") {
+			return true
+		}
+	}
+	return false
 }
 
 // applyProfile validates in against the current user and returns the new

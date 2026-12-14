@@ -256,7 +256,7 @@ func TestAdminProfile(t *testing.T) {
 	}
 
 	*e.auditor = fakes.Auditor{}
-	rec = e.send(t, http.MethodPatch, "/v1/admin/me", `{"first_name":"Amazing","phone":"+234 805 555 0101"}`, auth)
+	rec = e.send(t, http.MethodPatch, "/v1/admin/me", `{"first_name":"Amazing","phone":"+234 805 555 0101","current_password":"`+adminPassword+`"}`, auth)
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK ||
 		got.Data.FirstName != "Amazing" || got.Data.LastName != "Hopper" || got.Data.Phone != "+234******0101" {
 		t.Fatalf("update: %d %s", rec.Code, rec.Body)

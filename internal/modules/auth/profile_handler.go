@@ -39,6 +39,7 @@ func (h *Handler) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 //	@Description	Only Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.
 //	@Description	salary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.
 //	@Description	Every change is recorded in the audit log with the names of the fields changed, never their values.
+//	@Description	Changing a phone or country already set needs current_password; setting them the first time and every other change don't. A wrong password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
 //	@Tags			profile
 //	@Accept			json
 //	@Produce		json
@@ -48,6 +49,7 @@ func (h *Handler) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"too_many_password_attempts"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/me [patch]

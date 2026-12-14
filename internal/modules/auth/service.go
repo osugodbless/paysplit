@@ -243,18 +243,23 @@ func (s *AuthService) login(ctx context.Context, email, password string, role co
 	return &contracts.LoginResult{User: user, Tokens: pair}, nil
 }
 
-// loginFailed counts a wrong password, locking the account at
-// maxLoginFailures.
+// loginFailed counts a wrong password at login.
 func (s *AuthService) loginFailed(ctx context.Context, userID uuid.UUID, failures int, now time.Time) error {
-	if err := s.auditor.Record(ctx, contracts.AuditEvent{
+	return s.passwordFailed(ctx, userID, failures, now, contracts.AuditEvent{
 		ActorType: contracts.ActorAnonymous, Action: "auth.login_failed", EntityType: "user", EntityID: userID,
-	}); err != nil {
+	})
+}
+
+// passwordFailed records a wrong password as failed and counts it, locking
+// the account at maxLoginFailures.
+func (s *AuthService) passwordFailed(ctx context.Context, userID uuid.UUID, failures int, now time.Time, failed contracts.AuditEvent) error {
+	if err := s.auditor.Record(ctx, failed); err != nil {
 		return err
 	}
 	if failures < maxLoginFailures {
 		return s.store.SetLoginFailures(ctx, userID, failures, nil)
 	}
-	until := now.Add(lockoutDuration)
+	until := lockoutEnds(now)
 	if err := s.store.SetLoginFailures(ctx, userID, 0, &until); err != nil {
 		return err
 	}

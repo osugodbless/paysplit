@@ -33,6 +33,8 @@ type UpdateAdminProfileInput struct {
 	FirstName *string
 	LastName  *string
 	Phone     *string
+	// CurrentPassword confirms a change to a phone already set.
+	CurrentPassword string
 }
 
 type UpdateAdminProfileRequest struct {
@@ -40,6 +42,8 @@ type UpdateAdminProfileRequest struct {
 	LastName  *string `json:"last_name,omitempty" example:"Hopper" maxLength:"100"`
 	// A Nigerian mobile number: 08031234567, +2348031234567 or 2348031234567.
 	Phone *string `json:"phone,omitempty" example:"0803 123 4567"`
+	// Required to change a phone that is already set.
+	CurrentPassword string `json:"current_password,omitempty" example:"correct-horse-battery"`
 }
 
 type AdminProfileResponse struct {

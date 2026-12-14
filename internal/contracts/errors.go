@@ -141,4 +141,9 @@ var (
 var ErrNotificationNotFound = NewError(ErrNotFound, "notification_not_found", "notification not found")
 
 // ErrTooManyRequests answers a client over a rate limit.
+// ErrPasswordAttemptsLocked: the password was entered wrong too often, so
+// no password is accepted until the lockout ends.
+var ErrPasswordAttemptsLocked = NewError(ErrRateLimited, "too_many_password_attempts",
+	"too many wrong passwords; try again in 15 minutes")
+
 var ErrTooManyRequests = NewError(ErrRateLimited, "too_many_requests", "too many requests; try again after the Retry-After delay")

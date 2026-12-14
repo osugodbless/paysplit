@@ -34,7 +34,8 @@ func (s *AuthService) UpdateAdminProfile(ctx context.Context, p contracts.Princi
 	if _, err := s.AdminProfile(ctx, p); err != nil {
 		return nil, err
 	}
-	if _, err := s.UpdateProfile(ctx, p, contracts.UpdateProfileInput{FirstName: in.FirstName, LastName: in.LastName, Phone: in.Phone}); err != nil {
+	if _, err := s.UpdateProfile(ctx, p, contracts.UpdateProfileInput{FirstName: in.FirstName, LastName: in.LastName, Phone: in.Phone,
+		CurrentPassword: in.CurrentPassword}); err != nil {
 		return nil, err
 	}
 	return s.AdminProfile(ctx, p)

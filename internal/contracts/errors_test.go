@@ -83,6 +83,8 @@ var domainErrors = []struct {
 	{"ErrPayinKYCRequired", contracts.ErrPayinKYCRequired, contracts.ErrBusinessRule, "payin_kyc_required", "this user hasn't passed identity verification"},
 	{"ErrPayinNoSalaryAccount", contracts.ErrPayinNoSalaryAccount, contracts.ErrBusinessRule, "payin_no_salary_account", "this user has no active salary account"},
 	{"ErrAdminRequired", contracts.ErrAdminRequired, contracts.ErrForbidden, "admin_required", "this needs an admin account"},
+	{"ErrPasswordAttemptsLocked", contracts.ErrPasswordAttemptsLocked, contracts.ErrRateLimited, "too_many_password_attempts",
+		"too many wrong passwords; try again in 15 minutes"},
 	{"ErrTooManyRequests", contracts.ErrTooManyRequests, contracts.ErrRateLimited, "too_many_requests", "too many requests; try again after the Retry-After delay"},
 	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},
 	{"ErrInvalidSession", contracts.ErrInvalidSession, contracts.ErrUnauthenticated, "invalid_session", "the session is invalid or has expired; log in again"},

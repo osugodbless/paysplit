@@ -48,6 +48,8 @@ type UpdateProfileInput struct {
 	Country   *string
 	Phone     *string
 	SalaryDay *int
+	// CurrentPassword confirms a change to an existing phone or country.
+	CurrentPassword string
 }
 
 // ProfileUpdate is the complete new state the store writes.
@@ -71,6 +73,9 @@ type UpdateProfileRequest struct {
 	// Day of the month salary is expected, 1 to 31. A day a month doesn't
 	// have falls on its last day. An estimate only: it triggers nothing.
 	SalaryDay *int `json:"salary_day,omitempty" example:"25" minimum:"1" maximum:"31"`
+	// Required to change a phone or country that is already set; not needed
+	// to set them the first time or to change anything else.
+	CurrentPassword string `json:"current_password,omitempty" example:"correct-horse-battery"`
 }
 
 type ProfileResponse struct {
