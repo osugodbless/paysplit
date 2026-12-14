@@ -2460,6 +2460,141 @@
                 }
             }
         },
+        "/v1/me/close": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Closes the caller's account once nothing is left in it (see GET /v1/me/closure); otherwise 422 account_not_empty and nothing changes.\nNeeds current_password. A wrong one counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.\nClosing ends every session, pauses the split rules and closes the salary account, which is then deactivated at the bank so it takes no more pay-ins. Every record is kept: transactions, splits, receipts and statements. A closed account can't sign in (403 account_closed) or reset its password, and its email stays taken. The owner gets a security alert.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Close the account",
+                "operationId": "closeAccount",
+                "parameters": [
+                    {
+                        "description": "The current password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.CloseAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "account_not_empty",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/me/closure": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists what keeps the caller's account from closing, in a fixed order: money_left (money still held in the salary account, wallets or payouts in progress), transfers_pending (beneficiary transfers not yet settled) and salary_unsplit (salary payments no split has taken).\nWallets can't be withdrawn from, so an account that holds money is closed by support instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Check whether the account can close",
+                "operationId": "getClosureStatus",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ClosureStatusResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/notifications": {
             "get": {
                 "security": [
@@ -5004,6 +5139,50 @@
                 }
             }
         },
+        "contracts.CloseAccountRequest": {
+            "type": "object",
+            "properties": {
+                "current_password": {
+                    "type": "string",
+                    "example": "correct-horse-battery"
+                }
+            }
+        },
+        "contracts.ClosureBlocker": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "money_left",
+                        "transfers_pending",
+                        "salary_unsplit"
+                    ],
+                    "example": "money_left"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "₦12,500.00 is still held for you. Contact support to close an account that holds money."
+                }
+            }
+        },
+        "contracts.ClosureStatusResponse": {
+            "type": "object",
+            "properties": {
+                "blockers": {
+                    "description": "Blockers, in a fixed order; empty when the account can close.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.ClosureBlocker"
+                    }
+                },
+                "can_close": {
+                    "description": "CanClose is true when there are no blockers.",
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
         "contracts.CreateBeneficiaryRequest": {
             "type": "object",
             "properties": {
@@ -6544,7 +6723,8 @@
                         "not_started",
                         "pending",
                         "active",
-                        "failed"
+                        "failed",
+                        "closed"
                     ],
                     "allOf": [
                         {
@@ -6566,13 +6746,15 @@
                 "not_started",
                 "pending",
                 "active",
-                "failed"
+                "failed",
+                "closed"
             ],
             "x-enum-varnames": [
                 "SalaryAccountNotStarted",
                 "SalaryAccountPending",
                 "SalaryAccountActive",
-                "SalaryAccountFailed"
+                "SalaryAccountFailed",
+                "SalaryAccountClosed"
             ]
         },
         "contracts.SalaryIncome": {
@@ -7838,6 +8020,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.BeneficiaryResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_ClosureStatusResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.ClosureStatusResponse"
                 }
             }
         },
