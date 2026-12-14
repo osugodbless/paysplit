@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -111,13 +112,19 @@ func (s *AuthService) closeUser(ctx context.Context, c contracts.AccountClosure,
 			return err
 		}
 	}
-	if err := s.auditor.Record(ctx, contracts.AuditEvent{ActorType: c.ActorType, ActorID: c.ActorID,
-		Action: "auth.account_closed", EntityType: "user", EntityID: c.UserID}); err != nil {
+	event := contracts.AuditEvent{ActorType: c.ActorType, ActorID: c.ActorID,
+		Action: "auth.account_closed", EntityType: "user", EntityID: c.UserID}
+	message := accountClosedMessage
+	if c.ActorType == contracts.ActorAdmin {
+		event.Metadata = map[string]string{"reason": c.Reason, "checked": strconv.FormatBool(checked)}
+		message = accountForceClosedNote
+	}
+	if err := s.auditor.Record(ctx, event); err != nil {
 		return err
 	}
 	return s.notifier.Notify(ctx, contracts.Notification{
 		UserID: c.UserID, Type: contracts.NotifySecurityAlert, EventKey: "account_closed:" + c.At.UTC().Format(time.RFC3339Nano),
-		Data: map[string]string{"message": accountClosedMessage},
+		Data: map[string]string{"message": message},
 	})
 }
 

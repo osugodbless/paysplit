@@ -85,3 +85,7 @@ func (m *Module) AddClosureCheck(c contracts.ClosureCheck) { m.service.AddClosur
 // AddClosureListener lets a module close what it holds for a user, in the
 // unit of work that closes the account.
 func (m *Module) AddClosureListener(l contracts.ClosureListener) { m.service.AddClosureListener(l) }
+
+// AddReopenListener lets a module reopen what it holds for a user, in the
+// unit of work that reopens the account.
+func (m *Module) AddReopenListener(l contracts.ReopenListener) { m.service.AddReopenListener(l) }

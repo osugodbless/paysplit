@@ -50,6 +50,7 @@ type AuthService struct {
 	// money or work for users.
 	closureChecks    []contracts.ClosureCheck
 	closureListeners []contracts.ClosureListener
+	reopenListeners  []contracts.ReopenListener
 }
 
 // SignUp creates the account and emails a verification code. For a taken email

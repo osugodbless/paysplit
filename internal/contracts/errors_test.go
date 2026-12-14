@@ -87,6 +87,8 @@ var domainErrors = []struct {
 		"too many wrong passwords; try again in 15 minutes"},
 	{"ErrAccountNotEmpty", contracts.ErrAccountNotEmpty, contracts.ErrBusinessRule, "account_not_empty",
 		"your account still holds money or payments in progress, so it can't be closed yet"},
+	{"ErrAccountAlreadyClosed", contracts.ErrAccountAlreadyClosed, contracts.ErrConflict, "account_already_closed", "this account is already closed"},
+	{"ErrAccountNotClosed", contracts.ErrAccountNotClosed, contracts.ErrConflict, "account_not_closed", "this account isn't closed"},
 	{"ErrAccountClosed", contracts.ErrAccountClosed, contracts.ErrForbidden, "account_closed", "this account is closed"},
 	{"ErrTooManyRequests", contracts.ErrTooManyRequests, contracts.ErrRateLimited, "too_many_requests", "too many requests; try again after the Retry-After delay"},
 	{"ErrTokenNotFound", contracts.ErrTokenNotFound, contracts.ErrNotFound, "token_not_found", "token not found"},

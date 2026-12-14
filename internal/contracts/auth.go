@@ -88,6 +88,8 @@ type AuthStore interface {
 	UpdateProfile(ctx context.Context, userID uuid.UUID, u ProfileUpdate) error
 	// CloseUser marks the user closed at the time given.
 	CloseUser(ctx context.Context, userID uuid.UUID, at time.Time) error
+	// ReopenUser clears a closed user's closure.
+	ReopenUser(ctx context.Context, userID uuid.UUID, at time.Time) error
 	// SetPassword stores a new password hash and clears any login lockout.
 	SetPassword(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error
 	// LoginFailures returns the consecutive failed logins and the lockout end.
