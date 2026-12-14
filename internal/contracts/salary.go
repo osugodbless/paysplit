@@ -101,3 +101,19 @@ var (
 	ErrSalaryIncomeNotFound = NewError(ErrNotFound, "salary_income_not_found", "salary payment not found")
 	ErrIncomeAlreadySplit   = NewError(ErrConflict, "income_already_split", "this salary payment was already split")
 )
+
+// SalaryDirectory gives admin views salary accounts and receipts across
+// users.
+type SalaryDirectory interface {
+	// AccountStatuses returns a status for every id; a user with no
+	// account is not_started.
+	AccountStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]SalaryAccountStatus, error)
+	// Received totals every confirmed salary receipt on the platform.
+	Received(ctx context.Context) (SalaryTotals, error)
+}
+
+type SalaryTotals struct {
+	// Kobo.
+	Amount   int64
+	Payments int
+}
