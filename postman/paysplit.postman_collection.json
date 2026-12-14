@@ -10804,6 +10804,409 @@
           ]
         },
         {
+          "name": "List salary transactions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/salary-transactions?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "salary-transactions"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{customerUserId}}",
+                  "description": "Customer id",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "First day paid, YYYY-MM-DD in Lagos time",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "Last day paid, YYYY-MM-DD in Lagos time",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "split",
+                  "description": "unsplit or split",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "payin-",
+                  "description": "Part of the reference, 1 to 100 characters",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Page size, 1 to 100"
+                },
+                {
+                  "key": "before",
+                  "value": "",
+                  "description": "next_before from the previous page",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Every confirmed salary receipt on the platform, newest first, with its customer, amount (kobo), Paystack reference, when it was paid and recorded, and the split that took it: status, where the money went and how many rules succeeded, are pending, failed or were skipped. split is null while the receipt is unsplit.\nFilter by customer (user_id), by the day it was paid (from and to, Lagos time, both inclusive) and by split status (unsplit or split), or search part of the reference. Pass next_before as before for the next page. The first receipt's id is saved to {{salaryTransactionId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200 && pm.response.json().data.transactions.length > 0) {",
+                  "  pm.collectionVariables.set('salaryTransactionId', pm.response.json().data.transactions[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 a page",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/salary-transactions?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "salary-transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "user_id",
+                      "value": "{{customerUserId}}",
+                      "description": "Customer id",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "2026-12-01",
+                      "description": "First day paid, YYYY-MM-DD in Lagos time",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-12-31",
+                      "description": "Last day paid, YYYY-MM-DD in Lagos time",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "split",
+                      "description": "unsplit or split",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "payin-",
+                      "description": "Part of the reference, 1 to 100 characters",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Page size, 1 to 100"
+                    },
+                    {
+                      "key": "before",
+                      "value": "",
+                      "description": "next_before from the previous page",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"transactions\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"customer\": {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n          \"first_name\": \"Ada\",\n          \"last_name\": \"Lovelace\",\n          \"email\": \"ada@example.com\"\n        },\n        \"amount\": 50000000,\n        \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n        \"paid_at\": \"2026-12-12T09:00:05Z\",\n        \"recorded_at\": \"2026-12-12T09:00:06Z\",\n        \"split_status\": \"split\",\n        \"split\": {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n          \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n          \"trigger\": \"automatic\",\n          \"status\": \"successful\",\n          \"base\": 50000000,\n          \"available\": 50000000,\n          \"to_wallets\": 15000000,\n          \"to_beneficiaries\": 0,\n          \"remainder\": 35000000,\n          \"counts\": {\n            \"successful\": 1,\n            \"pending\": 0,\n            \"failed\": 0,\n            \"skipped\": 1\n          },\n          \"created_at\": \"2026-12-12T09:00:07Z\",\n          \"updated_at\": \"2026-12-12T09:00:07Z\"\n        }\n      }\n    ],\n    \"next_before\": null\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/salary-transactions?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "salary-transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "user_id",
+                      "value": "{{customerUserId}}",
+                      "description": "Customer id",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "2026-12-01",
+                      "description": "First day paid, YYYY-MM-DD in Lagos time",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "2026-12-31",
+                      "description": "Last day paid, YYYY-MM-DD in Lagos time",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "split",
+                      "description": "unsplit or split",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "payin-",
+                      "description": "Part of the reference, 1 to 100 characters",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Page size, 1 to 100"
+                    },
+                    {
+                      "key": "before",
+                      "value": "",
+                      "description": "next_before from the previous page",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"fields\": {\n      \"status\": \"status must be unsplit or split\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get a salary transaction",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/salary-transactions/{{salaryTransactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "salary-transactions",
+                "{{salaryTransactionId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "One salary receipt with its customer, Paystack details (reference, transaction id, channel) and the split that took it: every rule in the order it ran, with the rule and destination as they were then, so later edits or deletions don't change it. Each rule shows its method and value, what it asked for, what it got, and its status (successful, pending, failed or skipped) with the skip or failure reason, and a beneficiary payout's latest transfer attempt. split is null while the receipt is unsplit."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 404, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 split",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/salary-transactions/{{salaryTransactionId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "salary-transactions",
+                    "{{salaryTransactionId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n    \"customer\": {\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n      \"first_name\": \"Ada\",\n      \"last_name\": \"Lovelace\",\n      \"email\": \"ada@example.com\"\n    },\n    \"amount\": 50000000,\n    \"reference\": \"payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0\",\n    \"provider_transaction_id\": 4099260516,\n    \"channel\": \"dedicated_nuban\",\n    \"paid_at\": \"2026-12-12T09:00:05Z\",\n    \"recorded_at\": \"2026-12-12T09:00:06Z\",\n    \"split_status\": \"split\",\n    \"split\": {\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n      \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n      \"trigger\": \"automatic\",\n      \"status\": \"successful\",\n      \"base\": 50000000,\n      \"available\": 50000000,\n      \"to_wallets\": 15000000,\n      \"to_beneficiaries\": 0,\n      \"remainder\": 35000000,\n      \"counts\": {\n        \"successful\": 1,\n        \"pending\": 0,\n        \"failed\": 0,\n        \"skipped\": 1\n      },\n      \"items\": [\n        {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f10\",\n          \"position\": 1,\n          \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n          \"rule_name\": \"Rent\",\n          \"destination_type\": \"wallet\",\n          \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e70\",\n          \"destination_name\": \"Rent\",\n          \"method\": \"percentage\",\n          \"amount\": null,\n          \"basis_points\": 3000,\n          \"priority\": 1,\n          \"requested\": 15000000,\n          \"available\": 50000000,\n          \"actual\": 15000000,\n          \"status\": \"successful\",\n          \"skip_reason\": null,\n          \"failure_reason\": null,\n          \"transfer\": null\n        },\n        {\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f11\",\n          \"position\": 2,\n          \"rule_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n          \"rule_name\": \"Car\",\n          \"destination_type\": \"wallet\",\n          \"destination_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71\",\n          \"destination_name\": \"Car\",\n          \"method\": \"fixed\",\n          \"amount\": 40000000,\n          \"basis_points\": null,\n          \"priority\": 2,\n          \"requested\": 40000000,\n          \"available\": 35000000,\n          \"actual\": 0,\n          \"status\": \"skipped\",\n          \"skip_reason\": \"insufficient_funds\",\n          \"failure_reason\": null,\n          \"transfer\": null\n        }\n      ],\n      \"created_at\": \"2026-12-12T09:00:07Z\",\n      \"updated_at\": \"2026-12-12T09:00:07Z\"\n    }\n  }\n}"
+            },
+            {
+              "name": "404 salary_income_not_found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/salary-transactions/{{salaryTransactionId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "salary-transactions",
+                    "{{salaryTransactionId}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"salary_income_not_found\",\n    \"message\": \"salary payment not found\"\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Review a user for a test pay-in",
           "request": {
             "method": "GET",
@@ -12925,6 +13328,10 @@
     },
     {
       "key": "customerUserId",
+      "value": ""
+    },
+    {
+      "key": "salaryTransactionId",
       "value": ""
     },
     {
