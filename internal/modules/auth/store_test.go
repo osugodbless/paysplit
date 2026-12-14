@@ -565,10 +565,16 @@ func TestSessionTimesMatchWhatIsStored(t *testing.T) {
 }
 
 // slowInsertStore holds a refresh between rotating its session and inserting
-// the next one, the window in which a revoke could miss the new session.
-type slowInsertStore struct{ *store }
+// the next one, the window in which a revoke could miss the new session. It
+// closes entered once the refresh is in that window.
+type slowInsertStore struct {
+	*store
+	entered chan struct{}
+	once    *sync.Once
+}
 
 func (s slowInsertStore) CreateSession(ctx context.Context, ss *contracts.Session) error {
+	s.once.Do(func() { close(s.entered) })
 	time.Sleep(50 * time.Millisecond)
 	return s.store.CreateSession(ctx, ss)
 }
@@ -618,11 +624,14 @@ func TestRevokeDuringRefreshCatchesTheNewSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			svc.store = slowInsertStore{svc.store.(*store)}
+			slow := slowInsertStore{store: svc.store.(*store), entered: make(chan struct{}), once: &sync.Once{}}
+			svc.store = slow
 
 			var wg sync.WaitGroup
 			wg.Go(func() { _, _ = svc.Refresh(t.Context(), second.RefreshToken) })
-			time.Sleep(15 * time.Millisecond) // the refresh is now between rotating and inserting
+			// Wait until the refresh has rotated its session and not yet
+			// inserted the next one, however slow the machine is.
+			<-slow.entered
 			wg.Go(func() { tt.revoke(t, svc, login.Tokens, p) })
 			wg.Wait()
 
