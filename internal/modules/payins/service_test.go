@@ -54,6 +54,16 @@ func (p *people) Eligibility(_ context.Context, id uuid.UUID) (contracts.Eligibi
 
 func (p *people) RequireFinancial(context.Context, uuid.UUID) error { return nil }
 
+func (p *people) Eligibilities(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]contracts.EligibilityStatus, error) {
+	out := map[uuid.UUID]contracts.EligibilityStatus{}
+	for _, id := range ids {
+		out[id], _ = p.Eligibility(ctx, id)
+	}
+	return out, nil
+}
+
+func (p *people) CountApproved(context.Context) (int, error) { return 0, nil }
+
 // salary stands in for the salary module: record plays the provider event
 // reaching it and the income being recorded.
 type salary struct {
@@ -70,6 +80,19 @@ func (s *salary) Account(_ context.Context, id uuid.UUID) (contracts.SalaryAccou
 		st = contracts.SalaryAccountNotStarted
 	}
 	return contracts.SalaryAccountResponse{Status: st}, nil
+}
+
+func (s *salary) AccountStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]contracts.SalaryAccountStatus, error) {
+	out := map[uuid.UUID]contracts.SalaryAccountStatus{}
+	for _, id := range ids {
+		a, _ := s.Account(ctx, id)
+		out[id] = a.Status
+	}
+	return out, nil
+}
+
+func (s *salary) Received(context.Context) (contracts.SalaryTotals, error) {
+	return contracts.SalaryTotals{}, nil
 }
 
 func (s *salary) IncomeByReference(_ context.Context, ref string) (*contracts.SalaryIncome, error) {
@@ -134,6 +157,7 @@ type env struct {
 	auditor  *fakes.Auditor
 	clock    *fakes.Clock
 	mux      *http.ServeMux
+	service  *Service
 	admin    uuid.UUID
 	rule     contracts.RuleResponse
 }
@@ -148,9 +172,10 @@ func newEnv(t *testing.T) *env {
 	e.rule = contracts.RuleResponse{ID: uuid.Must(uuid.NewV7()), Name: "Rent", Method: contracts.RulePercentage, Priority: 1,
 		Status: contracts.RuleActive, Destination: contracts.RuleDestination{Type: contracts.RuleToWallet, ID: uuid.Must(uuid.NewV7()), Name: &name}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Profiles: e.people, Eligibility: e.people, Salary: e.salary,
+	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Profiles: e.people, Eligibility: e.people, Salary: e.salary, KYC: e.people, Salaries: e.salary,
 		Rules: rules{[]contracts.RuleResponse{e.rule}}, Charges: e.provider, Payments: e.provider, Idempotency: keys{},
 		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log), Log: log})
+	e.service = m.service
 	e.mux = http.NewServeMux()
 	m.RegisterRoutes(e.mux)
 	return e

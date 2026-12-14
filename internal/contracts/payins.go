@@ -1,6 +1,7 @@
 package contracts
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,6 +47,23 @@ type PayinEligibilityResponse struct {
 	SalaryAccount SalaryAccountResponse `json:"salary_account"`
 	// The rules a confirmed pay-in would run, in execution order.
 	ActiveRules []RuleResponse `json:"active_rules"`
+}
+
+// PayinEligibilities checks many customers at once by the rule a pay-in
+// uses.
+type PayinEligibilities interface {
+	// PayinChecks returns a check for every id.
+	PayinChecks(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]PayinCheck, error)
+}
+
+// PayinCheck says whether a customer can receive a test pay-in, and why
+// not.
+type PayinCheck struct {
+	KYCStatus           KYCStatus           `json:"kyc_status" example:"approved"`
+	SalaryAccountStatus SalaryAccountStatus `json:"salary_account_status" example:"active" enums:"not_started,pending,active,failed,closed"`
+	Eligible            bool                `json:"eligible" example:"true"`
+	// Null when eligible.
+	Block *PayinBlock `json:"block" extensions:"x-nullable"`
 }
 
 // PayinSplit is the split a confirmed pay-in started.
