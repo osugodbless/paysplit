@@ -157,6 +157,9 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	// asks what is left: money, transfers on their way, unsplit salary.
 	accounts.AddClosureListener(salaries.ClosureListener())
 	accounts.AddClosureListener(splitRules.ClosureListener())
+	// Reopening releases the salary account; the rules stay paused for the
+	// user to resume.
+	accounts.AddReopenListener(salaries.ReopenListener())
 	accounts.AddClosureCheck(ledgers.ClosureCheck())
 	accounts.AddClosureCheck(payouts.ClosureCheck())
 	accounts.AddClosureCheck(salaries.ClosureCheck())

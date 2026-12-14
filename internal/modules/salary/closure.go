@@ -99,10 +99,26 @@ func (s *Service) recordDeactivation(ctx context.Context, d deactivation, perr e
 		if err != nil {
 			return err
 		}
-		if a.Status != contracts.SalaryAccountClosed || a.ProviderID == nil || *a.ProviderID != d.ProviderID || a.DeactivatedAt != nil {
+		if a.ProviderID == nil || *a.ProviderID != d.ProviderID || a.DeactivatedAt != nil {
 			return nil
 		}
 		now := s.now()
+		if a.Status != contracts.SalaryAccountClosed {
+			// Reopened while the provider was deactivating it. If the bank
+			// account is gone, it has to be opened again; if the provider
+			// failed, the account is still there and nothing changes.
+			deactivated := perr == nil
+			if !deactivated || a.Status != contracts.SalaryAccountActive {
+				return nil
+			}
+			a.Status, a.Reason, a.UpdatedAt = contracts.SalaryAccountFailed, reasonReopened, now
+			if err := s.store.save(ctx, a); err != nil {
+				return err
+			}
+			return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: contracts.ActorSystem, ActorID: uuid.Nil,
+				Action: "salary_account.deactivated", EntityType: "salary_account", EntityID: d.UserID,
+				Metadata: map[string]string{"reopened": "true"}})
+		}
 		a.DeactivationAttempts++
 		a.UpdatedAt = now
 		var action string
@@ -173,4 +189,36 @@ func (d *Deactivator) round(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// OnAccountReopened reopens the salary account under its lock. One the
+// provider hasn't deactivated yet comes back as it was; otherwise it waits,
+// failed, to be opened again, keeping its ledger account and the money in
+// it.
+func (s *Service) OnAccountReopened(ctx context.Context, c contracts.AccountClosure) error {
+	if err := s.store.lockUser(ctx, c.UserID); err != nil {
+		return err
+	}
+	a, err := s.store.get(ctx, c.UserID)
+	if err != nil {
+		return err
+	}
+	if a.Status != contracts.SalaryAccountClosed {
+		return nil
+	}
+	stillOpen := a.ProviderID != nil && a.LedgerID != nil && a.DeactivatedAt == nil && a.DeactivationError == ""
+	if stillOpen {
+		a.Status, a.Reason = contracts.SalaryAccountActive, ""
+	} else {
+		a.Status, a.Reason = contracts.SalaryAccountFailed, reasonReopened
+	}
+	a.ClosedAt, a.DeactivatedAt, a.NextDeactivationAt = nil, nil, nil
+	a.DeactivationError, a.DeactivationAttempts = "", 0
+	a.UpdatedAt = c.At.UTC().Truncate(time.Microsecond)
+	if err := s.store.save(ctx, a); err != nil {
+		return err
+	}
+	return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: c.ActorType, ActorID: c.ActorID,
+		Action: "salary_account.reopened", EntityType: "salary_account", EntityID: c.UserID,
+		Metadata: map[string]string{"status": string(a.Status)}})
 }

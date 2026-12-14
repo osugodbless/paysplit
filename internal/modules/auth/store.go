@@ -280,6 +280,18 @@ func (s *store) CloseUser(ctx context.Context, userID uuid.UUID, at time.Time) e
 	return nil
 }
 
+func (s *store) ReopenUser(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	tag, err := database.FromContext(ctx, s.db).Exec(ctx,
+		`UPDATE auth.users SET closed_at = NULL, updated_at = $2 WHERE id = $1 AND closed_at IS NOT NULL`, userID, at)
+	if err != nil {
+		return fmt.Errorf("reopen user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return contracts.ErrUserNotFound
+	}
+	return nil
+}
+
 func (s *store) SetPassword(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error {
 	tag, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		UPDATE auth.users

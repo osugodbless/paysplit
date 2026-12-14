@@ -703,6 +703,19 @@ func TestStoreCloseUser(t *testing.T) {
 	if err := s.CloseUser(ctx, uuid.Must(uuid.NewV7()), at); !errors.Is(err, contracts.ErrUserNotFound) {
 		t.Errorf("closing a missing user = %v", err)
 	}
+	reopened := at.Add(2 * time.Hour)
+	if err := s.ReopenUser(ctx, u.ID, reopened); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.GetUserByID(ctx, u.ID); got.ClosedAt != nil || !got.UpdatedAt.Equal(reopened) {
+		t.Errorf("reopened user: %+v", got)
+	}
+	if err := s.ReopenUser(ctx, u.ID, reopened); !errors.Is(err, contracts.ErrUserNotFound) {
+		t.Errorf("reopening an open user = %v", err)
+	}
+	if err := s.CloseUser(ctx, u.ID, reopened.Add(time.Hour)); err != nil {
+		t.Errorf("closing again after reopening = %v", err)
+	}
 }
 
 func TestStoreSessionDevicesAndOtherSessions(t *testing.T) {

@@ -117,3 +117,67 @@ func TestAccountClosureKeepsHistory(t *testing.T) {
 		t.Errorf("a split ran on a closed account: %d runs, want %d", runs, before[1])
 	}
 }
+
+// An admin closes an account that still holds money, which stays frozen
+// until the account reopens; reopening restores sign-in and the money, with
+// the rules left for the user to resume.
+func TestAdminCloseAndReopen(t *testing.T) {
+	t.Parallel()
+	f := newFlow(t)
+	const email = "ada.forceclose@example.com"
+	admin := f.adminToken("grace.forceclose@paysplit.test")
+	tok, customer := f.splitUser(email)
+	f.payIn(customer, "T-force-1", 10_000_000, "")
+	f.waitFor(`SELECT count(*) = 1 FROM reporting.transactions WHERE type = 'wallet_allocation'`)
+	var userID, rule string
+	f.scan(`SELECT id::text FROM auth.users WHERE email = $1`, []any{email}, &userID)
+	f.scan(`SELECT id::text FROM rules.split_rules WHERE user_id = $1`, []any{userID}, &rule)
+	path := "/v1/admin/users/" + userID
+	salaryBefore := f.balance(tok, "/v1/salary-account")
+
+	f.must(http.StatusUnprocessableEntity, http.MethodPost, "/v1/me/close", tok, map[string]string{"current_password": "correct-horse-battery"})
+	var status contracts.AdminClosureResponse
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodGet, path+"/closure", admin, nil), &status)
+	if status.Closed || len(status.Blockers) != 1 || status.Blockers[0].Code != contracts.BlockerMoneyLeft {
+		t.Fatalf("before: %+v", status)
+	}
+	before := f.recordCounts(email)
+	action := map[string]string{"reason": "Customer asked by phone to close.", "current_password": "correct-horse-battery"}
+	f.must(http.StatusForbidden, http.MethodPost, path+"/close", tok, action)
+	f.must(http.StatusNoContent, http.MethodPost, path+"/close", admin, action)
+	f.must(http.StatusConflict, http.MethodPost, path+"/close", admin, action)
+
+	f.must(http.StatusUnauthorized, http.MethodGet, "/v1/me", tok, nil)
+	f.must(http.StatusForbidden, http.MethodPost, "/v1/auth/login", "", map[string]string{"email": email, "password": "correct-horse-battery"})
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodGet, path+"/closure", admin, nil), &status)
+	if !status.Closed || status.ClosedAt == nil {
+		t.Errorf("after closing: %+v", status)
+	}
+	f.payIn(customer, "T-force-late", 50_000, "")
+	if after := f.recordCounts(email); after[0] != before[0]+1 || after[1] != before[1] {
+		t.Errorf("records before %v, after the late pay-in %v", before, after)
+	}
+
+	f.must(http.StatusNoContent, http.MethodPost, path+"/reopen", admin, action)
+	f.must(http.StatusConflict, http.MethodPost, path+"/reopen", admin, action)
+	var login struct {
+		AccessToken string `json:"access_token"`
+	}
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodPost, "/v1/auth/login", "",
+		map[string]string{"email": email, "password": "correct-horse-battery"}), &login)
+	var salaryStatus, ruleStatus string
+	f.scan(`SELECT status FROM salary.accounts WHERE user_id = $1`, []any{userID}, &salaryStatus)
+	f.scan(`SELECT status FROM rules.split_rules WHERE id = $1`, []any{rule}, &ruleStatus)
+	if salaryStatus != "active" || ruleStatus != "paused" {
+		t.Errorf("after reopening: salary %s, rule %s", salaryStatus, ruleStatus)
+	}
+	if got := f.balance(login.AccessToken, "/v1/salary-account"); got != salaryBefore+50_000 {
+		t.Errorf("salary balance %d, want %d", got, salaryBefore+50_000)
+	}
+	var actions []string
+	f.scan(`SELECT array_agg(action ORDER BY occurred_at, action) FROM audit.audit_logs WHERE entity_id = $1
+		AND action IN ('auth.account_closed', 'auth.account_reopened')`, []any{userID}, &actions)
+	if !slices.Equal(actions, []string{"auth.account_closed", "auth.account_reopened"}) {
+		t.Errorf("audited %v", actions)
+	}
+}

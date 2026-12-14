@@ -28,6 +28,9 @@ func (h *AdminHandler) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/admin/auth/password/change", admin(h.handleChangePassword))
 	mux.Handle("GET /v1/admin/me", admin(h.handleGetProfile))
 	mux.Handle("PATCH /v1/admin/me", admin(h.handleUpdateProfile))
+	mux.Handle("GET /v1/admin/users/{id}/closure", admin(h.handleClosureStatus))
+	mux.Handle("POST /v1/admin/users/{id}/close", admin(h.handleCloseAccount))
+	mux.Handle("POST /v1/admin/users/{id}/reopen", admin(h.handleReopenAccount))
 }
 
 func adminProfileResponse(u *contracts.User) contracts.AdminProfileResponse {
