@@ -1526,7 +1526,7 @@
                 }
               }
             },
-            "description": "Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.\nA wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one."
+            "description": "Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.\nA wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one. A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts."
           },
           "event": [
             {
@@ -1550,7 +1550,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([204, 400, 401, 415, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([204, 400, 401, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -1827,14 +1827,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"country\": \"NG\",\n  \"phone\": \"0803 123 4567\",\n  \"salary_day\": 25\n}",
+              "raw": "{\n  \"phone\": \"0909 000 1111\",\n  \"salary_day\": 25,\n  \"current_password\": \"correct-horse-battery\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values."
+            "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values. Changing a phone or country already set needs current_password; setting them the first time and every other change don't. A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts."
           },
           "event": [
             {
@@ -1858,7 +1858,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 415, 500, 503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -1965,6 +1965,57 @@
                 }
               ],
               "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"phone\": \"Enter a valid mobile number for this country, such as 0803 123 4567\"\n    }\n  }\n}"
+            },
+            {
+              "name": "429 too_many_password_attempts",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "me"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"0909 000 1111\",\n  \"salary_day\": 25,\n  \"current_password\": \"correct-horse-battery\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"too_many_password_attempts\",\n    \"message\": \"too many wrong passwords; try again in 15 minutes\"\n  }\n}"
             }
           ]
         }
@@ -9788,10 +9839,10 @@
                 }
               ]
             },
-            "description": "Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values.",
+            "description": "Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values. Changing a phone already set needs current_password. A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"first_name\": \"Grace\",\n  \"last_name\": \"Hopper-Murray\",\n  \"phone\": \"0803 123 4567\"\n}",
+              "raw": "{\n  \"first_name\": \"Grace\",\n  \"last_name\": \"Hopper-Murray\",\n  \"phone\": \"0803 123 4567\",\n  \"current_password\": \"staple-orbit-lantern\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -9821,7 +9872,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([200,  400,  401,  403,  415,  500,  503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -9930,6 +9981,58 @@
                 }
               ],
               "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"request_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e6f\",\n    \"fields\": {\n      \"phone\": \"Enter a valid mobile number for this country, such as 0803 123 4567\"\n    }\n  }\n}"
+            },
+            {
+              "name": "429 too_many_password_attempts",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "me"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"first_name\": \"Grace\",\n  \"last_name\": \"Hopper-Murray\",\n  \"phone\": \"0803 123 4567\",\n  \"current_password\": \"staple-orbit-lantern\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"too_many_password_attempts\",\n    \"message\": \"too many wrong passwords; try again in 15 minutes\"\n  }\n}"
             }
           ]
         },
@@ -10865,7 +10968,7 @@
                 }
               ]
             },
-            "description": "Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.",
+            "description": "Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited. A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"current_password\": \"staple-orbit-lantern\",\n  \"new_password\": \"fresh-quiet-harbour\",\n  \"confirm_password\": \"fresh-quiet-harbour\"\n}",
@@ -10898,7 +11001,7 @@
                   "  });",
                   "}",
                   "}",
-                  "pm.test('status is documented', () => pm.expect([204,  400,  401,  403,  415,  500,  503]).to.include(pm.response.code));"
+                  "pm.test('status is documented', () => pm.expect([204, 400, 401, 403, 415, 429, 500, 503]).to.include(pm.response.code));"
                 ]
               }
             }
