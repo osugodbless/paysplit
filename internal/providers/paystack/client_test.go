@@ -353,3 +353,45 @@ func TestOpenDedicatedAccountFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestDeactivateDedicatedAccount(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		status int
+		body   string
+		want   error // nil, ErrInvalidInput, or errAny for a retryable error
+	}{
+		{"unassigned", 200, `{"status":true,"message":"Managed Account Successfully Unassigned","data":{"account_number":"1238602986","assigned":false,"active":true,"id":10364430}}`, nil},
+		{"still assigned", 200, `{"status":true,"data":{"assigned":true,"id":10364430}}`, errAny},
+		{"another account", 200, `{"status":true,"data":{"assigned":false,"id":1}}`, errAny},
+		{"refused", 400, `{"status":false,"message":"Dedicated account not found","type":"validation_error","code":"invalid_params"}`, contracts.ErrInvalidInput},
+		{"server error is retryable", 500, `{"status":false,"message":"Try again later"}`, errAny},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodDelete || r.URL.Path != "/dedicated_account/10364430" || r.ContentLength > 0 {
+					t.Errorf("%s %s (%d bytes)", r.Method, r.URL.Path, r.ContentLength)
+				}
+				reply(w, tt.status, tt.body)
+			})
+			err := c.DeactivateDedicatedAccount(t.Context(), 10364430)
+			switch {
+			case tt.want == nil && err != nil:
+				t.Errorf("err = %v", err)
+			case tt.want == errAny && (err == nil || errors.Is(err, contracts.ErrInvalidInput)):
+				t.Errorf("err = %v, want a retryable error", err)
+			case tt.want == contracts.ErrInvalidInput && !errors.Is(err, contracts.ErrInvalidInput):
+				t.Errorf("err = %v, want ErrInvalidInput", err)
+			}
+		})
+	}
+	c, _ := newClient(t, func(_ http.ResponseWriter, r *http.Request) { t.Errorf("called %s", r.URL.Path) })
+	if err := c.DeactivateDedicatedAccount(t.Context(), 0); !errors.Is(err, contracts.ErrInvalidInput) {
+		t.Errorf("no id: %v", err)
+	}
+}
+
+var errAny = errors.New("any retryable error")

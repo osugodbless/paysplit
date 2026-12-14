@@ -34,6 +34,7 @@ var allowlist = map[string]bool{
 	"GET " + verifyTransferEndpoint: true,
 	"POST /customer":                true,
 	"POST /dedicated_account":       true,
+	"DELETE " + deactivateEndpoint:  true,
 	"GET " + verifyEndpoint:         true,
 	"POST /charge":                  true,
 	"POST /charge/submit_otp":       true,
