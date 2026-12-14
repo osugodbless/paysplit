@@ -67,3 +67,7 @@ func (m *Module) OutcomeHandler() contracts.WebhookHandler { return m.service }
 
 // Worker sends queued transfers in the background.
 func (m *Module) Worker() *Worker { return &Worker{s: m.service, log: m.service.log} }
+
+// ClosureCheck blocks an account from closing while a transfer is on its
+// way.
+func (m *Module) ClosureCheck() contracts.ClosureCheck { return m.service }

@@ -16,10 +16,14 @@ type Deps struct {
 
 type Module struct {
 	service *Service
+	db      database.Querier
 }
 
 func New(d Deps) *Module {
-	return &Module{service: &Service{store: &store{db: d.DB}, uow: d.UoW, clock: d.Clock, newID: d.IDs}}
+	return &Module{service: &Service{store: &store{db: d.DB}, uow: d.UoW, clock: d.Clock, newID: d.IDs}, db: d.DB}
 }
+
+// ClosureCheck blocks an account from closing while it holds money.
+func (m *Module) ClosureCheck() contracts.ClosureCheck { return closureCheck{db: m.db} }
 
 func (m *Module) Ledger() contracts.Ledger { return m.service }

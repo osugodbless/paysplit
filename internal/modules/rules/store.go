@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -174,6 +175,23 @@ func (s *store) setStatus(ctx context.Context, userID, id uuid.UUID, status cont
 		return rule{}, fmt.Errorf("set rule status: %w", err)
 	}
 	return r, nil
+}
+
+// pauseActive pauses every active rule of the user and returns their ids.
+func (s *store) pauseActive(ctx context.Context, userID uuid.UUID, now time.Time) ([]uuid.UUID, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		UPDATE rules.split_rules SET status = 'paused', updated_at = $2
+		 WHERE user_id = $1 AND status = 'active' AND deleted_at IS NULL
+		RETURNING id`, userID, now)
+	if err != nil {
+		return nil, fmt.Errorf("pause active rules: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("pause active rules: %w", err)
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	return ids, nil
 }
 
 // softDelete hides the user's live rule from now on. The row is kept, so

@@ -3,6 +3,8 @@ package contracts
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // AdminAuthService signs admins in and manages their own accounts. Admins
@@ -18,6 +20,14 @@ type AdminAuthService interface {
 	// CreateAdmin adds an admin with a verified email. A taken email is
 	// ErrUserAlreadyExists.
 	CreateAdmin(ctx context.Context, in CreateAdminInput) (*User, error)
+	// AdminClosureStatus shows whether a user's account is closed and what
+	// it still holds.
+	AdminClosureStatus(ctx context.Context, p Principal, userID uuid.UUID) (AdminClosureResponse, error)
+	// AdminCloseAccount closes a user's account whatever it holds, which
+	// stays frozen until it reopens.
+	AdminCloseAccount(ctx context.Context, p Principal, userID uuid.UUID, in AdminAccountActionInput) error
+	// AdminReopenAccount reopens a closed account and releases what it holds.
+	AdminReopenAccount(ctx context.Context, p Principal, userID uuid.UUID, in AdminAccountActionInput) error
 }
 
 type CreateAdminInput struct {
@@ -33,6 +43,8 @@ type UpdateAdminProfileInput struct {
 	FirstName *string
 	LastName  *string
 	Phone     *string
+	// CurrentPassword confirms a change to a phone already set.
+	CurrentPassword string
 }
 
 type UpdateAdminProfileRequest struct {
@@ -40,6 +52,8 @@ type UpdateAdminProfileRequest struct {
 	LastName  *string `json:"last_name,omitempty" example:"Hopper" maxLength:"100"`
 	// A Nigerian mobile number: 08031234567, +2348031234567 or 2348031234567.
 	Phone *string `json:"phone,omitempty" example:"0803 123 4567"`
+	// Required to change a phone that is already set.
+	CurrentPassword string `json:"current_password,omitempty" example:"correct-horse-battery"`
 }
 
 type AdminProfileResponse struct {

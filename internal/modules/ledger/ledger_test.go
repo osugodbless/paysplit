@@ -509,3 +509,54 @@ func TestTotals(t *testing.T) {
 		t.Errorf("unknown account: %v", err)
 	}
 }
+
+func TestClosureCheck(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	check := New(Deps{DB: f.pool, UoW: f.uow, Clock: fakes.NewClock(start), IDs: uuid.NewV7}).ClosureCheck()
+	owner := uuid.Must(uuid.NewV7())
+	open := func(kind string) contracts.LedgerAccount {
+		a, err := f.ledger.OpenAccount(t.Context(), contracts.OpenAccountInput{OwnerID: owner, Kind: kind, Name: kind})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	blockers := func() []contracts.ClosureBlocker {
+		t.Helper()
+		got, err := check.ClosureBlockers(t.Context(), owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := blockers(); got != nil {
+		t.Errorf("no accounts: %+v", got)
+	}
+	salary, wallet := open("salary"), open("wallet")
+	f.fund(f.open("salary").ID, 999) // someone else's money
+	if got := blockers(); got != nil {
+		t.Errorf("empty accounts: %+v", got)
+	}
+	f.fund(salary.ID, 1_250_000)
+	if _, err := f.ledger.Post(t.Context(), move("to-wallet", salary.ID, wallet.ID, 1_000_000)); err != nil {
+		t.Fatal(err)
+	}
+	f.fund(wallet.ID, 1)
+	want := []contracts.ClosureBlocker{{Code: contracts.BlockerMoneyLeft,
+		Message: "₦12,500.01 is still held for you. Contact support to close an account that holds money."}}
+	if got := blockers(); len(got) != 1 || got[0] != want[0] {
+		t.Errorf("money held: %+v", got)
+	}
+	payout, err := f.ledger.SystemAccount(t.Context(), contracts.AccountExternalPayout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ledger.Post(t.Context(), contracts.PostJournal{Reference: "out", Kind: "payout", Entries: []contracts.PostEntry{
+		{AccountID: salary.ID, Amount: -250_000}, {AccountID: wallet.ID, Amount: -1_000_001}, {AccountID: payout.ID, Amount: 1_250_001}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := blockers(); got != nil {
+		t.Errorf("emptied: %+v", got)
+	}
+}

@@ -77,3 +77,15 @@ func (d *directory) ContactEmail(ctx context.Context, userID uuid.UUID) (string,
 func (m *Module) AddOnboardingCheck(c contracts.OnboardingCheck) error {
 	return m.service.AddOnboardingCheck(c)
 }
+
+// AddClosureCheck lets a module block an account from closing while it
+// holds money or work for the user.
+func (m *Module) AddClosureCheck(c contracts.ClosureCheck) { m.service.AddClosureCheck(c) }
+
+// AddClosureListener lets a module close what it holds for a user, in the
+// unit of work that closes the account.
+func (m *Module) AddClosureListener(l contracts.ClosureListener) { m.service.AddClosureListener(l) }
+
+// AddReopenListener lets a module reopen what it holds for a user, in the
+// unit of work that reopens the account.
+func (m *Module) AddReopenListener(l contracts.ReopenListener) { m.service.AddReopenListener(l) }

@@ -272,6 +272,36 @@ func (s *memStore) RevokeUserSessions(_ context.Context, userID uuid.UUID, at ti
 	return s.revokeWhere(at, func(ss *contracts.Session) bool { return ss.UserID == userID })
 }
 
+func (s *memStore) CloseUser(_ context.Context, id uuid.UUID, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, u := range s.users {
+		if u.ID == id && u.ClosedAt == nil {
+			u.ClosedAt, u.UpdatedAt = &at, at
+			return nil
+		}
+	}
+	return contracts.ErrUserNotFound
+}
+
+func (s *memStore) ReopenUser(_ context.Context, id uuid.UUID, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err != nil {
+		return s.err
+	}
+	for _, u := range s.users {
+		if u.ID == id && u.ClosedAt != nil {
+			u.ClosedAt, u.UpdatedAt = nil, at
+			return nil
+		}
+	}
+	return contracts.ErrUserNotFound
+}
+
 func (s *memStore) SetPassword(_ context.Context, id uuid.UUID, hash string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

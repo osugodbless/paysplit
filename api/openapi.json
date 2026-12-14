@@ -141,7 +141,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.",
+                "description": "Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.\nA wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
                 "consumes": [
                     "application/json"
                 ],
@@ -188,6 +188,12 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -469,7 +475,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values.",
+                "description": "Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values.\nChanging a phone already set needs current_password. A wrong password counts toward the sign-in lockout (5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts).",
                 "consumes": [
                     "application/json"
                 ],
@@ -519,6 +525,12 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -868,6 +880,171 @@
                 }
             }
         },
+        "/v1/admin/users/{id}/close": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Closes the customer's account whatever it holds, as support does for an account that can't close itself. Money in the salary account, wallets and payouts stays where it is, frozen, until the account is reopened. Transfers already on their way still settle.\nAs when users close their own: every session ends, split rules pause, the salary account closes and is deactivated at the bank, every record is kept, and the user gets a security alert.\nNeeds a reason (1 to 500 characters, audited) and the admin's current_password, which counts toward the admin's sign-in lockout (429 too_many_password_attempts).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Close a user's account",
+                "operationId": "adminCloseAccount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reason and the admin's password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.AdminAccountActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "account_already_closed",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/users/{id}/closure": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whether the customer's account is closed, since when, and what it still holds: money_left, transfers_pending and salary_unsplit, as the user would see them. An admin can close it whatever it holds. Admin accounts and unknown ids are 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Show a user's account closure",
+                "operationId": "adminGetClosure",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_AdminClosureResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/users/{id}/payin-eligibility": {
             "get": {
                 "security": [
@@ -915,6 +1092,105 @@
                     },
                     "404": {
                         "description": "user_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/users/{id}/reopen": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reopens a closed customer account. The user can sign in again and the money the account holds is theirs to use: Run Now can split salary that arrived while it was closed. Split rules stay paused until the user resumes them.\nThe salary account comes back as it was if the bank hadn't deactivated it yet; otherwise it shows failed with next_step retry, and opening it again gives a new account number.\nNeeds a reason (1 to 500 characters, audited) and the admin's current_password, which counts toward the admin's sign-in lockout (429 too_many_password_attempts). The user gets a security alert.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Reopen a user's account",
+                "operationId": "adminReopenAccount",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reason and the admin's password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.AdminAccountActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "account_not_closed",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -1106,7 +1382,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.\nA wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.",
+                "description": "Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.\nA wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.\nA wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1147,6 +1423,12 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2373,7 +2655,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values.",
+                "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values.\nChanging a phone or country already set needs current_password; setting them the first time and every other change don't. A wrong password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2417,6 +2699,147 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/me/close": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Closes the caller's account once nothing is left in it (see GET /v1/me/closure); otherwise 422 account_not_empty and nothing changes.\nNeeds current_password. A wrong one counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.\nClosing ends every session, pauses the split rules and closes the salary account, which is then deactivated at the bank so it takes no more pay-ins. Every record is kept: transactions, splits, receipts and statements. A closed account can't sign in (403 account_closed) or reset its password, and its email stays taken. The owner gets a security alert.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Close the account",
+                "operationId": "closeAccount",
+                "parameters": [
+                    {
+                        "description": "The current password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contracts.CloseAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields) or malformed_body",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "415": {
+                        "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "422": {
+                        "description": "account_not_empty",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/me/closure": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists what keeps the caller's account from closing, in a fixed order: money_left (money still held in the salary account, wallets or payouts in progress), transfers_pending (beneficiary transfers not yet settled) and salary_unsplit (salary payments no split has taken).\nWallets can't be withdrawn from, so an account that holds money is closed by support instead.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "profile"
+                ],
+                "summary": "Check whether the account can close",
+                "operationId": "getClosureStatus",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ClosureStatusResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4709,6 +5132,47 @@
         }
     },
     "definitions": {
+        "contracts.AdminAccountActionRequest": {
+            "type": "object",
+            "properties": {
+                "current_password": {
+                    "description": "The admin's own password.",
+                    "type": "string",
+                    "example": "staple-orbit-lantern"
+                },
+                "reason": {
+                    "description": "Why, for the audit log: 1 to 500 characters.",
+                    "type": "string",
+                    "example": "Customer asked by phone to close; wallets hold ₦12,500.00, frozen until reopened."
+                }
+            }
+        },
+        "contracts.AdminClosureResponse": {
+            "type": "object",
+            "properties": {
+                "blockers": {
+                    "description": "What the user would have to settle to close it themselves. An admin\ncan close it anyway; what is held stays frozen until it reopens.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.ClosureBlocker"
+                    }
+                },
+                "closed": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "closed_at": {
+                    "description": "Null while the account is open.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-14T09:00:00Z"
+                },
+                "user_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                }
+            }
+        },
         "contracts.AdminProfileResponse": {
             "type": "object",
             "properties": {
@@ -4977,6 +5441,50 @@
                     "maximum": 10,
                     "minimum": 1,
                     "example": 2
+                }
+            }
+        },
+        "contracts.CloseAccountRequest": {
+            "type": "object",
+            "properties": {
+                "current_password": {
+                    "type": "string",
+                    "example": "correct-horse-battery"
+                }
+            }
+        },
+        "contracts.ClosureBlocker": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "money_left",
+                        "transfers_pending",
+                        "salary_unsplit"
+                    ],
+                    "example": "money_left"
+                },
+                "message": {
+                    "type": "string",
+                    "example": "₦12,500.00 is still held for you. Contact support to close an account that holds money."
+                }
+            }
+        },
+        "contracts.ClosureStatusResponse": {
+            "type": "object",
+            "properties": {
+                "blockers": {
+                    "description": "Blockers, in a fixed order; empty when the account can close.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.ClosureBlocker"
+                    }
+                },
+                "can_close": {
+                    "description": "CanClose is true when there are no blockers.",
+                    "type": "boolean",
+                    "example": false
                 }
             }
         },
@@ -6520,7 +7028,8 @@
                         "not_started",
                         "pending",
                         "active",
-                        "failed"
+                        "failed",
+                        "closed"
                     ],
                     "allOf": [
                         {
@@ -6542,13 +7051,15 @@
                 "not_started",
                 "pending",
                 "active",
-                "failed"
+                "failed",
+                "closed"
             ],
             "x-enum-varnames": [
                 "SalaryAccountNotStarted",
                 "SalaryAccountPending",
                 "SalaryAccountActive",
-                "SalaryAccountFailed"
+                "SalaryAccountFailed",
+                "SalaryAccountClosed"
             ]
         },
         "contracts.SalaryIncome": {
@@ -7383,6 +7894,11 @@
         "contracts.UpdateAdminProfileRequest": {
             "type": "object",
             "properties": {
+                "current_password": {
+                    "description": "Required to change a phone that is already set.",
+                    "type": "string",
+                    "example": "correct-horse-battery"
+                },
                 "first_name": {
                     "type": "string",
                     "maxLength": 100,
@@ -7447,6 +7963,11 @@
                         "NG"
                     ],
                     "example": "NG"
+                },
+                "current_password": {
+                    "description": "Required to change a phone or country that is already set; not needed\nto set them the first time or to change anything else.",
+                    "type": "string",
+                    "example": "correct-horse-battery"
                 },
                 "first_name": {
                     "type": "string",
@@ -7759,6 +8280,14 @@
                 }
             }
         },
+        "httpx.Envelope-contracts_AdminClosureResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.AdminClosureResponse"
+                }
+            }
+        },
         "httpx.Envelope-contracts_AdminProfileResponse": {
             "type": "object",
             "properties": {
@@ -7804,6 +8333,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.BeneficiaryResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_ClosureStatusResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.ClosureStatusResponse"
                 }
             }
         },

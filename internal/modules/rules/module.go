@@ -69,3 +69,6 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/rules/{id}/resume", authed(http.HandlerFunc(m.handler.handleResume)))
 	mux.Handle("DELETE /v1/rules/{id}", authed(http.HandlerFunc(m.handler.handleDelete)))
 }
+
+// ClosureListener pauses the user's active rules when the account closes.
+func (m *Module) ClosureListener() contracts.ClosureListener { return m.service }

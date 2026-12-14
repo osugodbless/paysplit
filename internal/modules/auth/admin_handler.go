@@ -28,6 +28,9 @@ func (h *AdminHandler) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/admin/auth/password/change", admin(h.handleChangePassword))
 	mux.Handle("GET /v1/admin/me", admin(h.handleGetProfile))
 	mux.Handle("PATCH /v1/admin/me", admin(h.handleUpdateProfile))
+	mux.Handle("GET /v1/admin/users/{id}/closure", admin(h.handleClosureStatus))
+	mux.Handle("POST /v1/admin/users/{id}/close", admin(h.handleCloseAccount))
+	mux.Handle("POST /v1/admin/users/{id}/reopen", admin(h.handleReopenAccount))
 }
 
 func adminProfileResponse(u *contracts.User) contracts.AdminProfileResponse {
@@ -187,6 +190,7 @@ func (h *AdminHandler) handleResetPassword(w http.ResponseWriter, r *http.Reques
 //	@Summary		Change the admin password
 //	@ID				adminChangePassword
 //	@Description	Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.
+//	@Description	A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
 //	@Tags			admin
 //	@Accept			json
 //	@Produce		json
@@ -197,6 +201,7 @@ func (h *AdminHandler) handleResetPassword(w http.ResponseWriter, r *http.Reques
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		403	{object}	httpx.ErrorEnvelope	"admin_required"
 //	@Failure		415	{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429	{object}	httpx.ErrorEnvelope	"too_many_password_attempts"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/admin/auth/password/change [post]
@@ -243,6 +248,7 @@ func (h *AdminHandler) handleGetProfile(w http.ResponseWriter, r *http.Request) 
 //	@Summary		Update the admin's profile
 //	@ID				updateAdminProfile
 //	@Description	Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values.
+//	@Description	Changing a phone already set needs current_password. A wrong password counts toward the sign-in lockout (5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts).
 //	@Tags			admin
 //	@Accept			json
 //	@Produce		json
@@ -253,6 +259,7 @@ func (h *AdminHandler) handleGetProfile(w http.ResponseWriter, r *http.Request) 
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		403		{object}	httpx.ErrorEnvelope	"admin_required"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429		{object}	httpx.ErrorEnvelope	"too_many_password_attempts"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/admin/me [patch]

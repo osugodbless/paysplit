@@ -27,6 +27,14 @@ type PaymentProvider interface {
 	VerifyTransaction(ctx context.Context, reference string) (Transaction, error)
 }
 
+// DedicatedAccountCloser deactivates a dedicated account, so it takes no
+// more payments. Asking again for the same customer later opens a new
+// account with a new number. ErrInvalidInput means the provider refused
+// for good; any other error may pass on retry.
+type DedicatedAccountCloser interface {
+	DeactivateDedicatedAccount(ctx context.Context, providerID int64) error
+}
+
 // Transaction is a payment as the provider reports it.
 type Transaction struct {
 	Reference string

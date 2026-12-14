@@ -15,10 +15,12 @@ import (
 )
 
 type Deps struct {
-	DB          database.Querier
-	UoW         contracts.UnitOfWork
-	Ledger      contracts.Ledger
-	Payments    contracts.PaymentProvider
+	DB       database.Querier
+	UoW      contracts.UnitOfWork
+	Ledger   contracts.Ledger
+	Payments contracts.PaymentProvider
+	// Closer deactivates the provider account of a closed salary account.
+	Closer      contracts.DedicatedAccountCloser
 	Eligibility contracts.Eligibility
 	Profiles    contracts.ProfileSource
 	Auditor     contracts.Auditor
@@ -37,7 +39,7 @@ type Module struct {
 }
 
 func New(d Deps) *Module {
-	s := &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, payments: d.Payments, eligibility: d.Eligibility,
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, ledger: d.Ledger, payments: d.Payments, closer: d.Closer, eligibility: d.Eligibility,
 		profiles: d.Profiles, auditor: d.Auditor, notifier: d.Notifier, history: d.History, clock: d.Clock, ids: d.IDs, log: d.Log}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
@@ -65,6 +67,18 @@ func (m *Module) Incomes() contracts.SalaryIncomes { return incomes{m.service} }
 func (m *Module) AddIncomeListener(l contracts.IncomeListener) {
 	m.service.incomeListeners = append(m.service.incomeListeners, l)
 }
+
+// ClosureListener closes the salary account with the user's account.
+func (m *Module) ClosureListener() contracts.ClosureListener { return m.service }
+
+// ReopenListener reopens the salary account with the user's account.
+func (m *Module) ReopenListener() contracts.ReopenListener { return m.service }
+
+// ClosureCheck blocks a closure while salary is waiting to be split.
+func (m *Module) ClosureCheck() contracts.ClosureCheck { return m.service }
+
+// Deactivator deactivates closed salary accounts at the provider.
+func (m *Module) Deactivator() *Deactivator { return &Deactivator{s: m.service, log: m.service.log} }
 
 // OnboardingCheck reports the salary_account step, done once active.
 func (m *Module) OnboardingCheck() contracts.OnboardingCheck { return onboarding{m.service} }

@@ -87,7 +87,10 @@ func confirmed(t contracts.Transaction, ref string) error {
 // external funding and tells the user, all or nothing. The user's lock and
 // the unique reference make a concurrent delivery a no-op.
 func (s *Service) receive(ctx context.Context, a account, t contracts.Transaction) error {
-	var recorded *income
+	var (
+		recorded *income
+		closed   bool
+	)
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
 		recorded = nil
 		if err := s.store.lockUser(ctx, a.UserID); err != nil {
@@ -96,6 +99,11 @@ func (s *Service) receive(ctx context.Context, a account, t contracts.Transactio
 		if done, err := s.store.hasIncome(ctx, t.Reference); err != nil || done {
 			return err
 		}
+		cur, err := s.store.get(ctx, a.UserID)
+		if err != nil {
+			return err
+		}
+		closed = cur.Status == contracts.SalaryAccountClosed
 		funding, err := s.ledger.SystemAccount(ctx, contracts.AccountExternalFunding)
 		if err != nil {
 			return err
@@ -133,14 +141,19 @@ func (s *Service) receive(ctx context.Context, a account, t contracts.Transactio
 			EventKey: t.Reference, Data: map[string]string{"amount_kobo": strconv.FormatInt(t.Amount, 10)}}); err != nil {
 			return fmt.Errorf("notify salary received: %w", err)
 		}
+		meta := map[string]string{"user_id": a.UserID.String(), "amount": strconv.FormatInt(t.Amount, 10)}
+		if closed {
+			meta["account_closed"] = "true"
+		}
 		return s.auditor.Record(ctx, contracts.AuditEvent{ActorType: contracts.ActorSystem, ActorID: uuid.Nil,
-			Action: "salary.received", EntityType: "salary_income", EntityID: id,
-			Metadata: map[string]string{"user_id": a.UserID.String(), "amount": strconv.FormatInt(t.Amount, 10)}})
+			Action: "salary.received", EntityType: "salary_income", EntityID: id, Metadata: meta})
 	})
 	if err != nil {
 		return fmt.Errorf("salary pay-in: %w", err)
 	}
-	if recorded != nil {
+	// Money that reaches a closed account is kept, unsplit, until support
+	// settles it.
+	if recorded != nil && !closed {
 		s.announceIncome(ctx, recorded.contract())
 	}
 	return nil

@@ -137,6 +137,32 @@ Every route, health checks included, is under `/v1/`. The API refuses to start i
 - `salary_day` (1-31) is the expected salary day; `next_salary_date` shows the next such date
 - Onboarding steps: `email`, `profile`, `kyc`, `salary_account` with `next_step` and `complete`
 
+#### Re-authentication
+
+Sensitive changes need the current password in the same request:
+
+- changing a phone or country that is already set (`PATCH /v1/me` and `PATCH /v1/admin/me`) needs `current_password`. Setting them the first time, and changing names or the salary day, don't
+- changing the password (`POST /v1/auth/password/change`) already asks for `current_password`
+
+A wrong password counts toward the sign-in lockout just as a failed login does. Five wrong passwords in a row, from any of these routes, lock sign-in and sensitive changes for 15 minutes; the owner gets a security alert, and requests get `429 too_many_password_attempts` until the lockout ends. A right password resets the count. Each wrong password is audited as `auth.reauth_failed`.
+
+#### Closing an account
+
+- `GET /v1/me/closure` lists what keeps the account open, in this order: `money_left` (money still held in the salary account, wallets or payouts in progress), `transfers_pending` (beneficiary transfers not yet settled) and `salary_unsplit` (salary no split has taken). `can_close` is true when the list is empty
+- `POST /v1/me/close` with `current_password` closes it. A wrong password counts toward the sign-in lockout, as above. If anything is left the answer is `422 account_not_empty` and nothing changes
+- Wallets can't be withdrawn from, so an account that still holds money is closed by support
+
+Closing ends every session and code, pauses the active split rules and closes the salary account; the owner gets a security alert. Every record is kept: transactions, splits, transfers, receipts, statements and the audit trail. A closed account can't sign in (`403 account_closed`, which only the right password learns), refresh a session or reset its password, gets no split reminders, and its email stays taken.
+
+The other modules close what they hold first, under their own locks, and only then are the checks run, all in one transaction. A salary payment or split that is under way either finishes first and blocks the closure, or arrives after it on a closed account.
+
+#### Closing and reopening an account as support
+
+- `GET /v1/admin/users/{id}/closure` shows whether a customer's account is closed, since when, and what it still holds
+- `POST /v1/admin/users/{id}/close` closes it whatever it holds. Money in the salary account, wallets and payouts stays where it is, frozen, and transfers already on their way still settle. Everything else happens as when users close their own
+- `POST /v1/admin/users/{id}/reopen` reopens a closed account: the user can sign in again and the money is theirs to use, and Run Now can split salary that arrived while it was closed. Split rules stay paused for the user to resume. If the bank hadn't deactivated the salary account yet it comes back as it was; otherwise it shows `failed` with next step `retry`, and opening it again gives a new account number on the same balance
+- Both need a `reason` (1 to 500 characters, kept in the audit log) and the admin's `current_password`, which counts toward the admin's own sign-in lockout. The customer gets a security alert. Closing a closed account or reopening an open one is `409`; admin accounts are `404`
+
 ### Identity Verification (KYC)
 
 - `GET /v1/kyc/status` — check verification status
@@ -152,6 +178,7 @@ Every route, health checks included, is under `/v1/`. The API refuses to start i
 - `POST /v1/salary-account` — open on demand or retry a failure
 - Salary payments arrive as Paystack `charge.success` webhook events
 - One income per payment reference (`salary:incoming_reference`)
+- When the user's account closes, the salary account closes too and keeps its number for the records. A background worker deactivates it at Paystack (`DELETE /dedicated_account/{id}`) within a minute, retrying with a growing wait up to an hour; a refusal is kept and audited as `salary_account.deactivation_refused` for a person to look at. Salary that still arrives before then is recorded but not split
 
 ### Wallets
 

@@ -69,7 +69,7 @@ func (s *AuthService) forgotPassword(ctx context.Context, email string, role con
 		if err != nil {
 			return err
 		}
-		if user.Role != role {
+		if user.Role != role || user.ClosedAt != nil {
 			return nil
 		}
 		return s.sendCode(ctx, user.ID, contracts.TokenPasswordReset)
@@ -112,7 +112,7 @@ func (s *AuthService) resetPassword(ctx context.Context, in contracts.ResetPassw
 	err = s.uow.Do(ctx, func(ctx context.Context) error {
 		result = nil
 		user, err := s.store.GetUserByEmail(ctx, email)
-		if errors.Is(err, contracts.ErrUserNotFound) || err == nil && user.Role != role {
+		if errors.Is(err, contracts.ErrUserNotFound) || err == nil && (user.Role != role || user.ClosedAt != nil) {
 			result = contracts.ErrInvalidResetCode
 			return nil
 		}
@@ -177,16 +177,19 @@ func (s *AuthService) ChangePassword(ctx context.Context, p contracts.Principal,
 	if err != nil {
 		return fmt.Errorf("change password: %w", err)
 	}
-	if !ok {
-		v.AddError("current_password", "Current password is incorrect")
-		return validator.NewValidatorError(v.Errors)
+	var hash string
+	if ok {
+		if hash, err = s.hasher.Hash(in.NewPassword); err != nil {
+			return fmt.Errorf("change password: %w", err)
+		}
 	}
-	hash, err := s.hasher.Hash(in.NewPassword)
-	if err != nil {
-		return fmt.Errorf("change password: %w", err)
-	}
+	var denied error
 	err = s.uow.Do(ctx, func(ctx context.Context) error {
 		if err := s.store.LockUser(ctx, user.ID); err != nil {
+			return err
+		}
+		var err error
+		if denied, err = s.reauth(ctx, user, ok); err != nil || denied != nil {
 			return err
 		}
 		now := s.clock.Now()
@@ -210,7 +213,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, p contracts.Principal,
 	if err != nil {
 		return fmt.Errorf("change password: %w", err)
 	}
-	return nil
+	return denied
 }
 
 func checkNewPassword(v *validator.Validator, field, password, confirm, email string) {

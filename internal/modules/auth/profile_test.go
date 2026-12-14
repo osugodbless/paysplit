@@ -38,7 +38,8 @@ func TestUpdateProfile(t *testing.T) {
 		t.Errorf("audit: %+v", last)
 	}
 
-	got, err = e.svc.UpdateProfile(t.Context(), p, contracts.UpdateProfileInput{FirstName: ptr("  Augusta "), Phone: ptr("+234 909 000 1111")})
+	got, err = e.svc.UpdateProfile(t.Context(), p, contracts.UpdateProfileInput{FirstName: ptr("  Augusta "), Phone: ptr("+234 909 000 1111"),
+		CurrentPassword: rightPassword})
 	if err != nil || got.User.FirstName != "Augusta" || got.User.LastName != "Lovelace" || got.User.Phone != "+2349090001111" || got.User.Country != "NG" {
 		t.Fatalf("partial update: %+v, %v", got.User, err)
 	}
