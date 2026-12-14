@@ -141,7 +141,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.",
+                "description": "Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.\nA wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
                 "consumes": [
                     "application/json"
                 ],
@@ -188,6 +188,12 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -469,7 +475,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values.",
+                "description": "Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values.\nChanging a phone already set needs current_password. A wrong password counts toward the sign-in lockout (5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts).",
                 "consumes": [
                     "application/json"
                 ],
@@ -519,6 +525,12 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -1106,7 +1118,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.\nA wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.",
+                "description": "Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.\nA wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.\nA wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1147,6 +1159,12 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2373,7 +2391,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values.",
+                "description": "Changes only the fields sent; at least one is required. Country and phone are set together the first time: a phone needs a country, and a new country needs a phone valid there.\nOnly Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.\nsalary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.\nEvery change is recorded in the audit log with the names of the fields changed, never their values.\nChanging a phone or country already set needs current_password; setting them the first time and every other change don't. A wrong password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2417,6 +2435,12 @@
                     },
                     "415": {
                         "description": "unsupported_media_type",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "429": {
+                        "description": "too_many_password_attempts",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -7383,6 +7407,11 @@
         "contracts.UpdateAdminProfileRequest": {
             "type": "object",
             "properties": {
+                "current_password": {
+                    "description": "Required to change a phone that is already set.",
+                    "type": "string",
+                    "example": "correct-horse-battery"
+                },
                 "first_name": {
                     "type": "string",
                     "maxLength": 100,
@@ -7447,6 +7476,11 @@
                         "NG"
                     ],
                     "example": "NG"
+                },
+                "current_password": {
+                    "description": "Required to change a phone or country that is already set; not needed\nto set them the first time or to change anything else.",
+                    "type": "string",
+                    "example": "correct-horse-battery"
                 },
                 "first_name": {
                     "type": "string",

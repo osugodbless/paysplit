@@ -1994,6 +1994,10 @@ definitions:
     type: object
   contracts.UpdateAdminProfileRequest:
     properties:
+      current_password:
+        description: Required to change a phone that is already set.
+        example: correct-horse-battery
+        type: string
       first_name:
         example: Grace
         maxLength: 100
@@ -2040,6 +2044,12 @@ definitions:
         enum:
         - NG
         example: NG
+        type: string
+      current_password:
+        description: |-
+          Required to change a phone or country that is already set; not needed
+          to set them the first time or to change anything else.
+        example: correct-horse-battery
         type: string
       first_name:
         example: Ada
@@ -2620,8 +2630,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Checks the current password, sets the new one, ends the admin's
-        other logins and emails a security alert. Audited.
+      description: |-
+        Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.
+        A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
       operationId: adminChangePassword
       parameters:
       - description: Current and new password
@@ -2649,6 +2660,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_password_attempts
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -2844,9 +2859,9 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Changes the first name, last name or phone; send at least one.
-        Phones are Nigerian mobile numbers. Every change is in the audit log with
-        the names of the fields changed, never their values.
+      description: |-
+        Changes the first name, last name or phone; send at least one. Phones are Nigerian mobile numbers. Every change is in the audit log with the names of the fields changed, never their values.
+        Changing a phone already set needs current_password. A wrong password counts toward the sign-in lockout (5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts).
       operationId: updateAdminProfile
       parameters:
       - description: Fields to change
@@ -2876,6 +2891,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_password_attempts
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -3284,6 +3303,7 @@ paths:
       description: |-
         Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.
         A wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.
+        A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
       operationId: changePassword
       parameters:
       - description: Current and new password
@@ -3307,6 +3327,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_password_attempts
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -4168,6 +4192,7 @@ paths:
         Only Nigeria (NG) is supported for now. Phones are Nigerian mobile numbers in national (0803 123 4567) or international (+234 803 123 4567) form, stored as E.164 and returned masked.
         salary_day (1 to 31) sets the day salary is expected each month; a day a month doesn't have falls on its last day. next_salary_date in the response is an estimate in Lagos time and never triggers a split.
         Every change is recorded in the audit log with the names of the fields changed, never their values.
+        Changing a phone or country already set needs current_password; setting them the first time and every other change don't. A wrong password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
       operationId: updateProfile
       parameters:
       - description: Fields to change
@@ -4193,6 +4218,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
           description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_password_attempts
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
