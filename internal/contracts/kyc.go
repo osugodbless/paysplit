@@ -34,6 +34,15 @@ type Eligibility interface {
 	RequireFinancial(ctx context.Context, userID uuid.UUID) error
 }
 
+// KYCDirectory gives admin views verification for many users at once.
+type KYCDirectory interface {
+	// Eligibilities returns a status for every id; a user who never started
+	// is not_started.
+	Eligibilities(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]EligibilityStatus, error)
+	// CountApproved counts the users who passed verification.
+	CountApproved(ctx context.Context) (int, error)
+}
+
 // KYC records verification progress for the modules that run the checks.
 type KYC interface {
 	Eligibility
