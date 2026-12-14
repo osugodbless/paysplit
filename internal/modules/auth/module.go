@@ -89,3 +89,6 @@ func (m *Module) AddClosureListener(l contracts.ClosureListener) { m.service.Add
 // AddReopenListener lets a module reopen what it holds for a user, in the
 // unit of work that reopens the account.
 func (m *Module) AddReopenListener(l contracts.ReopenListener) { m.service.AddReopenListener(l) }
+
+// Customers finds customers for admin views.
+func (m *Module) Customers() contracts.CustomerDirectory { return customers{db: m.db} }
