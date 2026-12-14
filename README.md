@@ -156,6 +156,13 @@ Closing ends every session and code, pauses the active split rules and closes th
 
 The other modules close what they hold first, under their own locks, and only then are the checks run, all in one transaction. A salary payment or split that is under way either finishes first and blocks the closure, or arrives after it on a closed account.
 
+#### Closing and reopening an account as support
+
+- `GET /v1/admin/users/{id}/closure` shows whether a customer's account is closed, since when, and what it still holds
+- `POST /v1/admin/users/{id}/close` closes it whatever it holds. Money in the salary account, wallets and payouts stays where it is, frozen, and transfers already on their way still settle. Everything else happens as when users close their own
+- `POST /v1/admin/users/{id}/reopen` reopens a closed account: the user can sign in again and the money is theirs to use, and Run Now can split salary that arrived while it was closed. Split rules stay paused for the user to resume. If the bank hadn't deactivated the salary account yet it comes back as it was; otherwise it shows `failed` with next step `retry`, and opening it again gives a new account number on the same balance
+- Both need a `reason` (1 to 500 characters, kept in the audit log) and the admin's `current_password`, which counts toward the admin's own sign-in lockout. The customer gets a security alert. Closing a closed account or reopening an open one is `409`; admin accounts are `404`
+
 ### Identity Verification (KYC)
 
 - `GET /v1/kyc/status` — check verification status
