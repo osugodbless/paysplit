@@ -326,6 +326,7 @@ func (h *Handler) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 //	@ID				changePassword
 //	@Description	Checks the current password and sets a new one. The caller stays signed in; every other login ends, and the owner gets a security alert.
 //	@Description	A wrong current password is a 400 with a current_password field error. The new password follows the signup rules and must differ from the current one.
+//	@Description	A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
@@ -335,6 +336,7 @@ func (h *Handler) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400	{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		415	{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429	{object}	httpx.ErrorEnvelope	"too_many_password_attempts"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/password/change [post]

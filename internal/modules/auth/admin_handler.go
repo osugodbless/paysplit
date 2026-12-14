@@ -187,6 +187,7 @@ func (h *AdminHandler) handleResetPassword(w http.ResponseWriter, r *http.Reques
 //	@Summary		Change the admin password
 //	@ID				adminChangePassword
 //	@Description	Checks the current password, sets the new one, ends the admin's other logins and emails a security alert. Audited.
+//	@Description	A wrong current password counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
 //	@Tags			admin
 //	@Accept			json
 //	@Produce		json
@@ -197,6 +198,7 @@ func (h *AdminHandler) handleResetPassword(w http.ResponseWriter, r *http.Reques
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		403	{object}	httpx.ErrorEnvelope	"admin_required"
 //	@Failure		415	{object}	httpx.ErrorEnvelope	"unsupported_media_type"
+//	@Failure		429	{object}	httpx.ErrorEnvelope	"too_many_password_attempts"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/admin/auth/password/change [post]

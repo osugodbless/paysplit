@@ -166,3 +166,23 @@ func TestHandleSensitiveProfileChange(t *testing.T) {
 		t.Errorf("after the lockout: %d %q", code, msg)
 	}
 }
+
+// Wrong current passwords on a password change count too.
+func TestChangePasswordCountsTowardTheLockout(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	p := e.withProfile(t)
+	in := contracts.ChangePasswordInput{CurrentPassword: wrongPassword, NewPassword: newPassword, ConfirmPassword: newPassword}
+	for range maxLoginFailures {
+		if err := e.svc.ChangePassword(t.Context(), p, in); fieldError(err, "current_password") == "" {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	in.CurrentPassword = rightPassword
+	if err := e.svc.ChangePassword(t.Context(), p, in); !errors.Is(err, contracts.ErrPasswordAttemptsLocked) {
+		t.Errorf("locked: %v", err)
+	}
+	if _, err := e.svc.Login(t.Context(), knownEmail, newPassword); err == nil {
+		t.Error("the password changed while locked")
+	}
+}
