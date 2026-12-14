@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/modules/admin"
 	"github.com/osugodbless/paysplit/internal/modules/audit"
 	"github.com/osugodbless/paysplit/internal/modules/auth"
 	"github.com/osugodbless/paysplit/internal/modules/beneficiary"
@@ -191,9 +192,14 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})
 
+	adminViews := admin.New(admin.Deps{
+		Customers: accounts.Customers(), KYC: verification.Directory(), Salaries: salaries.Directory(),
+		Accounts: salaries.Accounts(), Payins: testPayins.Statuses(), Verifier: accounts.SessionVerifier(), Responder: responder,
+	})
+
 	return wired{
 		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, splitRuns, testPayins, payouts,
-			history, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
+			history, hooks, notifications.Inbox(accounts.SessionVerifier(), responder), adminViews},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
 			payouts.Worker().Run, payouts.Reconciler().Run, history.Notices().Run,
 			salaries.Deactivator().Run},
