@@ -63,6 +63,114 @@ definitions:
         example: "2026-12-12T09:00:00Z"
         type: string
     type: object
+  contracts.AdminStatsResponse:
+    properties:
+      closed_users:
+        example: 2
+        type: integer
+      registered_users:
+        description: Every customer who signed up, closed accounts included.
+        example: 120
+        type: integer
+      salary_paid:
+        description: 'Kobo, from confirmed salary receipts: 4250000000 is ₦42,500,000.00.'
+        example: 4250000000
+        type: integer
+      salary_payments:
+        example: 96
+        type: integer
+      unverified_users:
+        example: 35
+        type: integer
+      verified_users:
+        description: Customers who passed identity verification.
+        example: 85
+        type: integer
+    type: object
+  contracts.AdminUserDetail:
+    properties:
+      closed_at:
+        example: "2026-12-14T09:00:00Z"
+        type: string
+        x-nullable: true
+      country:
+        example: NG
+        type: string
+        x-nullable: true
+      created_at:
+        example: "2026-12-01T09:00:00Z"
+        type: string
+      email:
+        example: ada@example.com
+        type: string
+      email_verified:
+        example: true
+        type: boolean
+      first_name:
+        example: Ada
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+      last_name:
+        example: Lovelace
+        type: string
+      payin:
+        $ref: '#/definitions/contracts.PayinCheck'
+      phone:
+        description: Masked; null until set.
+        example: +234******4567
+        type: string
+        x-nullable: true
+      salary_account:
+        $ref: '#/definitions/contracts.SalaryAccountResponse'
+      salary_day:
+        description: Day of the month salary is expected; null until set.
+        example: 25
+        type: integer
+        x-nullable: true
+      verification:
+        $ref: '#/definitions/contracts.EligibilityStatus'
+    type: object
+  contracts.AdminUserListResponse:
+    properties:
+      next_before:
+        description: NextBefore fetches the next, older page; null on the last page.
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+        x-nullable: true
+      users:
+        items:
+          $ref: '#/definitions/contracts.AdminUserSummary'
+        type: array
+    type: object
+  contracts.AdminUserSummary:
+    properties:
+      closed:
+        example: false
+        type: boolean
+      created_at:
+        example: "2026-12-01T09:00:00Z"
+        type: string
+      email:
+        example: ada@example.com
+        type: string
+      first_name:
+        example: Ada
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+      last_name:
+        example: Lovelace
+        type: string
+      payin:
+        $ref: '#/definitions/contracts.PayinCheck'
+      verified:
+        description: Verified is true once identity verification is approved.
+        example: true
+        type: boolean
+    type: object
   contracts.AllocationOutcome:
     enum:
     - allocated
@@ -831,6 +939,31 @@ definitions:
       message:
         example: this user hasn't passed identity verification
         type: string
+    type: object
+  contracts.PayinCheck:
+    properties:
+      block:
+        allOf:
+        - $ref: '#/definitions/contracts.PayinBlock'
+        description: Null when eligible.
+        x-nullable: true
+      eligible:
+        example: true
+        type: boolean
+      kyc_status:
+        allOf:
+        - $ref: '#/definitions/contracts.KYCStatus'
+        example: approved
+      salary_account_status:
+        allOf:
+        - $ref: '#/definitions/contracts.SalaryAccountStatus'
+        enum:
+        - not_started
+        - pending
+        - active
+        - failed
+        - closed
+        example: active
     type: object
   contracts.PayinEligibilityResponse:
     properties:
@@ -2361,6 +2494,21 @@ definitions:
       data:
         $ref: '#/definitions/contracts.AdminProfileResponse'
     type: object
+  httpx.Envelope-contracts_AdminStatsResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminStatsResponse'
+    type: object
+  httpx.Envelope-contracts_AdminUserDetail:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminUserDetail'
+    type: object
+  httpx.Envelope-contracts_AdminUserListResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminUserListResponse'
+    type: object
   httpx.Envelope-contracts_BankListResponse:
     properties:
       data:
@@ -3182,6 +3330,41 @@ paths:
       summary: Get a test salary pay-in
       tags:
       - admin
+  /v1/admin/stats:
+    get:
+      description: 'Customers registered (closed accounts included), how many passed
+        identity verification and how many haven''t, how many accounts are closed,
+        and the salary paid in through PaySplit: the total and count of confirmed
+        salary receipts. Amounts are kobo. Admin accounts aren''t counted.'
+      operationId: adminStats
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminStatsResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Show platform totals
+      tags:
+      - admin
   /v1/admin/transfers/reconcile:
     post:
       description: |-
@@ -3215,6 +3398,107 @@ paths:
       security:
       - BearerAuth: []
       summary: Reconcile uncertain transfers now
+      tags:
+      - admin
+  /v1/admin/users:
+    get:
+      description: |-
+        Customers newest first, each with whether they passed identity verification and whether they can receive a test pay-in. payin.block says why not: payin_kyc_required or payin_no_salary_account, the same answer the pay-in itself gives. Admin accounts are never listed.
+        search matches the email, first name, last name or full name, ignoring case. Pass next_before as before for the next page.
+      operationId: adminListUsers
+      parameters:
+      - description: Email or name, 1 to 100 characters
+        example: ada
+        in: query
+        name: search
+        type: string
+      - description: next_before from the previous page
+        format: uuid
+        in: query
+        name: before
+        type: string
+      - default: 20
+        description: Page size, 1 to 100
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminUserListResponse'
+        "400":
+          description: invalid_input (see fields)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List and search customers
+      tags:
+      - admin
+  /v1/admin/users/{id}:
+    get:
+      description: 'One customer: profile (phone masked), identity verification status
+        and limits, salary account, whether they can receive a test pay-in and why
+        not, and when the account was closed. Admin accounts and unknown ids are 404.'
+      operationId: adminGetUser
+      parameters:
+      - description: User id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminUserDetail'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get a customer
       tags:
       - admin
   /v1/admin/users/{id}/close:
