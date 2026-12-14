@@ -146,6 +146,16 @@ Sensitive changes need the current password in the same request:
 
 A wrong password counts toward the sign-in lockout just as a failed login does. Five wrong passwords in a row, from any of these routes, lock sign-in and sensitive changes for 15 minutes; the owner gets a security alert, and requests get `429 too_many_password_attempts` until the lockout ends. A right password resets the count. Each wrong password is audited as `auth.reauth_failed`.
 
+#### Closing an account
+
+- `GET /v1/me/closure` lists what keeps the account open, in this order: `money_left` (money still held in the salary account, wallets or payouts in progress), `transfers_pending` (beneficiary transfers not yet settled) and `salary_unsplit` (salary no split has taken). `can_close` is true when the list is empty
+- `POST /v1/me/close` with `current_password` closes it. A wrong password counts toward the sign-in lockout, as above. If anything is left the answer is `422 account_not_empty` and nothing changes
+- Wallets can't be withdrawn from, so an account that still holds money is closed by support
+
+Closing ends every session and code, pauses the active split rules and closes the salary account; the owner gets a security alert. Every record is kept: transactions, splits, transfers, receipts, statements and the audit trail. A closed account can't sign in (`403 account_closed`, which only the right password learns), refresh a session or reset its password, gets no split reminders, and its email stays taken.
+
+The other modules close what they hold first, under their own locks, and only then are the checks run, all in one transaction. A salary payment or split that is under way either finishes first and blocks the closure, or arrives after it on a closed account.
+
 ### Identity Verification (KYC)
 
 - `GET /v1/kyc/status` — check verification status
@@ -161,6 +171,7 @@ A wrong password counts toward the sign-in lockout just as a failed login does. 
 - `POST /v1/salary-account` — open on demand or retry a failure
 - Salary payments arrive as Paystack `charge.success` webhook events
 - One income per payment reference (`salary:incoming_reference`)
+- When the user's account closes, the salary account closes too and keeps its number for the records. A background worker deactivates it at Paystack (`DELETE /dedicated_account/{id}`) within a minute, retrying with a growing wait up to an hour; a refusal is kept and audited as `salary_account.deactivation_refused` for a person to look at. Salary that still arrives before then is recorded but not split
 
 ### Wallets
 
