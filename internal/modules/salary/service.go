@@ -25,6 +25,7 @@ const (
 const (
 	reasonRefused     = "We couldn't open your salary account with the details on your profile. Check your name and phone number, then try again."
 	reasonUnavailable = "We couldn't open your salary account just now. Try again in a few minutes."
+	reasonReopened    = "Your account was reopened. Open your salary account again to get a new account number."
 )
 
 type Service struct {
@@ -32,6 +33,7 @@ type Service struct {
 	uow         contracts.UnitOfWork
 	ledger      contracts.Ledger
 	payments    contracts.PaymentProvider
+	closer      contracts.DedicatedAccountCloser
 	eligibility contracts.Eligibility
 	profiles    contracts.ProfileSource
 	auditor     contracts.Auditor
@@ -99,19 +101,23 @@ func (s *Service) open(ctx context.Context, p contracts.Principal, actor contrac
 		if errors.Is(perr, contracts.ErrInvalidInput) {
 			reason = reasonRefused
 		}
-		a, err = s.finish(ctx, p.UserID, actor, func(a account) (account, error) {
+		a, err = s.finish(ctx, p.UserID, actor, nil, func(a account) (account, error) {
 			a.Status, a.Reason = contracts.SalaryAccountFailed, reason
 			return a, nil
 		})
 	} else {
-		a, err = s.finish(ctx, p.UserID, actor, func(a account) (account, error) {
-			ledgerAccount, err := s.ledger.OpenAccount(ctx, contracts.OpenAccountInput{OwnerID: p.UserID, Kind: ledgerKind,
-				Name: "Salary"})
-			if err != nil {
-				return account{}, err
+		a, err = s.finish(ctx, p.UserID, actor, &da, func(a account) (account, error) {
+			// A reopened account keeps its ledger account, and the money in it.
+			if a.LedgerID == nil {
+				ledgerAccount, err := s.ledger.OpenAccount(ctx, contracts.OpenAccountInput{OwnerID: p.UserID, Kind: ledgerKind,
+					Name: "Salary"})
+				if err != nil {
+					return account{}, err
+				}
+				a.LedgerID = &ledgerAccount.ID
 			}
 			a.Status, a.Reason = contracts.SalaryAccountActive, ""
-			a.CustomerCode, a.ProviderID, a.LedgerID = &da.CustomerCode, &da.ProviderID, &ledgerAccount.ID
+			a.CustomerCode, a.ProviderID = &da.CustomerCode, &da.ProviderID
 			a.AccountNumber, a.AccountName, a.BankName = &da.AccountNumber, &da.AccountName, &da.BankName
 			return a, nil
 		})
@@ -137,7 +143,7 @@ func (s *Service) start(ctx context.Context, userID uuid.UUID) (account, bool, e
 			return err
 		}
 		now := s.now()
-		if a.Status == contracts.SalaryAccountActive ||
+		if a.Status == contracts.SalaryAccountActive || a.Status == contracts.SalaryAccountClosed ||
 			a.Status == contracts.SalaryAccountPending && now.Sub(a.UpdatedAt) < inFlight {
 			return nil
 		}
@@ -156,8 +162,11 @@ func (s *Service) start(ctx context.Context, userID uuid.UUID) (account, bool, e
 }
 
 // finish applies the provider's answer under the user's lock. An account
-// another attempt has already activated is left as it is.
-func (s *Service) finish(ctx context.Context, userID uuid.UUID, actor contracts.ActorType, fn func(account) (account, error)) (account, error) {
+// another attempt has already activated is left as it is. An account that
+// closed meanwhile stays closed; an account the provider opened for it is
+// recorded on it and queued for deactivation.
+func (s *Service) finish(ctx context.Context, userID uuid.UUID, actor contracts.ActorType, opened *contracts.DedicatedAccount,
+	fn func(account) (account, error)) (account, error) {
 	var a account
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
 		if err := s.store.lockUser(ctx, userID); err != nil {
@@ -170,6 +179,17 @@ func (s *Service) finish(ctx context.Context, userID uuid.UUID, actor contracts.
 		if cur.Status == contracts.SalaryAccountActive {
 			a = cur
 			return nil
+		}
+		if cur.Status == contracts.SalaryAccountClosed {
+			a = cur
+			if opened == nil || cur.ProviderID != nil {
+				return nil
+			}
+			now := s.now()
+			a.CustomerCode, a.ProviderID, a.AccountNumber = &opened.CustomerCode, &opened.ProviderID, &opened.AccountNumber
+			a.AccountName, a.BankName = &opened.AccountName, &opened.BankName
+			a.NextDeactivationAt, a.UpdatedAt = &now, now
+			return s.store.save(ctx, a)
 		}
 		if a, err = fn(cur); err != nil {
 			return err
@@ -205,6 +225,15 @@ func (s *Service) view(ctx context.Context, a account) (contracts.SalaryAccountR
 			return contracts.SalaryAccountResponse{}, fmt.Errorf("salary: %w", err)
 		}
 		out.AccountNumber, out.AccountName, out.BankName, out.Balance = a.AccountNumber, a.AccountName, a.BankName, la.Balance
+	case contracts.SalaryAccountClosed:
+		out.AccountNumber, out.AccountName, out.BankName = a.AccountNumber, a.AccountName, a.BankName
+		if a.LedgerID != nil {
+			la, err := s.ledger.Account(ctx, *a.LedgerID)
+			if err != nil {
+				return contracts.SalaryAccountResponse{}, fmt.Errorf("salary: %w", err)
+			}
+			out.Balance = la.Balance
+		}
 	case contracts.SalaryAccountPending:
 		out.NextStep = step("wait", "We're opening your salary account. Check back in a minute.")
 	case contracts.SalaryAccountFailed:

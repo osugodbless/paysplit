@@ -46,6 +46,11 @@ type AuthService struct {
 	newToken func() (string, error)
 	// onboardingChecks report the steps other modules own.
 	onboardingChecks []contracts.OnboardingCheck
+	// closureChecks and closureListeners belong to the modules that hold
+	// money or work for users.
+	closureChecks    []contracts.ClosureCheck
+	closureListeners []contracts.ClosureListener
+	reopenListeners  []contracts.ReopenListener
 }
 
 // SignUp creates the account and emails a verification code. For a taken email
@@ -220,6 +225,10 @@ func (s *AuthService) login(ctx context.Context, email, password string, role co
 			return s.loginFailed(ctx, user.ID, failures+1, now)
 		case user.Role != role:
 			result = contracts.ErrInvalidCredentials
+			return nil
+		case user.ClosedAt != nil:
+			// Only the right password learns the account is closed.
+			result = contracts.ErrAccountClosed
 			return nil
 		}
 		if failures > 0 || lockedUntil != nil {

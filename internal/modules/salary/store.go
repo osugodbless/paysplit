@@ -26,6 +26,15 @@ type account struct {
 	Attempts      int
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	// ClosedAt is set with the closed status.
+	ClosedAt *time.Time
+	// Deactivation at the provider, after the account closes.
+	DeactivatedAt        *time.Time
+	DeactivationError    string
+	DeactivationAttempts int
+	// NextDeactivationAt is when the worker next tries, or nil when it
+	// has nothing to do.
+	NextDeactivationAt *time.Time
 }
 
 type store struct {
@@ -47,9 +56,11 @@ func (s *store) get(ctx context.Context, userID uuid.UUID) (account, error) {
 	a := account{UserID: userID}
 	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
 		SELECT status, customer_code, provider_account_id, account_number, account_name, bank_name, ledger_account_id,
-		       failure_reason, attempts, created_at, updated_at
+		       failure_reason, attempts, created_at, updated_at, closed_at, deactivated_at, deactivation_error,
+		       deactivation_attempts, next_deactivation_at
 		  FROM salary.accounts WHERE user_id = $1`, userID).Scan(&a.Status, &a.CustomerCode, &a.ProviderID,
-		&a.AccountNumber, &a.AccountName, &a.BankName, &a.LedgerID, &a.Reason, &a.Attempts, &a.CreatedAt, &a.UpdatedAt)
+		&a.AccountNumber, &a.AccountName, &a.BankName, &a.LedgerID, &a.Reason, &a.Attempts, &a.CreatedAt, &a.UpdatedAt,
+		&a.ClosedAt, &a.DeactivatedAt, &a.DeactivationError, &a.DeactivationAttempts, &a.NextDeactivationAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		a.Status = contracts.SalaryAccountNotStarted
 		return a, nil
@@ -63,23 +74,31 @@ func (s *store) get(ctx context.Context, userID uuid.UUID) (account, error) {
 func (s *store) save(ctx context.Context, a account) error {
 	if _, err := database.FromContext(ctx, s.db).Exec(ctx, `
 		INSERT INTO salary.accounts (user_id, status, customer_code, provider_account_id, account_number, account_name,
-		                             bank_name, ledger_account_id, failure_reason, attempts, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		                             bank_name, ledger_account_id, failure_reason, attempts, created_at, updated_at,
+		                             closed_at, deactivated_at, deactivation_error, deactivation_attempts,
+		                             next_deactivation_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		ON CONFLICT (user_id) DO UPDATE SET status = $2, customer_code = $3, provider_account_id = $4,
 		       account_number = $5, account_name = $6, bank_name = $7, ledger_account_id = $8, failure_reason = $9,
-		       attempts = $10, updated_at = $12`,
+		       attempts = $10, updated_at = $12, closed_at = $13, deactivated_at = $14, deactivation_error = $15,
+		       deactivation_attempts = $16, next_deactivation_at = $17`,
 		a.UserID, a.Status, a.CustomerCode, a.ProviderID, a.AccountNumber, a.AccountName, a.BankName, a.LedgerID,
-		a.Reason, a.Attempts, a.CreatedAt, a.UpdatedAt); err != nil {
+		a.Reason, a.Attempts, a.CreatedAt, a.UpdatedAt, a.ClosedAt, a.DeactivatedAt, a.DeactivationError,
+		a.DeactivationAttempts, a.NextDeactivationAt); err != nil {
 		return fmt.Errorf("save salary account: %w", err)
 	}
 	return nil
 }
 
-// byCustomer finds the active account with the provider customer code.
+// byCustomer finds the account with the provider customer code that can
+// take money: an active one, or a closed one that was active, since money
+// can still arrive before the provider deactivates it.
 func (s *store) byCustomer(ctx context.Context, code string) (account, error) {
 	var userID uuid.UUID
-	err := database.FromContext(ctx, s.db).QueryRow(ctx,
-		`SELECT user_id FROM salary.accounts WHERE customer_code = $1 AND status = 'active'`, code).Scan(&userID)
+	err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT user_id FROM salary.accounts
+		 WHERE customer_code = $1 AND (status = 'active' OR status = 'closed' AND ledger_account_id IS NOT NULL)`,
+		code).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return account{}, errUnknownAccount
 	}
@@ -200,4 +219,42 @@ func (s *store) unsplitIncomes(ctx context.Context, userID uuid.UUID, limit int)
 		return out, uuid.Nil, nil
 	}
 	return out, *ledgerID, nil
+}
+
+// unsplitCount counts the user's incomes no split run has taken.
+func (s *store) unsplitCount(ctx context.Context, userID uuid.UUID) (int, error) {
+	var n int
+	if err := database.FromContext(ctx, s.db).QueryRow(ctx,
+		`SELECT count(*) FROM salary.incomes WHERE user_id = $1 AND split_status = 'unsplit'`, userID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count unsplit incomes: %w", err)
+	}
+	return n, nil
+}
+
+// deactivation is a closed account the worker has claimed.
+type deactivation struct {
+	UserID     uuid.UUID
+	ProviderID int64
+}
+
+// claimDeactivations claims up to limit closed accounts due for
+// deactivation, pushing their next try out by lease so that no other
+// worker takes them meanwhile.
+func (s *store) claimDeactivations(ctx context.Context, now time.Time, lease time.Duration, limit int) ([]deactivation, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		UPDATE salary.accounts SET next_deactivation_at = $2
+		 WHERE user_id IN (SELECT user_id FROM salary.accounts
+		                    WHERE status = 'closed' AND deactivated_at IS NULL AND provider_account_id IS NOT NULL
+		                      AND deactivation_error = '' AND next_deactivation_at <= $1
+		                    ORDER BY next_deactivation_at, user_id
+		                    LIMIT $3 FOR UPDATE SKIP LOCKED)
+		RETURNING user_id, provider_account_id`, now, now.Add(lease), limit)
+	if err != nil {
+		return nil, fmt.Errorf("claim deactivations: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[deactivation])
+	if err != nil {
+		return nil, fmt.Errorf("claim deactivations: %w", err)
+	}
+	return out, nil
 }

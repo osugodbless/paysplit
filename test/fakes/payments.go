@@ -14,12 +14,15 @@ var (
 	_ contracts.PaymentProvider  = (*PaymentProvider)(nil)
 	_ contracts.TransferSender   = (*PaymentProvider)(nil)
 	_ contracts.TransferVerifier = (*PaymentProvider)(nil)
+
+	_ contracts.DedicatedAccountCloser = (*PaymentProvider)(nil)
 )
 
 // PaymentProvider is an in-memory payment provider. Accounts maps
 // "bankCode/accountNumber" to the account name; anything else does not
 // resolve. Fail, if set, decides each call's error by operation name
 // ("ListBanks", "ResolveAccount", "CreateRecipient", "OpenDedicatedAccount",
+// "DeactivateDedicatedAccount",
 // "VerifyTransaction", "InitiateTransfer", "VerifyTransfer").
 type PaymentProvider struct {
 	mu       sync.Mutex
@@ -33,6 +36,9 @@ type PaymentProvider struct {
 	LoseTransferAnswers bool
 	recipients          map[string]contracts.Recipient
 	dedicated           map[string]contracts.DedicatedAccount
+	opened              int64
+	customers           map[string]string
+	deactivated         []int64
 	payments            map[string]contracts.Transaction
 	transfers           []contracts.TransferInput
 	transferStatus      map[string]string
@@ -112,7 +118,8 @@ func (p *PaymentProvider) CreateRecipient(_ context.Context, in contracts.Recipi
 }
 
 // OpenDedicatedAccount returns the same account for the same email, as
-// Paystack does. Account numbers count up from 9000000001.
+// Paystack does, until it is deactivated; then the next one is new.
+// Account numbers count up from 9000000001.
 func (p *PaymentProvider) OpenDedicatedAccount(_ context.Context, in contracts.DedicatedAccountInput) (contracts.DedicatedAccount, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -128,11 +135,43 @@ func (p *PaymentProvider) OpenDedicatedAccount(_ context.Context, in contracts.D
 	if p.dedicated == nil {
 		p.dedicated = map[string]contracts.DedicatedAccount{}
 	}
-	n := int64(len(p.dedicated) + 1)
-	a := contracts.DedicatedAccount{CustomerCode: fmt.Sprintf("CUS_fake%d", n), ProviderID: 10000000 + n,
+	p.opened++
+	n := p.opened
+	if p.customers == nil {
+		p.customers = map[string]string{}
+	}
+	if p.customers[in.Email] == "" {
+		p.customers[in.Email] = fmt.Sprintf("CUS_fake%d", len(p.customers)+1)
+	}
+	a := contracts.DedicatedAccount{CustomerCode: p.customers[in.Email], ProviderID: 10000000 + n,
 		AccountNumber: fmt.Sprintf("%010d", 9000000000+n), AccountName: "TEST-MANAGED-ACCOUNT", BankName: "Test Bank"}
 	p.dedicated[in.Email] = a
 	return a, nil
+}
+
+// DeactivateDedicatedAccount unassigns the account, as Paystack does: the
+// customer's next OpenDedicatedAccount gets a new one.
+func (p *PaymentProvider) DeactivateDedicatedAccount(_ context.Context, providerID int64) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.record("DeactivateDedicatedAccount"); err != nil {
+		return err
+	}
+	for email, a := range p.dedicated {
+		if a.ProviderID == providerID {
+			delete(p.dedicated, email)
+			p.deactivated = append(p.deactivated, providerID)
+			return nil
+		}
+	}
+	return fmt.Errorf("fake: dedicated account %d: %w", providerID, contracts.ErrInvalidInput)
+}
+
+// Deactivated lists the dedicated accounts deactivated, oldest first.
+func (p *PaymentProvider) Deactivated() []int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.deactivated)
 }
 
 // Calls lists the operations called, oldest first.

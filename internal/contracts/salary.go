@@ -15,6 +15,9 @@ const (
 	SalaryAccountPending    SalaryAccountStatus = "pending"
 	SalaryAccountActive     SalaryAccountStatus = "active"
 	SalaryAccountFailed     SalaryAccountStatus = "failed"
+	// SalaryAccountClosed is kept for the records once the user's account
+	// closes; it takes no more pay-ins.
+	SalaryAccountClosed SalaryAccountStatus = "closed"
 )
 
 // KYCApprovalListener hears that a user was approved, after the approval
@@ -26,7 +29,7 @@ type KYCApprovalListener interface {
 // SalaryAccountResponse is the user's salary account, to share with their
 // employer once active.
 type SalaryAccountResponse struct {
-	Status SalaryAccountStatus `json:"status" example:"active" enums:"not_started,pending,active,failed"`
+	Status SalaryAccountStatus `json:"status" example:"active" enums:"not_started,pending,active,failed,closed"`
 	// The account details are null until the account is active.
 	AccountNumber *string `json:"account_number" example:"1238602319" extensions:"x-nullable"`
 	AccountName   *string `json:"account_name" example:"TEST-MANAGED-ACCOUNT" extensions:"x-nullable"`

@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
 )
+
+// deactivateEndpoint takes the dedicated account's integer id.
+const deactivateEndpoint = "/dedicated_account/{id}"
 
 // testBank is the only dedicated account provider Paystack offers in test
 // mode; the providers it lists for live mode are refused there.
@@ -88,4 +92,30 @@ func refused(err error) error {
 		return fmt.Errorf("%w: %w", contracts.ErrInvalidInput, err)
 	}
 	return err
+}
+
+type deactivatedData struct {
+	ID       int64 `json:"id"`
+	Assigned bool  `json:"assigned"`
+}
+
+// DeactivateDedicatedAccount unassigns the dedicated account from its
+// customer. Paystack refusing the request is ErrInvalidInput; anything else
+// may pass on retry.
+func (c *Client) DeactivateDedicatedAccount(ctx context.Context, providerID int64) error {
+	if providerID <= 0 {
+		return fmt.Errorf("paystack: deactivate dedicated account: %w: a provider id is required", contracts.ErrInvalidInput)
+	}
+	env, err := c.call(ctx, "DELETE", deactivateEndpoint, "/dedicated_account/"+strconv.FormatInt(providerID, 10), nil, nil)
+	if err != nil {
+		return refused(err)
+	}
+	var d deactivatedData
+	if err := json.Unmarshal(env.Data, &d); err != nil {
+		return fmt.Errorf("paystack: DELETE %s: decode: %w", deactivateEndpoint, err)
+	}
+	if d.ID != providerID || d.Assigned {
+		return fmt.Errorf("paystack: DELETE %s: account %d is still assigned", deactivateEndpoint, d.ID)
+	}
+	return nil
 }

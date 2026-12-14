@@ -65,7 +65,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		DB: pool, UoW: uow, Clock: clk, IDs: ids, Responder: responder, Log: logger,
 	})
 
-	books := ledger.New(ledger.Deps{DB: pool, UoW: uow, Clock: clk, IDs: ids}).Ledger()
+	ledgers := ledger.New(ledger.Deps{DB: pool, UoW: uow, Clock: clk, IDs: ids})
+	books := ledgers.Ledger()
 	// Modules that move money write the transaction history as they do;
 	// receipts are checked against the ledger.
 	history := reporting.New(reporting.Deps{
@@ -110,8 +111,12 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	wallets.SetRuleSource(splitRules.WalletRules())
 	beneficiaries.SetRuleSource(splitRules.BeneficiaryRules())
 
+	closer, ok := payments.(contracts.DedicatedAccountCloser)
+	if payments != nil && !ok {
+		return wired{}, fmt.Errorf("wire salary: the payment provider can't deactivate dedicated accounts")
+	}
 	salaries := salary.New(salary.Deps{
-		DB: pool, UoW: uow, Ledger: books, Payments: payments, Eligibility: verification.Eligibility(),
+		DB: pool, UoW: uow, Ledger: books, Payments: payments, Closer: closer, Eligibility: verification.Eligibility(),
 		Profiles: accounts.Profiles(), Auditor: auditor, Notifier: notifications.Notifier(), History: history.Recorder(),
 		Clock: clk, IDs: ids, Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})
@@ -148,6 +153,16 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	if err := accounts.AddOnboardingCheck(salaries.OnboardingCheck()); err != nil {
 		return wired{}, fmt.Errorf("wire salary onboarding: %w", err)
 	}
+	// Closing an account takes the salary lock, then the rules lock, then
+	// asks what is left: money, transfers on their way, unsplit salary.
+	accounts.AddClosureListener(salaries.ClosureListener())
+	accounts.AddClosureListener(splitRules.ClosureListener())
+	// Reopening releases the salary account; the rules stay paused for the
+	// user to resume.
+	accounts.AddReopenListener(salaries.ReopenListener())
+	accounts.AddClosureCheck(ledgers.ClosureCheck())
+	accounts.AddClosureCheck(payouts.ClosureCheck())
+	accounts.AddClosureCheck(salaries.ClosureCheck())
 
 	hooks := webhooks.New(webhooks.Deps{
 		DB: pool, Verifiers: map[string]contracts.WebhookVerifier{webhooks.ProviderPaystack: paystackHooks},
@@ -179,7 +194,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, splitRuns, testPayins, payouts,
 			history, hooks, notifications.Inbox(accounts.SessionVerifier(), responder)},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
-			payouts.Worker().Run, payouts.Reconciler().Run, history.Notices().Run},
+			payouts.Worker().Run, payouts.Reconciler().Run, history.Notices().Run,
+			salaries.Deactivator().Run},
 	}, nil
 }
 

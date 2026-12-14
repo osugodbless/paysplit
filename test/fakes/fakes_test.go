@@ -493,3 +493,32 @@ func TestHistory(t *testing.T) {
 		t.Errorf("entries %+v", got)
 	}
 }
+
+// A deactivated account is replaced by a new one for the same customer, as
+// Paystack does.
+func TestPaymentProviderReopensDedicatedAccounts(t *testing.T) {
+	t.Parallel()
+	p := fakes.NewPaymentProvider()
+	in := contracts.DedicatedAccountInput{Email: "ada@example.com", FirstName: "Ada", LastName: "Lovelace", Phone: "+2348031234567"}
+	first, err := p.OpenDedicatedAccount(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := p.OpenDedicatedAccount(t.Context(), in); again != first {
+		t.Errorf("a repeat opened %+v, want %+v", again, first)
+	}
+	if err := p.DeactivateDedicatedAccount(t.Context(), first.ProviderID); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.DeactivateDedicatedAccount(t.Context(), first.ProviderID); !errors.Is(err, contracts.ErrInvalidInput) {
+		t.Errorf("deactivating twice: %v", err)
+	}
+	next, err := p.OpenDedicatedAccount(t.Context(), in)
+	if err != nil || next.ProviderID == first.ProviderID || next.AccountNumber == first.AccountNumber ||
+		next.CustomerCode != first.CustomerCode {
+		t.Errorf("reopened %+v after %+v, %v", next, first, err)
+	}
+	if got := p.Deactivated(); len(got) != 1 || got[0] != first.ProviderID {
+		t.Errorf("deactivated %v", got)
+	}
+}

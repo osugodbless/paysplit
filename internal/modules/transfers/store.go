@@ -197,3 +197,14 @@ func (s *store) latestAttempts(ctx context.Context, itemIDs []uuid.UUID) ([]Tran
 	}
 	return out, nil
 }
+
+// pendingCount counts the user's transfers that haven't settled.
+func (s *store) pendingCount(ctx context.Context, userID uuid.UUID) (int, error) {
+	var n int
+	if err := database.FromContext(ctx, s.db).QueryRow(ctx, `
+		SELECT count(*) FROM transfers.transfers
+		 WHERE user_id = $1 AND status IN ('queued', 'sending', 'submitted', 'unknown')`, userID).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count pending transfers: %w", err)
+	}
+	return n, nil
+}

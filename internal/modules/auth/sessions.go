@@ -170,7 +170,7 @@ func (s *AuthService) refresh(ctx context.Context, refreshToken string, role con
 		if err == nil {
 			user, err = s.store.GetUserByID(ctx, owner)
 		}
-		if err == nil && user.Role != role {
+		if err == nil && (user.Role != role || user.ClosedAt != nil) {
 			result = contracts.ErrInvalidSession
 			return nil
 		}

@@ -20,4 +20,6 @@ func (h *Handler) RegisterAuthRoutes(mux httpx.Routes) {
 	mux.Handle("POST /v1/auth/password/change", authed(http.HandlerFunc(h.handleChangePassword)))
 	mux.Handle("GET /v1/me", authed(http.HandlerFunc(h.handleGetProfile)))
 	mux.Handle("PATCH /v1/me", authed(http.HandlerFunc(h.handleUpdateProfile)))
+	mux.Handle("GET /v1/me/closure", authed(http.HandlerFunc(h.handleClosureStatus)))
+	mux.Handle("POST /v1/me/close", authed(http.HandlerFunc(h.handleCloseAccount)))
 }

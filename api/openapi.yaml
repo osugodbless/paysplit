@@ -1,5 +1,38 @@
 basePath: /
 definitions:
+  contracts.AdminAccountActionRequest:
+    properties:
+      current_password:
+        description: The admin's own password.
+        example: staple-orbit-lantern
+        type: string
+      reason:
+        description: 'Why, for the audit log: 1 to 500 characters.'
+        example: Customer asked by phone to close; wallets hold ₦12,500.00, frozen
+          until reopened.
+        type: string
+    type: object
+  contracts.AdminClosureResponse:
+    properties:
+      blockers:
+        description: |-
+          What the user would have to settle to close it themselves. An admin
+          can close it anyway; what is held stays frozen until it reopens.
+        items:
+          $ref: '#/definitions/contracts.ClosureBlocker'
+        type: array
+      closed:
+        example: false
+        type: boolean
+      closed_at:
+        description: Null while the account is open.
+        example: "2026-12-14T09:00:00Z"
+        type: string
+        x-nullable: true
+      user_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+    type: object
   contracts.AdminProfileResponse:
     properties:
       created_at:
@@ -195,6 +228,38 @@ definitions:
         maximum: 10
         minimum: 1
         type: integer
+    type: object
+  contracts.CloseAccountRequest:
+    properties:
+      current_password:
+        example: correct-horse-battery
+        type: string
+    type: object
+  contracts.ClosureBlocker:
+    properties:
+      code:
+        enum:
+        - money_left
+        - transfers_pending
+        - salary_unsplit
+        example: money_left
+        type: string
+      message:
+        example: ₦12,500.00 is still held for you. Contact support to close an account
+          that holds money.
+        type: string
+    type: object
+  contracts.ClosureStatusResponse:
+    properties:
+      blockers:
+        description: Blockers, in a fixed order; empty when the account can close.
+        items:
+          $ref: '#/definitions/contracts.ClosureBlocker'
+        type: array
+      can_close:
+        description: CanClose is true when there are no blockers.
+        example: false
+        type: boolean
     type: object
   contracts.CreateBeneficiaryRequest:
     properties:
@@ -1355,6 +1420,7 @@ definitions:
         - pending
         - active
         - failed
+        - closed
         example: active
       updated_at:
         example: "2026-12-12T09:00:00Z"
@@ -1367,12 +1433,14 @@ definitions:
     - pending
     - active
     - failed
+    - closed
     type: string
     x-enum-varnames:
     - SalaryAccountNotStarted
     - SalaryAccountPending
     - SalaryAccountActive
     - SalaryAccountFailed
+    - SalaryAccountClosed
   contracts.SalaryIncome:
     properties:
       amount:
@@ -2283,6 +2351,11 @@ definitions:
         example: received
         type: string
     type: object
+  httpx.Envelope-contracts_AdminClosureResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminClosureResponse'
+    type: object
   httpx.Envelope-contracts_AdminProfileResponse:
     properties:
       data:
@@ -2312,6 +2385,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/contracts.BeneficiaryResponse'
+    type: object
+  httpx.Envelope-contracts_ClosureStatusResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.ClosureStatusResponse'
     type: object
   httpx.Envelope-contracts_DashboardResponse:
     properties:
@@ -3139,6 +3217,120 @@ paths:
       summary: Reconcile uncertain transfers now
       tags:
       - admin
+  /v1/admin/users/{id}/close:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Closes the customer's account whatever it holds, as support does for an account that can't close itself. Money in the salary account, wallets and payouts stays where it is, frozen, until the account is reopened. Transfers already on their way still settle.
+        As when users close their own: every session ends, split rules pause, the salary account closes and is deactivated at the bank, every record is kept, and the user gets a security alert.
+        Needs a reason (1 to 500 characters, audited) and the admin's current_password, which counts toward the admin's sign-in lockout (429 too_many_password_attempts).
+      operationId: adminCloseAccount
+      parameters:
+      - description: User id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason and the admin's password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.AdminAccountActionRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: account_already_closed
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_password_attempts
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Close a user's account
+      tags:
+      - admin
+  /v1/admin/users/{id}/closure:
+    get:
+      description: 'Whether the customer''s account is closed, since when, and what
+        it still holds: money_left, transfers_pending and salary_unsplit, as the user
+        would see them. An admin can close it whatever it holds. Admin accounts and
+        unknown ids are 404.'
+      operationId: adminGetClosure
+      parameters:
+      - description: User id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminClosureResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Show a user's account closure
+      tags:
+      - admin
   /v1/admin/users/{id}/payin-eligibility:
     get:
       description: |-
@@ -3182,6 +3374,74 @@ paths:
       security:
       - BearerAuth: []
       summary: Review a user for a test pay-in
+      tags:
+      - admin
+  /v1/admin/users/{id}/reopen:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Reopens a closed customer account. The user can sign in again and the money the account holds is theirs to use: Run Now can split salary that arrived while it was closed. Split rules stay paused until the user resumes them.
+        The salary account comes back as it was if the bank hadn't deactivated it yet; otherwise it shows failed with next_step retry, and opening it again gives a new account number.
+        Needs a reason (1 to 500 characters, audited) and the admin's current_password, which counts toward the admin's sign-in lockout (429 too_many_password_attempts). The user gets a security alert.
+      operationId: adminReopenAccount
+      parameters:
+      - description: User id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reason and the admin's password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.AdminAccountActionRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: account_not_closed
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_password_attempts
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Reopen a user's account
       tags:
       - admin
   /v1/auth/login:
@@ -4235,6 +4495,98 @@ paths:
       security:
       - BearerAuth: []
       summary: Update the caller's profile
+      tags:
+      - profile
+  /v1/me/close:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Closes the caller's account once nothing is left in it (see GET /v1/me/closure); otherwise 422 account_not_empty and nothing changes.
+        Needs current_password. A wrong one counts toward the sign-in lockout: 5 in a row lock sign-in and sensitive changes for 15 minutes, answered with 429 too_many_password_attempts.
+        Closing ends every session, pauses the split rules and closes the salary account, which is then deactivated at the bank so it takes no more pay-ins. Every record is kept: transactions, splits, receipts and statements. A closed account can't sign in (403 account_closed) or reset its password, and its email stays taken. The owner gets a security alert.
+      operationId: closeAccount
+      parameters:
+      - description: The current password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/contracts.CloseAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: invalid_input (see fields) or malformed_body
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: forbidden (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "415":
+          description: unsupported_media_type
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "422":
+          description: account_not_empty
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: too_many_password_attempts
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Close the account
+      tags:
+      - profile
+  /v1/me/closure:
+    get:
+      description: |-
+        Lists what keeps the caller's account from closing, in a fixed order: money_left (money still held in the salary account, wallets or payouts in progress), transfers_pending (beneficiary transfers not yet settled) and salary_unsplit (salary payments no split has taken).
+        Wallets can't be withdrawn from, so an account that holds money is closed by support instead.
+      operationId: getClosureStatus
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_ClosureStatusResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: forbidden (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Check whether the account can close
       tags:
       - profile
   /v1/notifications:
