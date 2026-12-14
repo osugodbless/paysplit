@@ -54,6 +54,16 @@ func (c *customers) Customer(_ context.Context, id uuid.UUID) (contracts.Custome
 	return contracts.Customer{}, contracts.ErrUserNotFound
 }
 
+func (c *customers) CustomersByID(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]contracts.Customer, error) {
+	out := map[uuid.UUID]contracts.Customer{}
+	for _, u := range c.list {
+		if slices.Contains(ids, u.ID) {
+			out[u.ID] = u
+		}
+	}
+	return out, c.err
+}
+
 func (c *customers) CountCustomers(context.Context) (contracts.CustomerCounts, error) {
 	return contracts.CustomerCounts{Registered: len(c.list), Closed: c.closed}, c.err
 }
