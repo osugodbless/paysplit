@@ -62,3 +62,6 @@ func (m *Module) IncomeListener() contracts.IncomeListener { return m.service }
 
 // PayoutOutcomes settles split items as their beneficiary payouts end.
 func (m *Module) PayoutOutcomes() contracts.PayoutOutcomes { return m.service }
+
+// Runs gives admin views the runs of salary receipts.
+func (m *Module) Runs() contracts.SplitRunReader { return m.service }
