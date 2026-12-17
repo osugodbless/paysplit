@@ -47,7 +47,7 @@ func (m *Module) AddPendingSource(src contracts.WalletPendingSource) { m.service
 func (m *Module) SetRuleSource(src contracts.WalletRuleSource) { m.service.SetRuleSource(src) }
 
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
-	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
+	authed := httpx.RequireCustomer(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/wallets/categories", authed(http.HandlerFunc(m.handler.handleCategories)))
 	mux.Handle("POST /v1/wallets", authed(http.HandlerFunc(m.handler.handleCreate)))
 	mux.Handle("GET /v1/wallets", authed(http.HandlerFunc(m.handler.handleList)))

@@ -46,7 +46,7 @@ func (m *Module) SetTransferSource(src contracts.BeneficiaryTransferSource) {
 }
 
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
-	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
+	authed := httpx.RequireCustomer(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/banks", authed(http.HandlerFunc(m.handler.handleBanks)))
 	mux.Handle("GET /v1/beneficiaries/categories", authed(http.HandlerFunc(m.handler.handleCategories)))
 	mux.Handle("POST /v1/beneficiaries/resolve", authed(http.HandlerFunc(m.handler.handleResolve)))

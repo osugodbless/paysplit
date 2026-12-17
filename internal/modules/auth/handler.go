@@ -220,6 +220,7 @@ func (h *Handler) handleRefresh(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		204
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/logout [post]
@@ -237,6 +238,7 @@ func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		204
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/auth/logout-all [post]
@@ -335,6 +337,7 @@ func (h *Handler) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 //	@Success		204
 //	@Failure		400	{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		415	{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		429	{object}	httpx.ErrorEnvelope	"too_many_password_attempts"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"

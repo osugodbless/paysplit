@@ -27,6 +27,7 @@ type Handler struct {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.WalletCategoriesResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Router			/v1/wallets/categories [get]
 func (h *Handler) handleCategories(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +47,7 @@ func (h *Handler) handleCategories(w http.ResponseWriter, r *http.Request) {
 //	@Success		201		{object}	httpx.Envelope[contracts.WalletResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"wallet_name_taken"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"wallet_limit_reached"
@@ -78,6 +80,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.WalletListResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/wallets [get]
@@ -106,6 +109,7 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path		string	true	"Wallet id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.WalletDetailResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"wallet_not_found"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
@@ -138,6 +142,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.WalletActivityResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (before or limit)"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404		{object}	httpx.ErrorEnvelope	"wallet_not_found"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
@@ -188,6 +193,7 @@ func (h *Handler) handleActivity(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.WalletResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404		{object}	httpx.ErrorEnvelope	"wallet_not_found"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"wallet_name_taken"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
@@ -224,6 +230,7 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path	string	true	"Wallet id"	format(uuid)
 //	@Success		204
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"wallet_not_found"
 //	@Failure		422	{object}	httpx.ErrorEnvelope	"wallet_not_empty or wallet_in_use"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"

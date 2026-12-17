@@ -57,7 +57,7 @@ func (m *Module) Identity() contracts.IdentityVerifier { return m.identity }
 func (m *Module) Eligibility() contracts.Eligibility { return m.service }
 
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
-	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
+	authed := httpx.RequireCustomer(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/kyc/status", authed(http.HandlerFunc(m.handler.handleStatus)))
 	mux.Handle("POST /v1/kyc/identity", authed(http.HandlerFunc(m.handler.handleIdentity)))
 }
