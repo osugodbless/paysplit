@@ -56,3 +56,6 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("PATCH /v1/beneficiaries/{id}", authed(http.HandlerFunc(m.handler.handleUpdate)))
 	mux.Handle("DELETE /v1/beneficiaries/{id}", authed(http.HandlerFunc(m.handler.handleDelete)))
 }
+
+// Lister gives admin views a user's beneficiaries, account numbers masked.
+func (m *Module) Lister() contracts.BeneficiaryLister { return m.service }

@@ -139,3 +139,10 @@ var (
 	ErrBeneficiaryLimitReached = NewError(ErrBusinessRule, "beneficiary_limit_reached",
 		"you have reached the limit of 100 beneficiaries")
 )
+
+// BeneficiaryLister gives admin views a user's beneficiaries with the
+// account numbers already masked.
+type BeneficiaryLister interface {
+	// ListBeneficiaries returns the user's beneficiaries, oldest first.
+	ListBeneficiaries(ctx context.Context, userID uuid.UUID) ([]BeneficiaryResponse, error)
+}

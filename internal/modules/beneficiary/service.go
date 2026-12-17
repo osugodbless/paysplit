@@ -337,6 +337,19 @@ func changedFields(old, next contracts.Beneficiary) []string {
 	return out
 }
 
+// ListBeneficiaries implements contracts.BeneficiaryLister.
+func (s *Service) ListBeneficiaries(ctx context.Context, userID uuid.UUID) ([]contracts.BeneficiaryResponse, error) {
+	bs, err := s.store.list(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contracts.BeneficiaryResponse, 0, len(bs))
+	for _, b := range bs {
+		out = append(out, response(b))
+	}
+	return out, nil
+}
+
 func response(b contracts.Beneficiary) contracts.BeneficiaryResponse {
 	return contracts.BeneficiaryResponse{ID: b.ID, Name: b.Name, Category: b.Category, BankCode: b.BankCode,
 		BankName: b.BankName, AccountNumber: mask(b.AccountNumber), AccountName: b.AccountName,
