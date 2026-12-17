@@ -830,6 +830,183 @@
                 }
             }
         },
+        "/v1/admin/salary-transactions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every confirmed salary receipt on the platform, newest first, with its customer, amount (kobo), Paystack reference, when it was paid and recorded, and the split that took it: status, where the money went and how many rules succeeded, are pending, failed or were skipped. split is null while the receipt is unsplit.\nFilter by customer (user_id), by the day it was paid (from and to, Lagos time, both inclusive) and by split status (unsplit or split), or search part of the reference. Pass next_before as before for the next page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List salary transactions",
+                "operationId": "adminListSalaryTransactions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Customer id",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date",
+                        "description": "First day paid, YYYY-MM-DD in Lagos time",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Last day paid, YYYY-MM-DD in Lagos time",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "unsplit",
+                            "split"
+                        ],
+                        "type": "string",
+                        "description": "Split status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Part of the reference, 1 to 100 characters",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "next_before from the previous page",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_AdminSalaryTransactionList"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/salary-transactions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One salary receipt with its customer, Paystack details (reference, transaction id, channel) and the split that took it: every rule in the order it ran, with the rule and destination as they were then, so later edits or deletions don't change it. Each rule shows its method and value, what it asked for, what it got, and its status (successful, pending, failed or skipped) with the skip or failure reason, and a beneficiary payout's latest transfer attempt.\nsplit is null while the receipt is unsplit.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get a salary transaction",
+                "operationId": "adminGetSalaryTransaction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Salary transaction id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_AdminSalaryTransactionDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "salary_income_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/stats": {
             "get": {
                 "security": [
@@ -5370,6 +5547,27 @@
                 }
             }
         },
+        "contracts.AdminCustomerRef": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ada@example.com"
+                },
+                "first_name": {
+                    "type": "string",
+                    "example": "Ada"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"
+                },
+                "last_name": {
+                    "type": "string",
+                    "example": "Lovelace"
+                }
+            }
+        },
         "contracts.AdminProfileResponse": {
             "type": "object",
             "properties": {
@@ -5408,6 +5606,125 @@
                 "updated_at": {
                     "type": "string",
                     "example": "2026-12-12T09:00:00Z"
+                }
+            }
+        },
+        "contracts.AdminSalaryTransaction": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo: 50000000 is ₦500,000.00.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "customer": {
+                    "$ref": "#/definitions/contracts.AdminCustomerRef"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"
+                },
+                "paid_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:05Z"
+                },
+                "recorded_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:06Z"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0"
+                },
+                "split": {
+                    "description": "The run that split it; null while unsplit.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.SplitRunSummary"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "split_status": {
+                    "description": "unsplit until a split run takes it.",
+                    "type": "string",
+                    "enum": [
+                        "unsplit",
+                        "split"
+                    ],
+                    "example": "split"
+                }
+            }
+        },
+        "contracts.AdminSalaryTransactionDetail": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo: 50000000 is ₦500,000.00.",
+                    "type": "integer",
+                    "example": 50000000
+                },
+                "channel": {
+                    "type": "string",
+                    "example": "dedicated_nuban"
+                },
+                "customer": {
+                    "$ref": "#/definitions/contracts.AdminCustomerRef"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"
+                },
+                "paid_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:05Z"
+                },
+                "provider_transaction_id": {
+                    "description": "ProviderTransactionID is Paystack's id for the payment.",
+                    "type": "integer",
+                    "example": 4099260516
+                },
+                "recorded_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:06Z"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0"
+                },
+                "split": {
+                    "description": "Null while unsplit. Each item keeps the rule and destination as they\nwere when it ran, with skip and failure reasons.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.SplitRunResponse"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "split_status": {
+                    "type": "string",
+                    "enum": [
+                        "unsplit",
+                        "split"
+                    ],
+                    "example": "split"
+                }
+            }
+        },
+        "contracts.AdminSalaryTransactionList": {
+            "type": "object",
+            "properties": {
+                "next_before": {
+                    "description": "NextBefore fetches the next, older page; null on the last page.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0"
+                },
+                "transactions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.AdminSalaryTransaction"
+                    }
                 }
             }
         },
@@ -8677,6 +8994,22 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.AdminProfileResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_AdminSalaryTransactionDetail": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.AdminSalaryTransactionDetail"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_AdminSalaryTransactionList": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.AdminSalaryTransactionList"
                 }
             }
         },

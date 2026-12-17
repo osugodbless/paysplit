@@ -70,6 +70,23 @@ func (d customers) Customer(ctx context.Context, id uuid.UUID) (contracts.Custom
 	return c, nil
 }
 
+func (d customers) CustomersByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]contracts.Customer, error) {
+	rows, err := database.FromContext(ctx, d.db).Query(ctx,
+		`SELECT `+customerColumns+` FROM auth.users WHERE id = ANY($1) AND role = 'user'`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("customers by id: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (contracts.Customer, error) { return scanCustomer(row) })
+	if err != nil {
+		return nil, fmt.Errorf("customers by id: %w", err)
+	}
+	out := make(map[uuid.UUID]contracts.Customer, len(found))
+	for _, c := range found {
+		out[c.ID] = c
+	}
+	return out, nil
+}
+
 func (d customers) CountCustomers(ctx context.Context) (contracts.CustomerCounts, error) {
 	var c contracts.CustomerCounts
 	if err := database.FromContext(ctx, d.db).QueryRow(ctx, `

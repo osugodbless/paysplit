@@ -88,6 +88,13 @@ func TestCustomers(t *testing.T) {
 			t.Errorf("customer %v: %v", id, err)
 		}
 	}
+	byID, err := d.CustomersByID(t.Context(), []uuid.UUID{ada, chidi, admin, uuid.Must(uuid.NewV7())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byID) != 2 || byID[ada].Phone != "+234******4567" || byID[chidi].ClosedAt == nil {
+		t.Errorf("by id: %+v", byID)
+	}
 	if n, err := d.CountCustomers(t.Context()); err != nil || n != (contracts.CustomerCounts{Registered: 3, Closed: 1}) {
 		t.Errorf("counts %+v, %v", n, err)
 	}

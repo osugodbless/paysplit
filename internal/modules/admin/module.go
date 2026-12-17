@@ -16,6 +16,8 @@ type Deps struct {
 	Salaries  contracts.SalaryDirectory
 	Accounts  contracts.SalaryAccounts
 	Payins    contracts.PayinEligibilities
+	Incomes   contracts.SalaryIncomeDirectory
+	Runs      contracts.SplitRunReader
 	Verifier  contracts.SessionVerifier
 	Responder *httpx.Responder
 }
@@ -25,7 +27,8 @@ type Module struct {
 }
 
 func New(d Deps) *Module {
-	s := &Service{customers: d.Customers, kyc: d.KYC, salaries: d.Salaries, accounts: d.Accounts, payins: d.Payins}
+	s := &Service{customers: d.Customers, kyc: d.KYC, salaries: d.Salaries, accounts: d.Accounts, payins: d.Payins,
+		incomes: d.Incomes, runs: d.Runs}
 	return &Module{handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 
@@ -37,4 +40,6 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 	mux.Handle("GET /v1/admin/stats", admin(m.handler.handleStats))
 	mux.Handle("GET /v1/admin/users", admin(m.handler.handleList))
 	mux.Handle("GET /v1/admin/users/{id}", admin(m.handler.handleGet))
+	mux.Handle("GET /v1/admin/salary-transactions", admin(m.handler.handleListSalary))
+	mux.Handle("GET /v1/admin/salary-transactions/{id}", admin(m.handler.handleGetSalary))
 }

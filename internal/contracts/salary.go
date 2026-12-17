@@ -117,3 +117,45 @@ type SalaryTotals struct {
 	Amount   int64
 	Payments int
 }
+
+// SalaryIncomeDirectory gives admin views every confirmed salary receipt.
+type SalaryIncomeDirectory interface {
+	// ListIncomes returns receipts newest first, after Before when set.
+	ListIncomes(ctx context.Context, q IncomeQuery) ([]IncomeRecord, error)
+	// Income returns ErrSalaryIncomeNotFound for an unknown id.
+	Income(ctx context.Context, id uuid.UUID) (IncomeRecord, error)
+}
+
+// IncomeQuery narrows the receipts. Zero values don't filter.
+type IncomeQuery struct {
+	UserID *uuid.UUID
+	// From and To bound paid_at: From inclusive, To exclusive.
+	From, To *time.Time
+	// SplitStatus is unsplit or split.
+	SplitStatus string
+	// Search matches part of the provider reference, ignoring case.
+	Search string
+	Before *uuid.UUID
+	Limit  int
+}
+
+// Split statuses of a salary receipt.
+const (
+	IncomeUnsplit = "unsplit"
+	IncomeSplit   = "split"
+)
+
+// IncomeRecord is one confirmed salary receipt.
+type IncomeRecord struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+	// Kobo.
+	Amount    int64
+	Reference string
+	// ProviderTransactionID is Paystack's id for the payment.
+	ProviderTransactionID int64
+	Channel               string
+	PaidAt                time.Time
+	RecordedAt            time.Time
+	SplitStatus           string
+}

@@ -201,3 +201,11 @@ type PayoutStatuses interface {
 }
 
 var ErrSplitRunNotFound = NewError(ErrNotFound, "split_run_not_found", "split not found")
+
+// SplitRunReader gives admin views the runs of salary receipts.
+type SplitRunReader interface {
+	// RunsForIncomes maps each income that was split to its run.
+	RunsForIncomes(ctx context.Context, incomeIDs []uuid.UUID) (map[uuid.UUID]SplitRunSummary, error)
+	// RunForIncome returns the income's run with its items, or nil.
+	RunForIncome(ctx context.Context, incomeID uuid.UUID) (*SplitRunResponse, error)
+}

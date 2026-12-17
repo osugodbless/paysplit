@@ -27,13 +27,44 @@ func (s *Service) History(ctx context.Context, userID uuid.UUID, before *uuid.UU
 		out.NextBefore = &rs[limit-1].ID
 	}
 	for _, r := range rs {
-		out.Runs = append(out.Runs, contracts.SplitRunSummary{ID: r.ID, IncomeID: r.IncomeID, Trigger: string(r.Trigger),
-			Status: string(r.Status), Base: r.Base, Available: r.Available, ToWallets: r.ToWallets,
-			ToBeneficiaries: r.ToBeneficiaries, Remainder: r.Remainder, CreatedAt: r.CreatedAt.UTC(),
-			UpdatedAt: r.UpdatedAt.UTC(), Counts: contracts.SplitItemCounts{Successful: r.successful, Pending: r.pending,
-				Failed: r.failed, Skipped: r.skipped}})
+		out.Runs = append(out.Runs, r.contract())
 	}
 	return out, nil
+}
+
+func (r runSummary) contract() contracts.SplitRunSummary {
+	return contracts.SplitRunSummary{ID: r.ID, IncomeID: r.IncomeID, Trigger: string(r.Trigger),
+		Status: string(r.Status), Base: r.Base, Available: r.Available, ToWallets: r.ToWallets,
+		ToBeneficiaries: r.ToBeneficiaries, Remainder: r.Remainder, CreatedAt: r.CreatedAt.UTC(),
+		UpdatedAt: r.UpdatedAt.UTC(), Counts: contracts.SplitItemCounts{Successful: r.successful, Pending: r.pending,
+			Failed: r.failed, Skipped: r.skipped}}
+}
+
+// RunsForIncomes maps each income that was split to its run.
+func (s *Service) RunsForIncomes(ctx context.Context, incomeIDs []uuid.UUID) (map[uuid.UUID]contracts.SplitRunSummary, error) {
+	rs, err := s.store.incomeRuns(ctx, incomeIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]contracts.SplitRunSummary, len(rs))
+	for _, r := range rs {
+		out[r.IncomeID] = r.contract()
+	}
+	return out, nil
+}
+
+// RunForIncome returns the income's run with every rule as it ran, or nil
+// if it hasn't been split.
+func (s *Service) RunForIncome(ctx context.Context, incomeID uuid.UUID) (*contracts.SplitRunResponse, error) {
+	r, err := s.store.runByIncome(ctx, incomeID)
+	if err != nil || r == nil {
+		return nil, err
+	}
+	out, err := s.response(ctx, *r)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // Detail returns one of the user's runs with every rule as it ran and each

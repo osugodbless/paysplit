@@ -51,6 +51,22 @@ type runSummary struct {
 // userRuns returns up to limit of the user's runs, newest first, after the
 // run before when it is set.
 func (s *store) userRuns(ctx context.Context, userID uuid.UUID, before *uuid.UUID, limit int) ([]runSummary, error) {
+	return s.summaries(ctx, `
+		 WHERE r.user_id = $1
+		   AND ($2::uuid IS NULL OR (r.created_at, r.id) <
+		        (SELECT b.created_at, b.id FROM splits.runs b WHERE b.id = $2 AND b.user_id = $1))
+		 ORDER BY r.created_at DESC, r.id DESC
+		 LIMIT $3`, userID, before, limit)
+}
+
+// incomeRuns returns the runs of the incomes, in no order.
+func (s *store) incomeRuns(ctx context.Context, incomeIDs []uuid.UUID) ([]runSummary, error) {
+	return s.summaries(ctx, ` WHERE r.income_id = ANY($1)`, incomeIDs)
+}
+
+// summaries reads runs with their items counted, narrowed by where, which
+// is always a constant from this file.
+func (s *store) summaries(ctx context.Context, where string, args ...any) ([]runSummary, error) {
 	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
 		SELECT r.id, r.user_id, r.income_id, r.trigger, r.base, r.available, r.to_wallets, r.to_beneficiaries, r.remainder,
 		       r.journal_id, r.status, r.created_at, r.updated_at, c.successful, c.pending, c.failed, c.skipped
@@ -60,12 +76,7 @@ func (s *store) userRuns(ctx context.Context, userID uuid.UUID, before *uuid.UUI
 		              count(*) FILTER (WHERE i.status = 'pending') AS pending,
 		              count(*) FILTER (WHERE i.status = 'failed') AS failed,
 		              count(*) FILTER (WHERE i.status = 'skipped') AS skipped
-		         FROM splits.run_items i WHERE i.run_id = r.id) c
-		 WHERE r.user_id = $1
-		   AND ($2::uuid IS NULL OR (r.created_at, r.id) <
-		        (SELECT b.created_at, b.id FROM splits.runs b WHERE b.id = $2 AND b.user_id = $1))
-		 ORDER BY r.created_at DESC, r.id DESC
-		 LIMIT $3`, userID, before, limit)
+		         FROM splits.run_items i WHERE i.run_id = r.id) c`+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("split runs: %w", err)
 	}

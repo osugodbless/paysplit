@@ -28,6 +28,8 @@ type CustomerDirectory interface {
 	SearchCustomers(ctx context.Context, q CustomerQuery) ([]Customer, error)
 	// Customer returns ErrUserNotFound for an unknown id or an admin.
 	Customer(ctx context.Context, id uuid.UUID) (Customer, error)
+	// CustomersByID maps each id that is a customer to them.
+	CustomersByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Customer, error)
 	CountCustomers(ctx context.Context) (CustomerCounts, error)
 }
 

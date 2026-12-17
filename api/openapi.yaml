@@ -33,6 +33,21 @@ definitions:
         example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
         type: string
     type: object
+  contracts.AdminCustomerRef:
+    properties:
+      email:
+        example: ada@example.com
+        type: string
+      first_name:
+        example: Ada
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+      last_name:
+        example: Lovelace
+        type: string
+    type: object
   contracts.AdminProfileResponse:
     properties:
       created_at:
@@ -62,6 +77,92 @@ definitions:
       updated_at:
         example: "2026-12-12T09:00:00Z"
         type: string
+    type: object
+  contracts.AdminSalaryTransaction:
+    properties:
+      amount:
+        description: 'Kobo: 50000000 is ₦500,000.00.'
+        example: 50000000
+        type: integer
+      customer:
+        $ref: '#/definitions/contracts.AdminCustomerRef'
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0
+        type: string
+      paid_at:
+        example: "2026-12-12T09:00:05Z"
+        type: string
+      recorded_at:
+        example: "2026-12-12T09:00:06Z"
+        type: string
+      reference:
+        example: payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0
+        type: string
+      split:
+        allOf:
+        - $ref: '#/definitions/contracts.SplitRunSummary'
+        description: The run that split it; null while unsplit.
+        x-nullable: true
+      split_status:
+        description: unsplit until a split run takes it.
+        enum:
+        - unsplit
+        - split
+        example: split
+        type: string
+    type: object
+  contracts.AdminSalaryTransactionDetail:
+    properties:
+      amount:
+        description: 'Kobo: 50000000 is ₦500,000.00.'
+        example: 50000000
+        type: integer
+      channel:
+        example: dedicated_nuban
+        type: string
+      customer:
+        $ref: '#/definitions/contracts.AdminCustomerRef'
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0
+        type: string
+      paid_at:
+        example: "2026-12-12T09:00:05Z"
+        type: string
+      provider_transaction_id:
+        description: ProviderTransactionID is Paystack's id for the payment.
+        example: 4099260516
+        type: integer
+      recorded_at:
+        example: "2026-12-12T09:00:06Z"
+        type: string
+      reference:
+        example: payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0
+        type: string
+      split:
+        allOf:
+        - $ref: '#/definitions/contracts.SplitRunResponse'
+        description: |-
+          Null while unsplit. Each item keeps the rule and destination as they
+          were when it ran, with skip and failure reasons.
+        x-nullable: true
+      split_status:
+        enum:
+        - unsplit
+        - split
+        example: split
+        type: string
+    type: object
+  contracts.AdminSalaryTransactionList:
+    properties:
+      next_before:
+        description: NextBefore fetches the next, older page; null on the last page.
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0
+        type: string
+        x-nullable: true
+      transactions:
+        items:
+          $ref: '#/definitions/contracts.AdminSalaryTransaction'
+        type: array
     type: object
   contracts.AdminStatsResponse:
     properties:
@@ -2494,6 +2595,16 @@ definitions:
       data:
         $ref: '#/definitions/contracts.AdminProfileResponse'
     type: object
+  httpx.Envelope-contracts_AdminSalaryTransactionDetail:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminSalaryTransactionDetail'
+    type: object
+  httpx.Envelope-contracts_AdminSalaryTransactionList:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminSalaryTransactionList'
+    type: object
   httpx.Envelope-contracts_AdminStatsResponse:
     properties:
       data:
@@ -3328,6 +3439,128 @@ paths:
       security:
       - BearerAuth: []
       summary: Get a test salary pay-in
+      tags:
+      - admin
+  /v1/admin/salary-transactions:
+    get:
+      description: |-
+        Every confirmed salary receipt on the platform, newest first, with its customer, amount (kobo), Paystack reference, when it was paid and recorded, and the split that took it: status, where the money went and how many rules succeeded, are pending, failed or were skipped. split is null while the receipt is unsplit.
+        Filter by customer (user_id), by the day it was paid (from and to, Lagos time, both inclusive) and by split status (unsplit or split), or search part of the reference. Pass next_before as before for the next page.
+      operationId: adminListSalaryTransactions
+      parameters:
+      - description: Customer id
+        format: uuid
+        in: query
+        name: user_id
+        type: string
+      - description: First day paid, YYYY-MM-DD in Lagos time
+        format: date
+        in: query
+        name: from
+        type: string
+      - description: Last day paid, YYYY-MM-DD in Lagos time
+        format: date
+        in: query
+        name: to
+        type: string
+      - description: Split status
+        enum:
+        - unsplit
+        - split
+        in: query
+        name: status
+        type: string
+      - description: Part of the reference, 1 to 100 characters
+        in: query
+        name: search
+        type: string
+      - description: next_before from the previous page
+        format: uuid
+        in: query
+        name: before
+        type: string
+      - default: 20
+        description: Page size, 1 to 100
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminSalaryTransactionList'
+        "400":
+          description: invalid_input (see fields)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List salary transactions
+      tags:
+      - admin
+  /v1/admin/salary-transactions/{id}:
+    get:
+      description: |-
+        One salary receipt with its customer, Paystack details (reference, transaction id, channel) and the split that took it: every rule in the order it ran, with the rule and destination as they were then, so later edits or deletions don't change it. Each rule shows its method and value, what it asked for, what it got, and its status (successful, pending, failed or skipped) with the skip or failure reason, and a beneficiary payout's latest transfer attempt.
+        split is null while the receipt is unsplit.
+      operationId: adminGetSalaryTransaction
+      parameters:
+      - description: Salary transaction id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminSalaryTransactionDetail'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: salary_income_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get a salary transaction
       tags:
       - admin
   /v1/admin/stats:

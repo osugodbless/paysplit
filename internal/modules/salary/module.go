@@ -94,3 +94,6 @@ func (o onboarding) StepDone(ctx context.Context, userID uuid.UUID) (bool, error
 
 // Directory gives admin views salary accounts and receipts across users.
 func (m *Module) Directory() contracts.SalaryDirectory { return directory{m.service} }
+
+// IncomeDirectory gives admin views every confirmed salary receipt.
+func (m *Module) IncomeDirectory() contracts.SalaryIncomeDirectory { return directory{m.service} }

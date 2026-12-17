@@ -194,7 +194,8 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 
 	adminViews := admin.New(admin.Deps{
 		Customers: accounts.Customers(), KYC: verification.Directory(), Salaries: salaries.Directory(),
-		Accounts: salaries.Accounts(), Payins: testPayins.Statuses(), Verifier: accounts.SessionVerifier(), Responder: responder,
+		Accounts: salaries.Accounts(), Payins: testPayins.Statuses(), Incomes: salaries.IncomeDirectory(), Runs: splitRuns.Runs(),
+		Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 
 	return wired{
