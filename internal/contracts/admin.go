@@ -68,4 +68,8 @@ type AdminProfileResponse struct {
 	UpdatedAt time.Time `json:"updated_at" example:"2026-12-12T09:00:00Z"`
 }
 
-var ErrAdminRequired = NewError(ErrForbidden, "admin_required", "this needs an admin account")
+var (
+	ErrAdminRequired = NewError(ErrForbidden, "admin_required", "this needs an admin account")
+	// ErrCustomerRequired keeps admin sessions out of customer routes.
+	ErrCustomerRequired = NewError(ErrForbidden, "customer_required", "this needs a customer account")
+)

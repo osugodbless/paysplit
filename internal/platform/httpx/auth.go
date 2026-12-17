@@ -68,3 +68,10 @@ func RequireRole(role contracts.Role, err error, res *Responder) Middleware {
 		})
 	}
 }
+
+// RequireCustomer is RequireAuth for customer routes: an admin session gets
+// 403 customer_required.
+func RequireCustomer(verifier contracts.SessionVerifier, res *Responder) Middleware {
+	auth, role := RequireAuth(verifier, res), RequireRole(contracts.RoleUser, contracts.ErrCustomerRequired, res)
+	return func(next http.Handler) http.Handler { return auth(role(next)) }
+}

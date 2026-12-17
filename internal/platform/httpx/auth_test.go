@@ -131,3 +131,43 @@ func TestRequireRole(t *testing.T) {
 		})
 	}
 }
+
+func TestRequireCustomer(t *testing.T) {
+	t.Parallel()
+	res := NewResponder(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	verifier := verifierFunc(func(_ context.Context, token string) (contracts.Principal, error) {
+		switch token {
+		case "customer":
+			return contracts.Principal{UserID: uuid.New(), Role: contracts.RoleUser}, nil
+		case "admin":
+			return contracts.Principal{UserID: uuid.New(), Role: contracts.RoleAdmin}, nil
+		}
+		return contracts.Principal{}, contracts.ErrInvalidSession
+	})
+	for _, tt := range []struct {
+		auth string
+		want int
+		code string
+	}{
+		{"Bearer customer", http.StatusNoContent, ""},
+		{"Bearer admin", http.StatusForbidden, `"customer_required"`},
+		{"Bearer nope", http.StatusUnauthorized, `"invalid_session"`},
+		{"", http.StatusUnauthorized, `"unauthenticated"`},
+	} {
+		reached := false
+		h := RequireCustomer(verifier, res)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p, _ := PrincipalFrom(r.Context())
+			reached = p.Role == contracts.RoleUser
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		if tt.auth != "" {
+			req.Header.Set("Authorization", tt.auth)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tt.want || !strings.Contains(rec.Body.String(), tt.code) || reached != (tt.want == http.StatusNoContent) {
+			t.Errorf("%q: %d %s, reached %v", tt.auth, rec.Code, rec.Body, reached)
+		}
+	}
+}
