@@ -6341,9 +6341,10 @@ paths:
   /v1/statements:
     get:
       description: |-
-        The caller's transactions from one day to another (Lagos time, both included), oldest first, as a CSV file to download. Without from and to it covers this month up to today; a statement covers at most 366 days and 5,000 transactions.
+        The caller's transactions from one day to another (Lagos time, both included), oldest first, as a CSV or PDF file to download. Without from and to it covers this month up to today; a statement covers at most 366 days and 5,000 transactions.
         Columns: date, time, reference, type, status, description, category, source, destination, amount_kobo, amount_ngn, provider_reference, rule, failure_reason, journal_id. After the transactions come lines with type total: salary received, allocated to wallets, sent to beneficiaries, total allocated (only what succeeded), and transfers still waiting, which are not counted.
-        Every successful transaction is checked against the ledger journal that moved it before the file is made; a statement that disagrees with the ledger is never issued (500). Cells that would start with =, +, -, @ are prefixed with ' so spreadsheets don't run them. Only csv is available for now.
+        Every successful transaction is checked against the ledger journal that moved it before the file is made; a statement that disagrees with the ledger is never issued (500). Cells that would start with =, +, -, @ are prefixed with ' so spreadsheets don't run them.
+        format=pdf gives the same transactions and totals as an A4 landscape document: date, reference, type, description, wallet or beneficiary, status and amount in naira, with failed and reversed lines marked, then the totals.
       operationId: getStatement
       parameters:
       - description: First day, YYYY-MM-DD in Lagos time; the first of this month
@@ -6361,20 +6362,22 @@ paths:
         description: File format
         enum:
         - csv
+        - pdf
         in: query
         name: format
         type: string
       produces:
       - text/csv
+      - application/pdf
       - application/json
       responses:
         "200":
-          description: 'The statement, as CSV (Content-Disposition: attachment)'
+          description: 'The statement, as CSV or PDF (Content-Disposition: attachment)'
           schema:
             type: string
         "400":
           description: 'invalid_input: a bad date, to before from, more than 366 days,
-            or a format other than csv'
+            or a format other than csv or pdf'
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":

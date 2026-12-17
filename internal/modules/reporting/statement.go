@@ -19,6 +19,7 @@ import (
 // first, with the totals that reconcile with the ledger.
 type statement struct {
 	from, to time.Time
+	issued   time.Time
 	rows     []row
 	totals   totals
 }
@@ -30,7 +31,7 @@ type statement struct {
 func (s *Service) Statement(ctx context.Context, userID uuid.UUID, first, last *time.Time) (statement, error) {
 	now := s.now().In(lagos)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, lagos)
-	st := statement{from: today.AddDate(0, 0, 1-today.Day()), to: today.AddDate(0, 0, 1)}
+	st := statement{from: today.AddDate(0, 0, 1-today.Day()), to: today.AddDate(0, 0, 1), issued: now}
 	if first != nil {
 		st.from = first.In(lagos)
 	}
@@ -140,18 +141,7 @@ func (st statement) writeCSV(w io.Writer) error {
 		}
 	}
 	last := st.to.AddDate(0, 0, -1).Format(time.DateOnly)
-	t := st.totals
-	for _, total := range []struct {
-		status contracts.TransactionStatus
-		name   string
-		amount int64
-	}{
-		{contracts.TransactionSuccessful, "Salary received", t.received},
-		{contracts.TransactionSuccessful, "Allocated to wallets", t.toWallets},
-		{contracts.TransactionSuccessful, "Sent to beneficiaries", t.toBeneficiaries},
-		{contracts.TransactionSuccessful, "Total allocated", t.toWallets + t.toBeneficiaries},
-		{contracts.TransactionPending, fmt.Sprintf("Transfers waiting, not counted (%d)", t.pendingCount), t.pending},
-	} {
+	for _, total := range st.totalLines() {
 		if err := c.Write([]string{last, "", "", "total", string(total.status), total.name, "", "", "",
 			strconv.FormatInt(total.amount, 10), naira(total.amount), "", "", "", ""}); err != nil {
 			return err
@@ -161,10 +151,28 @@ func (st statement) writeCSV(w io.Writer) error {
 	return c.Error()
 }
 
-// filename names the statement's download.
-func (st statement) filename() string {
+// totalLine is one of the totals every statement format ends with.
+type totalLine struct {
+	status contracts.TransactionStatus
+	name   string
+	amount int64
+}
+
+func (st statement) totalLines() []totalLine {
+	t := st.totals
+	return []totalLine{
+		{contracts.TransactionSuccessful, "Salary received", t.received},
+		{contracts.TransactionSuccessful, "Allocated to wallets", t.toWallets},
+		{contracts.TransactionSuccessful, "Sent to beneficiaries", t.toBeneficiaries},
+		{contracts.TransactionSuccessful, "Total allocated", t.toWallets + t.toBeneficiaries},
+		{contracts.TransactionPending, fmt.Sprintf("Transfers waiting, not counted (%d)", t.pendingCount), t.pending},
+	}
+}
+
+// filename names the statement's download, with ext such as csv or pdf.
+func (st statement) filename(ext string) string {
 	return "paysplit-statement-" + st.from.Format(time.DateOnly) + "-to-" +
-		st.to.AddDate(0, 0, -1).Format(time.DateOnly) + ".csv"
+		st.to.AddDate(0, 0, -1).Format(time.DateOnly) + "." + ext
 }
 
 // text keeps a spreadsheet from running a cell as a formula: names and

@@ -327,12 +327,12 @@ Dates are in Lagos time. A background sender sends them every 15 minutes, 100 us
 
 #### Statements
 
-- `GET /v1/statements?from=YYYY-MM-DD&to=YYYY-MM-DD&format=csv` downloads your transactions for a period as a CSV file, oldest first. Days are in Lagos time and both are included; without them the statement covers this month up to today. A statement covers at most 366 days and 5,000 transactions (422 `statement_too_large` beyond that)
+- `GET /v1/statements?from=YYYY-MM-DD&to=YYYY-MM-DD&format=csv` downloads your transactions for a period as a CSV file (`format=pdf` for a PDF), oldest first. Days are in Lagos time and both are included; without them the statement covers this month up to today. A statement covers at most 366 days and 5,000 transactions (422 `statement_too_large` beyond that)
 - Columns: `date`, `time`, `reference`, `type`, `status`, `description`, `category`, `source`, `destination`, `amount_kobo`, `amount_ngn`, `provider_reference`, `rule`, `failure_reason`, `journal_id`. Failed and reversed transactions are listed with their reason
 - The last lines have type `total`: salary received, allocated to wallets, sent to beneficiaries and total allocated, counting only what succeeded, then transfers still waiting, which are not counted. For a calendar month these totals equal the dashboard's
 - Before the file is made, every successful line is matched to its own credit in the ledger journal it names; if any line disagrees with the ledger, no statement is issued (500)
 - Names and descriptions come from users, so a cell that a spreadsheet would run as a formula (starting with `=`, `+`, `-` or `@`) is prefixed with `'`
-- Only CSV is available for now
+- `format=pdf` gives the same statement as an A4 landscape PDF (`paysplit-statement-<from>-to-<to>.pdf`): date and time, full reference, type, description, wallet or beneficiary, status and amount in naira, with failed and reversed lines marked, then the same totals as the CSV. It passes the same ledger check, and the same statement always produces the same file
 
 #### Transaction Detail and Receipts
 
