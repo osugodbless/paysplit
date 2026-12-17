@@ -225,18 +225,20 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 //
 //	@Summary		Download a statement
 //	@ID				getStatement
-//	@Description	The caller's transactions from one day to another (Lagos time, both included), oldest first, as a CSV file to download. Without from and to it covers this month up to today; a statement covers at most 366 days and 5,000 transactions.
+//	@Description	The caller's transactions from one day to another (Lagos time, both included), oldest first, as a CSV or PDF file to download. Without from and to it covers this month up to today; a statement covers at most 366 days and 5,000 transactions.
 //	@Description	Columns: date, time, reference, type, status, description, category, source, destination, amount_kobo, amount_ngn, provider_reference, rule, failure_reason, journal_id. After the transactions come lines with type total: salary received, allocated to wallets, sent to beneficiaries, total allocated (only what succeeded), and transfers still waiting, which are not counted.
-//	@Description	Every successful transaction is checked against the ledger journal that moved it before the file is made; a statement that disagrees with the ledger is never issued (500). Cells that would start with =, +, -, @ are prefixed with ' so spreadsheets don't run them. Only csv is available for now.
+//	@Description	Every successful transaction is checked against the ledger journal that moved it before the file is made; a statement that disagrees with the ledger is never issued (500). Cells that would start with =, +, -, @ are prefixed with ' so spreadsheets don't run them.
+//	@Description	format=pdf gives the same transactions and totals as an A4 landscape document: date, reference, type, description, wallet or beneficiary, status and amount in naira, with failed and reversed lines marked, then the totals.
 //	@Tags			transactions
 //	@Produce		text/csv
+//	@Produce		application/pdf
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			from	query		string				false	"First day, YYYY-MM-DD in Lagos time; the first of this month when left out"	format(date)
 //	@Param			to		query		string				false	"Last day, YYYY-MM-DD in Lagos time; today when left out"						format(date)
-//	@Param			format	query		string				false	"File format"																	Enums(csv)	default(csv)
-//	@Success		200		{string}	string				"The statement, as CSV (Content-Disposition: attachment)"
-//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: a bad date, to before from, more than 366 days, or a format other than csv"
+//	@Param			format	query		string				false	"File format"																	Enums(csv, pdf)	default(csv)
+//	@Success		200		{string}	string				"The statement, as CSV or PDF (Content-Disposition: attachment)"
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: a bad date, to before from, more than 366 days, or a format other than csv or pdf"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"statement_too_large: more than 5,000 transactions"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
@@ -247,7 +249,10 @@ func (h *Handler) handleStatement(w http.ResponseWriter, r *http.Request) {
 	v := validator.NewValidator()
 	from, to := parseDay(v, q.Get("from"), "from", 0), parseDay(v, q.Get("to"), "to", 0)
 	format := q.Get("format")
-	v.Check(format == "" || format == "csv", "format", "format must be csv; other formats aren't available yet")
+	if format == "" {
+		format = "csv"
+	}
+	v.Check(format == "csv" || format == "pdf", "format", "format must be csv or pdf")
 	if !v.Valid() {
 		h.res.Error(w, r, v)
 		return
@@ -259,12 +264,16 @@ func (h *Handler) handleStatement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body bytes.Buffer
-	if err := st.writeCSV(&body); err != nil {
+	write, contentType := st.writeCSV, "text/csv; charset=utf-8"
+	if format == "pdf" {
+		write, contentType = st.writePDF, "application/pdf"
+	}
+	if err := write(&body); err != nil {
 		h.res.Error(w, r, fmt.Errorf("write statement: %w", err))
 		return
 	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+st.filename()+`"`)
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+st.filename(format)+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body.Bytes())

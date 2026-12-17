@@ -70,8 +70,8 @@ func TestStatement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.filename() != "paysplit-statement-2026-12-01-to-2026-12-13.csv" {
-		t.Errorf("default period %s", st.filename())
+	if st.filename("csv") != "paysplit-statement-2026-12-01-to-2026-12-13.csv" {
+		t.Errorf("default period %s", st.filename("csv"))
 	}
 	recs := csvOf(t, st)
 	if !slices.Equal(recs[0], csvHeader) || len(recs) != 1+5+5 {
@@ -185,8 +185,8 @@ func TestStatementPeriod(t *testing.T) {
 	}
 	for _, tt := range tests {
 		st, err := e.svc.Statement(t.Context(), u, tt.from, tt.to)
-		if tt.bad == "" && (err != nil || st.filename() != tt.file) {
-			t.Errorf("%s: %s, %v", tt.name, st.filename(), err)
+		if tt.bad == "" && (err != nil || st.filename("csv") != tt.file) {
+			t.Errorf("%s: %s, %v", tt.name, st.filename("csv"), err)
 		}
 		if tt.bad != "" && !errors.Is(err, contracts.ErrInvalidInput) {
 			t.Errorf("%s: %v", tt.name, err)
@@ -278,7 +278,7 @@ func TestHandleStatement(t *testing.T) {
 		errCode       string
 		field         string
 	}{
-		{"/v1/statements?format=pdf", "ada", http.StatusBadRequest, "invalid_input", "format"},
+		{"/v1/statements?format=xlsx", "ada", http.StatusBadRequest, "invalid_input", "format"},
 		{"/v1/statements?from=2026-02-30", "ada", http.StatusBadRequest, "invalid_input", "from"},
 		{"/v1/statements?from=2026-12-02&to=2026-12-01", "ada", http.StatusBadRequest, "invalid_input", "to"},
 		{"/v1/statements?from=2024-01-01&to=2026-12-01", "ada", http.StatusBadRequest, "invalid_input", "to"},
