@@ -257,3 +257,81 @@ func (h *Handler) handleGetSalary(w http.ResponseWriter, r *http.Request) {
 	}
 	h.res.Data(w, r, http.StatusOK, out)
 }
+
+// handleConfiguration godoc
+//
+//	@Summary		Get a customer's configuration
+//	@ID				adminGetUserConfiguration
+//	@Description	How a customer has set up their salary: wallets with balances (kobo), beneficiaries with only the last four digits of each account number, and every split rule they have had with its destination, method, value (kobo for fixed, basis points for percentage), priority and status (draft, active or paused).
+//	@Description	Deleted rules are listed after the live ones with deleted_at set; a rule whose wallet or beneficiary was deleted has a null destination name. Admin accounts and unknown ids are 404.
+//	@Tags			admin
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"User id"	format(uuid)
+//	@Success		200	{object}	httpx.Envelope[contracts.AdminUserConfiguration]
+//	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"admin_required"
+//	@Failure		404	{object}	httpx.ErrorEnvelope	"user_not_found"
+//	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/admin/users/{id}/configuration [get]
+func (h *Handler) handleConfiguration(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrUserNotFound)
+		return
+	}
+	out, err := h.service.Configuration(r.Context(), id)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}
+
+// handleSplits godoc
+//
+//	@Summary		List a customer's splits
+//	@ID				adminListUserSplits
+//	@Description	A customer's split runs, newest first: what triggered each, its status, the salary it split (base, kobo), where the money went and how many rules succeeded, are pending, failed or were skipped. Open a run's income_id under /v1/admin/salary-transactions/{id} to see each rule as it ran, with skip and failure reasons.
+//	@Description	Pass next_before as before for the next page. Admin accounts and unknown ids are 404.
+//	@Tags			admin
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string	true	"User id"								format(uuid)
+//	@Param			before	query		string	false	"next_before from the previous page"	format(uuid)
+//	@Param			limit	query		int		false	"Page size, 1 to 100"					default(20)	minimum(1)	maximum(100)
+//	@Success		200		{object}	httpx.Envelope[contracts.SplitRunListResponse]
+//	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
+//	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"admin_required"
+//	@Failure		404		{object}	httpx.ErrorEnvelope	"user_not_found"
+//	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Router			/v1/admin/users/{id}/splits [get]
+func (h *Handler) handleSplits(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.res.Error(w, r, contracts.ErrUserNotFound)
+		return
+	}
+	query := r.URL.Query()
+	v := validator.NewValidator()
+	before := parseID(v, query.Get("before"), "before", "before must be a split id from next_before")
+	limit := defaultPage
+	if raw := query.Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		v.Check(err == nil && n >= 1 && n <= maxPage, "limit", "limit must be a whole number from 1 to 100")
+		limit = n
+	}
+	if !v.Valid() {
+		h.res.Error(w, r, validator.NewValidatorError(v.Errors))
+		return
+	}
+	out, err := h.service.Splits(r.Context(), id, before, limit)
+	if err != nil {
+		h.res.Error(w, r, err)
+		return
+	}
+	h.res.Data(w, r, http.StatusOK, out)
+}
