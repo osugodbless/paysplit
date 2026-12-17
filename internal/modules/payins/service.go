@@ -32,6 +32,7 @@ type Service struct {
 	kyc         contracts.KYCDirectory
 	salaries    contracts.SalaryDirectory
 	rules       contracts.RuleReader
+	runs        contracts.SplitRunReader
 	charges     contracts.TestPayins
 	payments    contracts.PaymentProvider
 	auditor     contracts.Auditor
@@ -192,7 +193,31 @@ func truncate(s string) string {
 
 // Get returns a pay-in. One still waiting for its income is checked with
 // the provider first, so a declined charge shows as failed.
-func (s *Service) Get(ctx context.Context, id uuid.UUID) (contracts.PayinResponse, error) {
+// Get returns a pay-in with every rule its split ran, checking a
+// processing one with the provider first.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (contracts.PayinDetailResponse, error) {
+	out, err := s.current(ctx, id)
+	if err != nil {
+		return contracts.PayinDetailResponse{}, err
+	}
+	detail := contracts.PayinDetailResponse{PayinResponse: out, SplitItems: []contracts.SplitItemResponse{}}
+	if out.Income == nil {
+		return detail, nil
+	}
+	run, err := s.runs.RunForIncome(ctx, out.Income.ID)
+	if err != nil {
+		return contracts.PayinDetailResponse{}, fmt.Errorf("pay-in split: %w", err)
+	}
+	if run != nil {
+		detail.Split = &contracts.SplitRunSummary{ID: run.ID, IncomeID: run.IncomeID, Trigger: run.Trigger, Status: run.Status,
+			Base: run.Base, Available: run.Available, ToWallets: run.ToWallets, ToBeneficiaries: run.ToBeneficiaries,
+			Remainder: run.Remainder, Counts: run.Counts, CreatedAt: run.CreatedAt, UpdatedAt: run.UpdatedAt}
+		detail.SplitItems = run.Items
+	}
+	return detail, nil
+}
+
+func (s *Service) current(ctx context.Context, id uuid.UUID) (contracts.PayinResponse, error) {
 	p, err := s.store.get(ctx, id)
 	if err != nil {
 		return contracts.PayinResponse{}, err
@@ -233,6 +258,27 @@ func (s *Service) List(ctx context.Context, userID *uuid.UUID) (contracts.PayinL
 			return contracts.PayinListResponse{}, err
 		}
 		out.Payins = append(out.Payins, v)
+	}
+	var incomes []uuid.UUID
+	for _, p := range out.Payins {
+		if p.Income != nil {
+			incomes = append(incomes, p.Income.ID)
+		}
+	}
+	if len(incomes) == 0 {
+		return out, nil
+	}
+	runs, err := s.runs.RunsForIncomes(ctx, incomes)
+	if err != nil {
+		return contracts.PayinListResponse{}, fmt.Errorf("pay-in splits: %w", err)
+	}
+	for i, p := range out.Payins {
+		if p.Income == nil {
+			continue
+		}
+		if run, ok := runs[p.Income.ID]; ok {
+			out.Payins[i].Split = &run
+		}
 	}
 	return out, nil
 }
