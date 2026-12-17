@@ -11207,6 +11207,328 @@
           ]
         },
         {
+          "name": "Get a customer's configuration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/users/{{customerUserId}}/configuration",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "users",
+                "{{customerUserId}}",
+                "configuration"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "How a customer has set up their salary: wallets with balances (kobo), beneficiaries with only the last four digits of each account number, and every split rule they have had with its destination, method, value (kobo for fixed, basis points for percentage), priority and status (draft, active or paused).\nDeleted rules are listed after the live ones with deleted_at set; a rule whose wallet or beneficiary was deleted has a null destination name. Admin accounts and unknown ids are 404. Uses {{customerUserId}} from List and search customers."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 404, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 configuration",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/users/{{customerUserId}}/configuration",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{customerUserId}}",
+                    "configuration"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"customer\": {\n      \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60\",\n      \"first_name\": \"Ada\",\n      \"last_name\": \"Lovelace\",\n      \"email\": \"ada@example.com\"\n    },\n    \"wallets\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71\",\n        \"name\": \"Rent\",\n        \"category\": \"rent\",\n        \"target_amount\": 50000000,\n        \"description\": \"Saving for January rent\",\n        \"balance\": 12500000,\n        \"created_at\": \"2026-12-12T09:00:00Z\",\n        \"updated_at\": \"2026-12-12T09:00:00Z\"\n      }\n    ],\n    \"beneficiaries\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n        \"name\": \"Mum\",\n        \"category\": \"family\",\n        \"bank_code\": \"058\",\n        \"bank_name\": \"Guaranty Trust Bank\",\n        \"account_number\": \"******6789\",\n        \"account_name\": \"ADA LOVELACE\",\n        \"narration\": \"Monthly upkeep\",\n        \"created_at\": \"2026-12-12T09:00:00Z\",\n        \"updated_at\": \"2026-12-12T09:00:00Z\"\n      }\n    ],\n    \"rules\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80\",\n        \"name\": \"Rent\",\n        \"destination\": {\n          \"type\": \"wallet\",\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e71\",\n          \"name\": \"Rent\"\n        },\n        \"method\": \"percentage\",\n        \"amount\": null,\n        \"basis_points\": 3000,\n        \"priority\": 1,\n        \"status\": \"active\",\n        \"created_at\": \"2026-12-12T09:00:00Z\",\n        \"updated_at\": \"2026-12-12T09:00:00Z\",\n        \"deleted_at\": null\n      },\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e82\",\n        \"name\": \"Mum\",\n        \"destination\": {\n          \"type\": \"beneficiary\",\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea1\",\n          \"name\": \"Mum\"\n        },\n        \"method\": \"fixed\",\n        \"amount\": 2000000,\n        \"basis_points\": null,\n        \"priority\": 2,\n        \"status\": \"paused\",\n        \"created_at\": \"2026-12-12T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T08:00:00Z\",\n        \"deleted_at\": null\n      },\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e81\",\n        \"name\": \"Car\",\n        \"destination\": {\n          \"type\": \"wallet\",\n          \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e72\",\n          \"name\": null\n        },\n        \"method\": \"fixed\",\n        \"amount\": 40000000,\n        \"basis_points\": null,\n        \"priority\": 3,\n        \"status\": \"paused\",\n        \"created_at\": \"2026-12-12T09:00:00Z\",\n        \"updated_at\": \"2026-12-13T10:00:00Z\",\n        \"deleted_at\": \"2026-12-13T10:00:00Z\"\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "404 user_not_found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/users/{{customerUserId}}/configuration",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{customerUserId}}",
+                    "configuration"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"user_not_found\",\n    \"message\": \"user not found\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "List a customer's splits",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/users/{{customerUserId}}/splits?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "users",
+                "{{customerUserId}}",
+                "splits"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Page size, 1 to 100"
+                },
+                {
+                  "key": "before",
+                  "value": "",
+                  "description": "next_before from the previous page",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "A customer's split runs, newest first: what triggered each, its status, the salary it split (base, kobo), where the money went and how many rules succeeded, are pending, failed or were skipped. Open a run's income_id under /v1/admin/salary-transactions/{id} to see each rule as it ran, with skip and failure reasons.\nPass next_before as before for the next page. Admin accounts and unknown ids are 404. The first run's income id is saved to {{salaryTransactionId}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 400, 401, 403, 404, 500, 503]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200 && pm.response.json().data.runs.length > 0) {",
+                  "  pm.collectionVariables.set('salaryTransactionId', pm.response.json().data.runs[0].income_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 a page",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/users/{{customerUserId}}/splits?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{customerUserId}}",
+                    "splits"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Page size, 1 to 100"
+                    },
+                    {
+                      "key": "before",
+                      "value": "",
+                      "description": "next_before from the previous page",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f00\",\n        \"income_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ea0\",\n        \"trigger\": \"automatic\",\n        \"status\": \"pending\",\n        \"base\": 50000000,\n        \"available\": 50000000,\n        \"to_wallets\": 15000000,\n        \"to_beneficiaries\": 2000000,\n        \"remainder\": 33000000,\n        \"counts\": {\n          \"successful\": 1,\n          \"pending\": 1,\n          \"failed\": 0,\n          \"skipped\": 1\n        },\n        \"created_at\": \"2026-12-12T09:00:07Z\",\n        \"updated_at\": \"2026-12-12T09:00:07Z\"\n      }\n    ],\n    \"next_before\": null\n  }\n}"
+            },
+            {
+              "name": "400 invalid_input",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/users/{{customerUserId}}/splits?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{customerUserId}}",
+                    "splits"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Page size, 1 to 100"
+                    },
+                    {
+                      "key": "before",
+                      "value": "",
+                      "description": "next_before from the previous page",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"invalid_input\",\n    \"message\": \"one or more fields are invalid\",\n    \"fields\": {\n      \"limit\": \"limit must be a whole number from 1 to 100\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Review a user for a test pay-in",
           "request": {
             "method": "GET",

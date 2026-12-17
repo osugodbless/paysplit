@@ -132,6 +132,33 @@ func (s *store) list(ctx context.Context, userID uuid.UUID) ([]rule, error) {
 	return out, nil
 }
 
+// all returns every rule the user has had with when it was deleted: live
+// ones in execution order, then deleted ones, newest deletion first.
+func (s *store) all(ctx context.Context, userID uuid.UUID) ([]deletedRule, error) {
+	rows, err := database.FromContext(ctx, s.db).Query(ctx, `
+		SELECT `+ruleColumns+`, deleted_at FROM rules.split_rules
+		 WHERE user_id = $1
+		 ORDER BY deleted_at DESC NULLS FIRST, priority, created_at, id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("all rules: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (deletedRule, error) {
+		var r deletedRule
+		err := row.Scan(&r.ID, &r.UserID, &r.Name, &r.DestinationType, &r.DestinationID, &r.Method, &r.Amount,
+			&r.BasisPoints, &r.Priority, &r.Status, &r.CreatedAt, &r.UpdatedAt, &r.DeletedAt)
+		return r, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("all rules: %w", err)
+	}
+	return out, nil
+}
+
+type deletedRule struct {
+	rule
+	DeletedAt *time.Time
+}
+
 // active returns the user's live active rules in execution order.
 func (s *store) active(ctx context.Context, userID uuid.UUID) ([]rule, error) {
 	rs, err := s.list(ctx, userID)

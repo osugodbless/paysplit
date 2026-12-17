@@ -23,6 +23,9 @@ type Service struct {
 	payins    contracts.PayinEligibilities
 	incomes   contracts.SalaryIncomeDirectory
 	runs      contracts.SplitRunReader
+	wallets   contracts.WalletLister
+	payees    contracts.BeneficiaryLister
+	rules     contracts.RuleHistory
 }
 
 func (s *Service) Stats(ctx context.Context) (contracts.AdminStatsResponse, error) {

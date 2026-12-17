@@ -45,6 +45,11 @@ func (f *incomes) Income(_ context.Context, id uuid.UUID) (contracts.IncomeRecor
 type runs struct {
 	byIncome map[uuid.UUID]contracts.SplitRunResponse
 	batches  int
+
+	history       contracts.SplitRunListResponse
+	historyOf     uuid.UUID
+	historyBefore *uuid.UUID
+	historyLimit  int
 }
 
 func (f *runs) RunsForIncomes(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]contracts.SplitRunSummary, error) {
@@ -56,6 +61,11 @@ func (f *runs) RunsForIncomes(_ context.Context, ids []uuid.UUID) (map[uuid.UUID
 		}
 	}
 	return out, nil
+}
+
+func (f *runs) History(_ context.Context, userID uuid.UUID, before *uuid.UUID, limit int) (contracts.SplitRunListResponse, error) {
+	f.historyOf, f.historyBefore, f.historyLimit = userID, before, limit
+	return f.history, nil
 }
 
 func (f *runs) RunForIncome(_ context.Context, id uuid.UUID) (*contracts.SplitRunResponse, error) {

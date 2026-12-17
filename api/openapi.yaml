@@ -78,6 +78,56 @@ definitions:
         example: "2026-12-12T09:00:00Z"
         type: string
     type: object
+  contracts.AdminRuleResponse:
+    properties:
+      amount:
+        description: Kobo; null for percentage rules.
+        example: 5000000
+        type: integer
+        x-nullable: true
+      basis_points:
+        description: Basis points (2500 is 25%); null for fixed rules.
+        example: 2500
+        type: integer
+        x-nullable: true
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      deleted_at:
+        description: When the customer deleted it; null while it exists.
+        example: "2026-12-13T10:00:00Z"
+        type: string
+        x-nullable: true
+      destination:
+        $ref: '#/definitions/contracts.RuleDestination'
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80
+        type: string
+      method:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleMethod'
+        enum:
+        - fixed
+        - percentage
+        example: percentage
+      name:
+        example: Rent
+        type: string
+      priority:
+        example: 1
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.RuleStatus'
+        enum:
+        - draft
+        - active
+        - paused
+        example: draft
+      updated_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+    type: object
   contracts.AdminSalaryTransaction:
     properties:
       amount:
@@ -187,6 +237,30 @@ definitions:
         description: Customers who passed identity verification.
         example: 85
         type: integer
+    type: object
+  contracts.AdminUserConfiguration:
+    properties:
+      beneficiaries:
+        description: |-
+          Oldest first. Only the last four digits of an account number are
+          shown.
+        items:
+          $ref: '#/definitions/contracts.BeneficiaryResponse'
+        type: array
+      customer:
+        $ref: '#/definitions/contracts.AdminCustomerRef'
+      rules:
+        description: |-
+          Live rules in execution order, then deleted ones, most recently
+          deleted first.
+        items:
+          $ref: '#/definitions/contracts.AdminRuleResponse'
+        type: array
+      wallets:
+        description: Oldest first, with ledger balances.
+        items:
+          $ref: '#/definitions/contracts.WalletResponse'
+        type: array
     type: object
   contracts.AdminUserDetail:
     properties:
@@ -2610,6 +2684,11 @@ definitions:
       data:
         $ref: '#/definitions/contracts.AdminStatsResponse'
     type: object
+  httpx.Envelope-contracts_AdminUserConfiguration:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.AdminUserConfiguration'
+    type: object
   httpx.Envelope-contracts_AdminUserDetail:
     properties:
       data:
@@ -3848,6 +3927,51 @@ paths:
       summary: Show a user's account closure
       tags:
       - admin
+  /v1/admin/users/{id}/configuration:
+    get:
+      description: |-
+        How a customer has set up their salary: wallets with balances (kobo), beneficiaries with only the last four digits of each account number, and every split rule they have had with its destination, method, value (kobo for fixed, basis points for percentage), priority and status (draft, active or paused).
+        Deleted rules are listed after the live ones with deleted_at set; a rule whose wallet or beneficiary was deleted has a null destination name. Admin accounts and unknown ids are 404.
+      operationId: adminGetUserConfiguration
+      parameters:
+      - description: User id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_AdminUserConfiguration'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get a customer's configuration
+      tags:
+      - admin
   /v1/admin/users/{id}/payin-eligibility:
     get:
       description: |-
@@ -3959,6 +4083,67 @@ paths:
       security:
       - BearerAuth: []
       summary: Reopen a user's account
+      tags:
+      - admin
+  /v1/admin/users/{id}/splits:
+    get:
+      description: |-
+        A customer's split runs, newest first: what triggered each, its status, the salary it split (base, kobo), where the money went and how many rules succeeded, are pending, failed or were skipped. Open a run's income_id under /v1/admin/salary-transactions/{id} to see each rule as it ran, with skip and failure reasons.
+        Pass next_before as before for the next page. Admin accounts and unknown ids are 404.
+      operationId: adminListUserSplits
+      parameters:
+      - description: User id
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: next_before from the previous page
+        format: uuid
+        in: query
+        name: before
+        type: string
+      - default: 20
+        description: Page size, 1 to 100
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_SplitRunListResponse'
+        "400":
+          description: invalid_input (see fields)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "404":
+          description: user_not_found
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List a customer's splits
       tags:
       - admin
   /v1/auth/login:

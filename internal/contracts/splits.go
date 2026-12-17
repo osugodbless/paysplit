@@ -208,4 +208,6 @@ type SplitRunReader interface {
 	RunsForIncomes(ctx context.Context, incomeIDs []uuid.UUID) (map[uuid.UUID]SplitRunSummary, error)
 	// RunForIncome returns the income's run with its items, or nil.
 	RunForIncome(ctx context.Context, incomeID uuid.UUID) (*SplitRunResponse, error)
+	// History returns a page of the user's runs, newest first.
+	History(ctx context.Context, userID uuid.UUID, before *uuid.UUID, limit int) (SplitRunListResponse, error)
 }

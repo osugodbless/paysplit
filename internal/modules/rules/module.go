@@ -72,3 +72,6 @@ func (m *Module) RegisterRoutes(mux httpx.Routes) {
 
 // ClosureListener pauses the user's active rules when the account closes.
 func (m *Module) ClosureListener() contracts.ClosureListener { return m.service }
+
+// History gives admin views every rule a user has had.
+func (m *Module) History() contracts.RuleHistory { return m.service }

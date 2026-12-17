@@ -355,6 +355,11 @@ Dates are in Lagos time. A background sender sends them every 15 minutes, 100 us
 - `GET /v1/admin/users` lists customers newest first. `search` matches the email, first name, last name or full name, ignoring case; pass `next_before` back as `before` for the next page (`limit` 1 to 100, default 20). Each customer shows `verified` and `payin`: whether they can receive a test pay-in and, if not, why (`payin_kyc_required` or `payin_no_salary_account`), decided by the same rule the pay-in uses
 - `GET /v1/admin/users/{id}` shows one customer: profile with the phone masked, verification status and limits, salary account, pay-in eligibility and when the account was closed. Admin accounts are `404`
 
+#### Customer configuration and splits
+
+- `GET /v1/admin/users/{id}/configuration` shows how a customer has set up their salary: wallets with balances, beneficiaries with only the last four digits of each account number, and every split rule they have had with its destination, method, value, priority and status. Deleted rules come after the live ones with `deleted_at` set; a rule whose wallet or beneficiary is gone has a null destination name
+- `GET /v1/admin/users/{id}/splits` pages the customer's split runs, newest first, with where the money went and how many rules succeeded, are pending, failed or were skipped (`before`, `limit` 1 to 100). Open a run's `income_id` under `/v1/admin/salary-transactions/{id}` for each rule as it ran, with skip and failure reasons
+
 #### Salary transactions
 
 - `GET /v1/admin/salary-transactions` lists every confirmed salary receipt, newest first, with its customer, amount (kobo), reference, paid and recorded times, and a summary of the split that took it (`split` is null while unsplit). Filter by `user_id`, the day paid (`from` and `to`, Lagos time, both inclusive), split `status` (`unsplit` or `split`), or `search` part of the reference; page with `before` and `limit`
