@@ -1847,6 +1847,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -1884,6 +1890,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -1945,6 +1957,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2425,6 +2443,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error (the payment provider failed)",
                         "schema": {
@@ -2465,6 +2489,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2527,6 +2557,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2605,6 +2641,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -2659,6 +2701,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2741,6 +2789,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "404": {
                         "description": "beneficiary_not_found",
                         "schema": {
@@ -2792,6 +2846,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2878,6 +2938,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "404": {
                         "description": "beneficiary_not_found",
                         "schema": {
@@ -2956,6 +3022,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3045,6 +3117,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "409": {
                         "description": "identity_in_use or kyc_transition_not_allowed (already verified)",
                         "schema": {
@@ -3119,6 +3197,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -3159,6 +3243,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3221,6 +3311,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3299,7 +3395,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden (an admin session)",
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3367,7 +3463,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden (an admin session)",
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3446,6 +3542,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -3486,6 +3588,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3552,6 +3660,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "422": {
                         "description": "notification_mandatory: a mandatory notice can't be switched off",
                         "schema": {
@@ -3595,6 +3709,12 @@
                     },
                     "401": {
                         "description": "unauthenticated or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3646,6 +3766,12 @@
                     },
                     "401": {
                         "description": "unauthenticated or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3746,6 +3872,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -3804,6 +3936,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3903,6 +4041,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "404": {
                         "description": "wallet_not_found or beneficiary_not_found",
                         "schema": {
@@ -3973,6 +4117,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "415": {
                         "description": "unsupported_media_type",
                         "schema": {
@@ -4033,6 +4183,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "404": {
                         "description": "rule_not_found",
                         "schema": {
@@ -4081,6 +4237,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4146,7 +4308,7 @@
                         }
                     },
                     "403": {
-                        "description": "kyc_required",
+                        "description": "kyc_required, or customer_required for an admin session",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4219,6 +4381,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4307,6 +4475,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "404": {
                         "description": "rule_not_found",
                         "schema": {
@@ -4374,7 +4548,7 @@
                         }
                     },
                     "403": {
-                        "description": "kyc_required",
+                        "description": "kyc_required, or customer_required for an admin session",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4441,6 +4615,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -4484,7 +4664,7 @@
                         }
                     },
                     "403": {
-                        "description": "kyc_required",
+                        "description": "kyc_required, or customer_required for an admin session",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4575,6 +4755,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -4620,7 +4806,7 @@
                         }
                     },
                     "403": {
-                        "description": "kyc_required",
+                        "description": "kyc_required, or customer_required for an admin session",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4701,7 +4887,7 @@
                         }
                     },
                     "403": {
-                        "description": "kyc_required",
+                        "description": "kyc_required, or customer_required for an admin session",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4780,6 +4966,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4865,6 +5057,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -4994,6 +5192,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -5044,6 +5248,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -5108,6 +5318,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "404": {
                         "description": "transaction_not_found: not the caller's, or no such transaction",
                         "schema": {
@@ -5160,6 +5376,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -5226,6 +5448,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "409": {
                         "description": "wallet_name_taken",
                         "schema": {
@@ -5288,6 +5516,12 @@
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
                     },
+                    "403": {
+                        "description": "customer_required (an admin session)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
                     "500": {
                         "description": "internal_error",
                         "schema": {
@@ -5332,6 +5566,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -5387,6 +5627,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -5469,6 +5715,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -5563,6 +5815,12 @@
                     },
                     "401": {
                         "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "customer_required (an admin session)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
