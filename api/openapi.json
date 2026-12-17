@@ -1419,6 +1419,72 @@
                 }
             }
         },
+        "/v1/admin/users/{id}/configuration": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How a customer has set up their salary: wallets with balances (kobo), beneficiaries with only the last four digits of each account number, and every split rule they have had with its destination, method, value (kobo for fixed, basis points for percentage), priority and status (draft, active or paused).\nDeleted rules are listed after the live ones with deleted_at set; a rule whose wallet or beneficiary was deleted has a null destination name. Admin accounts and unknown ids are 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get a customer's configuration",
+                "operationId": "adminGetUserConfiguration",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_AdminUserConfiguration"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/users/{id}/payin-eligibility": {
             "get": {
                 "security": [
@@ -1565,6 +1631,94 @@
                     },
                     "429": {
                         "description": "too_many_password_attempts",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/users/{id}/splits": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A customer's split runs, newest first: what triggered each, its status, the salary it split (base, kobo), where the money went and how many rules succeeded, are pending, failed or were skipped. Open a run's income_id under /v1/admin/salary-transactions/{id} to see each rule as it ran, with skip and failure reasons.\nPass next_before as before for the next page. Admin accounts and unknown ids are 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List a customer's splits",
+                "operationId": "adminListUserSplits",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "next_before from the previous page",
+                        "name": "before",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_SplitRunListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_input (see fields)",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "404": {
+                        "description": "user_not_found",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -5609,6 +5763,77 @@
                 }
             }
         },
+        "contracts.AdminRuleResponse": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "description": "Kobo; null for percentage rules.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 5000000
+                },
+                "basis_points": {
+                    "description": "Basis points (2500 is 25%); null for fixed rules.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "example": 2500
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                },
+                "deleted_at": {
+                    "description": "When the customer deleted it; null while it exists.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-13T10:00:00Z"
+                },
+                "destination": {
+                    "$ref": "#/definitions/contracts.RuleDestination"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e80"
+                },
+                "method": {
+                    "enum": [
+                        "fixed",
+                        "percentage"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleMethod"
+                        }
+                    ],
+                    "example": "percentage"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Rent"
+                },
+                "priority": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "status": {
+                    "enum": [
+                        "draft",
+                        "active",
+                        "paused"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contracts.RuleStatus"
+                        }
+                    ],
+                    "example": "draft"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-12-12T09:00:00Z"
+                }
+            }
+        },
         "contracts.AdminSalaryTransaction": {
             "type": "object",
             "properties": {
@@ -5757,6 +5982,35 @@
                     "description": "Customers who passed identity verification.",
                     "type": "integer",
                     "example": 85
+                }
+            }
+        },
+        "contracts.AdminUserConfiguration": {
+            "type": "object",
+            "properties": {
+                "beneficiaries": {
+                    "description": "Oldest first. Only the last four digits of an account number are\nshown.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.BeneficiaryResponse"
+                    }
+                },
+                "customer": {
+                    "$ref": "#/definitions/contracts.AdminCustomerRef"
+                },
+                "rules": {
+                    "description": "Live rules in execution order, then deleted ones, most recently\ndeleted first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.AdminRuleResponse"
+                    }
+                },
+                "wallets": {
+                    "description": "Oldest first, with ledger balances.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.WalletResponse"
+                    }
                 }
             }
         },
@@ -9018,6 +9272,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.AdminStatsResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_AdminUserConfiguration": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.AdminUserConfiguration"
                 }
             }
         },
