@@ -187,7 +187,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	testPayins := payins.New(payins.Deps{
 		DB: pool, UoW: uow, Profiles: accounts.Profiles(), Eligibility: verification.Eligibility(),
 		Salary: salaries.Accounts(), KYC: verification.Directory(), Salaries: salaries.Directory(),
-		Rules: splitRules.Reader(), Charges: charges, Payments: payments,
+		Rules: splitRules.Reader(), Runs: splitRuns.Runs(), Charges: charges, Payments: payments,
 		Idempotency: keys.Middleware(), Auditor: auditor, Clock: clk, IDs: ids,
 		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})

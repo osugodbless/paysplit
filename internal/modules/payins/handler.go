@@ -92,6 +92,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 //	@Summary		List test salary pay-ins
 //	@ID				listAdminPayins
 //	@Description	The newest 50 pay-ins, from every admin, newest first; user_id narrows them to one user. Each is processing, confirmed (with its income) or failed (with a reason), as recorded; open one to check a processing pay-in with Paystack.
+//	@Description	split summarizes the run the income started: its status (pending while a beneficiary transfer is unconfirmed), the salary it split, what went to wallets and beneficiaries, the remainder left in the salary account and how many rules succeeded, are pending, failed or were skipped. Open the pay-in for each rule.
 //	@Tags			admin
 //	@Produce		json
 //	@Security		BearerAuth
@@ -125,12 +126,13 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 //
 //	@Summary		Get a test salary pay-in
 //	@ID				getAdminPayin
-//	@Description	One pay-in and what came of it. status is confirmed only once the salary account has recorded the income, which is returned with its ledger journal. A pay-in still processing is checked with Paystack first, so a declined charge shows as failed. split is null until split runs exist for the income.
+//	@Description	One pay-in and what came of it. status is confirmed only once the salary account has recorded the income, which is returned with its ledger journal. A pay-in still processing is checked with Paystack first, so a declined charge shows as failed.
+//	@Description	split is the run the income started, null until it is split: its status (pending while a beneficiary transfer is unconfirmed, never successful before Paystack confirms it), the salary it split (base, kobo), what went to wallets and beneficiaries, and the remainder left in the salary account. split_items lists every rule as it ran: requested, available and actual kobo, and its status with the skip or failure reason.
 //	@Tags			admin
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			id	path		string	true	"Pay-in id"	format(uuid)
-//	@Success		200	{object}	httpx.Envelope[contracts.PayinResponse]
+//	@Success		200	{object}	httpx.Envelope[contracts.PayinDetailResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		403	{object}	httpx.ErrorEnvelope	"admin_required"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"payin_not_found"

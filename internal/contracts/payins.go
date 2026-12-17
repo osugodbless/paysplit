@@ -66,12 +66,6 @@ type PayinCheck struct {
 	Block *PayinBlock `json:"block" extensions:"x-nullable"`
 }
 
-// PayinSplit is the split a confirmed pay-in started.
-type PayinSplit struct {
-	ID     uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ed0"`
-	Status string    `json:"status" example:"successful"`
-}
-
 type PayinResponse struct {
 	ID     uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0"`
 	UserID uuid.UUID `json:"user_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60"`
@@ -89,8 +83,19 @@ type PayinResponse struct {
 	UpdatedAt   time.Time `json:"updated_at" example:"2026-12-12T09:00:04Z"`
 	// The recorded income; null until confirmed.
 	Income *SalaryIncome `json:"income" extensions:"x-nullable"`
-	// The split the income started; null until split runs exist for it.
-	Split *PayinSplit `json:"split" extensions:"x-nullable"`
+	// The split the income started: its status (pending while a transfer
+	// is unconfirmed), where the money went and the remainder left in the
+	// salary account. Null until the income is split.
+	Split *SplitRunSummary `json:"split" extensions:"x-nullable"`
+}
+
+// PayinDetailResponse is a pay-in with every rule its split ran.
+type PayinDetailResponse struct {
+	PayinResponse
+	// In the order they ran, as they were then: what each asked for, what
+	// was left for it and what it got, with its status and the reason it was
+	// skipped or failed. Empty until split.
+	SplitItems []SplitItemResponse `json:"split_items"`
 }
 
 type PayinListResponse struct {

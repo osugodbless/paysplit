@@ -1140,6 +1140,69 @@ definitions:
         - closed
         example: active
     type: object
+  contracts.PayinDetailResponse:
+    properties:
+      amount:
+        description: 'Kobo: 50000000 is ₦500,000.00.'
+        example: 50000000
+        type: integer
+      created_at:
+        example: "2026-12-12T09:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0
+        type: string
+      income:
+        allOf:
+        - $ref: '#/definitions/contracts.SalaryIncome'
+        description: The recorded income; null until confirmed.
+        x-nullable: true
+      initiated_by:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e50
+        type: string
+      provider_status:
+        description: The provider's last answer to the charge, such as success.
+        example: success
+        type: string
+      reason:
+        description: Why it failed; empty otherwise.
+        example: ""
+        type: string
+      reference:
+        description: The provider reference; the income and its journal carry it too.
+        example: payin-0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5eb0
+        type: string
+      split:
+        allOf:
+        - $ref: '#/definitions/contracts.SplitRunSummary'
+        description: |-
+          The split the income started: its status (pending while a transfer
+          is unconfirmed), where the money went and the remainder left in the
+          salary account. Null until the income is split.
+        x-nullable: true
+      split_items:
+        description: |-
+          In the order they ran, as they were then: what each asked for, what
+          was left for it and what it got, with its status and the reason it was
+          skipped or failed. Empty until split.
+        items:
+          $ref: '#/definitions/contracts.SplitItemResponse'
+        type: array
+      status:
+        allOf:
+        - $ref: '#/definitions/contracts.PayinStatus'
+        enum:
+        - processing
+        - confirmed
+        - failed
+        example: confirmed
+      updated_at:
+        example: "2026-12-12T09:00:04Z"
+        type: string
+      user_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
+        type: string
+    type: object
   contracts.PayinEligibilityResponse:
     properties:
       active_rules:
@@ -1206,9 +1269,11 @@ definitions:
         type: string
       split:
         allOf:
-        - $ref: '#/definitions/contracts.PayinSplit'
-        description: The split the income started; null until split runs exist for
-          it.
+        - $ref: '#/definitions/contracts.SplitRunSummary'
+        description: |-
+          The split the income started: its status (pending while a transfer
+          is unconfirmed), where the money went and the remainder left in the
+          salary account. Null until the income is split.
         x-nullable: true
       status:
         allOf:
@@ -1223,15 +1288,6 @@ definitions:
         type: string
       user_id:
         example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e60
-        type: string
-    type: object
-  contracts.PayinSplit:
-    properties:
-      id:
-        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5ed0
-        type: string
-      status:
-        example: successful
         type: string
     type: object
   contracts.PayinStatus:
@@ -2764,6 +2820,11 @@ definitions:
       data:
         $ref: '#/definitions/contracts.NotificationPreferencesResponse'
     type: object
+  httpx.Envelope-contracts_PayinDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.PayinDetailResponse'
+    type: object
   httpx.Envelope-contracts_PayinEligibilityResponse:
     properties:
       data:
@@ -3363,10 +3424,9 @@ paths:
       - admin
   /v1/admin/payins:
     get:
-      description: The newest 50 pay-ins, from every admin, newest first; user_id
-        narrows them to one user. Each is processing, confirmed (with its income)
-        or failed (with a reason), as recorded; open one to check a processing pay-in
-        with Paystack.
+      description: |-
+        The newest 50 pay-ins, from every admin, newest first; user_id narrows them to one user. Each is processing, confirmed (with its income) or failed (with a reason), as recorded; open one to check a processing pay-in with Paystack.
+        split summarizes the run the income started: its status (pending while a beneficiary transfer is unconfirmed), the salary it split, what went to wallets and beneficiaries, the remainder left in the salary account and how many rules succeeded, are pending, failed or were skipped. Open the pay-in for each rule.
       operationId: listAdminPayins
       parameters:
       - description: Only this user's pay-ins
@@ -3476,10 +3536,9 @@ paths:
       - admin
   /v1/admin/payins/{id}:
     get:
-      description: One pay-in and what came of it. status is confirmed only once the
-        salary account has recorded the income, which is returned with its ledger
-        journal. A pay-in still processing is checked with Paystack first, so a declined
-        charge shows as failed. split is null until split runs exist for the income.
+      description: |-
+        One pay-in and what came of it. status is confirmed only once the salary account has recorded the income, which is returned with its ledger journal. A pay-in still processing is checked with Paystack first, so a declined charge shows as failed.
+        split is the run the income started, null until it is split: its status (pending while a beneficiary transfer is unconfirmed, never successful before Paystack confirms it), the salary it split (base, kobo), what went to wallets and beneficiaries, and the remainder left in the salary account. split_items lists every rule as it ran: requested, available and actual kobo, and its status with the skip or failure reason.
       operationId: getAdminPayin
       parameters:
       - description: Pay-in id
@@ -3494,7 +3553,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/httpx.Envelope-contracts_PayinResponse'
+            $ref: '#/definitions/httpx.Envelope-contracts_PayinDetailResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
           schema:

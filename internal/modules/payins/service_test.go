@@ -160,6 +160,7 @@ type env struct {
 	service  *Service
 	admin    uuid.UUID
 	rule     contracts.RuleResponse
+	runs     *runs
 }
 
 func newEnv(t *testing.T) *env {
@@ -171,9 +172,10 @@ func newEnv(t *testing.T) *env {
 	name := "Rent"
 	e.rule = contracts.RuleResponse{ID: uuid.Must(uuid.NewV7()), Name: "Rent", Method: contracts.RulePercentage, Priority: 1,
 		Status: contracts.RuleActive, Destination: contracts.RuleDestination{Type: contracts.RuleToWallet, ID: uuid.Must(uuid.NewV7()), Name: &name}}
+	e.runs = &runs{byIncome: map[uuid.UUID]contracts.SplitRunResponse{}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := New(Deps{DB: pool, UoW: database.NewUnitOfWork(pool), Profiles: e.people, Eligibility: e.people, Salary: e.salary, KYC: e.people, Salaries: e.salary,
-		Rules: rules{[]contracts.RuleResponse{e.rule}}, Charges: e.provider, Payments: e.provider, Idempotency: keys{},
+		Rules: rules{[]contracts.RuleResponse{e.rule}}, Runs: e.runs, Charges: e.provider, Payments: e.provider, Idempotency: keys{},
 		Auditor: e.auditor, Clock: e.clock, IDs: uuid.NewV7, Verifier: verifier{}, Responder: httpx.NewResponder(log), Log: log})
 	e.service = m.service
 	e.mux = http.NewServeMux()

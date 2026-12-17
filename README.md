@@ -386,7 +386,8 @@ curl localhost:8080/v1/admin/payins/<payin_id> -H 'Authorization: Bearer <admin_
 - The pay-in is a Paystack test bank charge for the user's Paystack customer, the owner of their salary account. Amount is kobo, ₦100.00 to ₦10,000,000.00.
 - It starts `processing`. It becomes `confirmed` only after Paystack's `charge.success` reaches `POST /v1/webhooks/paystack`, the payment is verified with Paystack and the salary account records the income, the same path as a real salary. The webhook URL set on the Paystack dashboard must reach this server.
 - A charge Paystack refuses or declines is `failed`, with a reason. Opening a `processing` pay-in checks it with Paystack first.
-- `split` is `null` until split runs exist for the income.
+- Once confirmed, `split` shows the run the income started: its status, the salary it split (`base`), what went to wallets and beneficiaries, the `remainder` left in the salary account, and how many rules succeeded, are pending, failed or were skipped. It is `null` until the income is split. The run stays `pending` while a beneficiary transfer is unconfirmed, and is never `successful` before Paystack confirms it.
+- `GET /v1/admin/payins/{id}` also returns `split_items`: every rule in the order it ran, with what it asked for (`requested`), what was left for it (`available`), what it got (`actual`), its status, and the skip or failure reason.
 - Every pay-in is audited (`payin.initiated`, then `salary.received` once confirmed). At most 10 starts a minute per IP.
 
 ### Idempotency
