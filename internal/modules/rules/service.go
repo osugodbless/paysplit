@@ -215,6 +215,27 @@ func response(r rule, destName *string) contracts.RuleResponse {
 
 func (s *Service) now() time.Time { return s.clock.Now().UTC().Truncate(time.Microsecond) }
 
+// AllRules implements contracts.RuleHistory.
+func (s *Service) AllRules(ctx context.Context, userID uuid.UUID) ([]contracts.AdminRuleResponse, error) {
+	rs, err := s.store.all(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contracts.AdminRuleResponse, 0, len(rs))
+	for _, r := range rs {
+		name, err := s.destinationName(ctx, r.rule)
+		if err != nil {
+			return nil, err
+		}
+		a := contracts.AdminRuleResponse{RuleResponse: response(r.rule, name)}
+		if r.DeletedAt != nil {
+			a.DeletedAt = new(r.DeletedAt.UTC())
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
 // ActiveRules returns the user's active rules in execution order.
 func (s *Service) ActiveRules(ctx context.Context, userID uuid.UUID) ([]contracts.RuleResponse, error) {
 	rs, err := s.store.active(ctx, userID)

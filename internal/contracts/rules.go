@@ -142,3 +142,17 @@ type RulePreviewResponse struct {
 	// Kobo that would stay in the salary account.
 	Remaining int64 `json:"remaining" example:"37500000"`
 }
+
+// RuleHistory gives admin views every rule a user has had.
+type RuleHistory interface {
+	// AllRules returns the user's rules in execution order, then the
+	// deleted ones, most recently deleted first.
+	AllRules(ctx context.Context, userID uuid.UUID) ([]AdminRuleResponse, error)
+}
+
+// AdminRuleResponse is a rule as the customer last left it.
+type AdminRuleResponse struct {
+	RuleResponse
+	// When the customer deleted it; null while it exists.
+	DeletedAt *time.Time `json:"deleted_at" example:"2026-12-13T10:00:00Z" extensions:"x-nullable"`
+}
