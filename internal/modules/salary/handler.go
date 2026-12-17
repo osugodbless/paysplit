@@ -23,6 +23,7 @@ type Handler struct {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.SalaryAccountResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/salary-account [get]
@@ -46,7 +47,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.SalaryAccountResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
-//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required, or customer_required for an admin session"
 //	@Failure		422	{object}	httpx.ErrorEnvelope	"profile_incomplete"
 //	@Failure		429	{object}	httpx.ErrorEnvelope	"too_many_requests"
 //	@Header			429	{integer}	Retry-After			"Seconds to wait before trying again"

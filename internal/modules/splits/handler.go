@@ -29,7 +29,7 @@ type Handler struct {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.RunNowPreviewResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
-//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required, or customer_required for an admin session"
 //	@Failure		422	{object}	httpx.ErrorEnvelope	"no_active_rules"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
@@ -60,7 +60,7 @@ func (h *Handler) handlePreview(w http.ResponseWriter, r *http.Request) {
 //	@Success		201				{object}	httpx.Envelope[contracts.RunNowResponse]
 //	@Failure		400				{object}	httpx.ErrorEnvelope	"invalid_input (see fields), malformed_body or idempotency_key_required"
 //	@Failure		401				{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
-//	@Failure		403				{object}	httpx.ErrorEnvelope	"kyc_required"
+//	@Failure		403				{object}	httpx.ErrorEnvelope	"kyc_required, or customer_required for an admin session"
 //	@Failure		404				{object}	httpx.ErrorEnvelope	"salary_income_not_found"
 //	@Failure		409				{object}	httpx.ErrorEnvelope	"income_already_split or idempotency_in_progress"
 //	@Failure		415				{object}	httpx.ErrorEnvelope	"unsupported_media_type"
@@ -97,6 +97,7 @@ func (h *Handler) handleRunNow(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.SplitRunListResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (before or limit)"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/splits [get]
@@ -140,6 +141,7 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path		string	true	"Split id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.SplitRunResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"split_run_not_found: not the caller's, or no such split"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"

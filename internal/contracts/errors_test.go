@@ -83,6 +83,7 @@ var domainErrors = []struct {
 	{"ErrPayinKYCRequired", contracts.ErrPayinKYCRequired, contracts.ErrBusinessRule, "payin_kyc_required", "this user hasn't passed identity verification"},
 	{"ErrPayinNoSalaryAccount", contracts.ErrPayinNoSalaryAccount, contracts.ErrBusinessRule, "payin_no_salary_account", "this user has no active salary account"},
 	{"ErrAdminRequired", contracts.ErrAdminRequired, contracts.ErrForbidden, "admin_required", "this needs an admin account"},
+	{"ErrCustomerRequired", contracts.ErrCustomerRequired, contracts.ErrForbidden, "customer_required", "this needs a customer account"},
 	{"ErrPasswordAttemptsLocked", contracts.ErrPasswordAttemptsLocked, contracts.ErrRateLimited, "too_many_password_attempts",
 		"too many wrong passwords; try again in 15 minutes"},
 	{"ErrAccountNotEmpty", contracts.ErrAccountNotEmpty, contracts.ErrBusinessRule, "account_not_empty",

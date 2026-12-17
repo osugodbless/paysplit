@@ -74,7 +74,7 @@ func (verifier) VerifyAccessToken(_ context.Context, token string) (contracts.Pr
 	if err != nil {
 		return contracts.Principal{}, contracts.ErrInvalidSession
 	}
-	return contracts.Principal{UserID: id}, nil
+	return contracts.Principal{UserID: id, Role: contracts.RoleUser}, nil
 }
 
 type env struct {

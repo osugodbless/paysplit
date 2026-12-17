@@ -95,7 +95,7 @@ Every response body is a JSON envelope with exactly one key:
 |---|---|---|
 | 400 | Invalid fields or a malformed body | `invalid_input`, `malformed_body` |
 | 401 | Not signed in, or wrong credentials | `invalid_credentials` |
-| 403 | Signed in, but not allowed | `forbidden` |
+| 403 | Signed in, but not allowed | `forbidden`, `admin_required`, `customer_required` |
 | 404 | No such resource or route | `not_found`, `user_not_found` |
 | 405 | Route exists, method doesn't (`Allow` header lists the methods) | `method_not_allowed` |
 | 409 | Clashes with current state | `user_already_exists` |
@@ -346,6 +346,7 @@ Dates are in Lagos time. A background sender sends them every 15 minutes, 100 us
 
 - Admin users created with `make admin` CLI or Docker entrypoint
 - Admin routes separate from customer routes; admin token required for most endpoints
+- The two never mix: a customer session on an admin route gets `403 admin_required`, and an admin session on a customer route (`/v1/me`, wallets, rules, verification, salary account and the rest) gets `403 customer_required` before anything runs
 - Admin can view users, salary transactions, Wallets, Beneficiaries, split rules and execution outcomes
 - Admin can initiate salary pay-ins to verified users' salary accounts
 

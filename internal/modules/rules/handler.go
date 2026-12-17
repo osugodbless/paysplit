@@ -32,6 +32,7 @@ type Handler struct {
 //	@Success		201		{object}	httpx.Envelope[contracts.RuleResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404		{object}	httpx.ErrorEnvelope	"wallet_not_found or beneficiary_not_found: not the caller's, or deleted"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"rule_exists"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
@@ -67,6 +68,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.RuleListResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/rules [get]
@@ -91,6 +93,7 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path		string	true	"Rule id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
@@ -123,6 +126,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.RuleDestinationCheck]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404		{object}	httpx.ErrorEnvelope	"wallet_not_found or beneficiary_not_found"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
@@ -157,6 +161,7 @@ func (h *Handler) handleDestination(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.RuleResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404		{object}	httpx.ErrorEnvelope	"rule_not_found"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
@@ -196,6 +201,7 @@ func (h *Handler) handlePriority(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.RulePreviewResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
@@ -226,7 +232,7 @@ func (h *Handler) handlePreview(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path		string	true	"Rule id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
-//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required, or customer_required for an admin session"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
 //	@Failure		409	{object}	httpx.ErrorEnvelope	"rule_status_conflict"
 //	@Failure		422	{object}	httpx.ErrorEnvelope	"rule_destination_deleted"
@@ -248,6 +254,7 @@ func (h *Handler) handleActivate(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path		string	true	"Rule id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
 //	@Failure		409	{object}	httpx.ErrorEnvelope	"rule_status_conflict"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
@@ -266,7 +273,7 @@ func (h *Handler) handlePause(w http.ResponseWriter, r *http.Request) { h.move(w
 //	@Param			id	path		string	true	"Rule id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.RuleResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
-//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"kyc_required, or customer_required for an admin session"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found"
 //	@Failure		409	{object}	httpx.ErrorEnvelope	"rule_status_conflict"
 //	@Failure		422	{object}	httpx.ErrorEnvelope	"rule_destination_deleted"
@@ -303,6 +310,7 @@ func (h *Handler) move(w http.ResponseWriter, r *http.Request,
 //	@Param			id	path	string	true	"Rule id"	format(uuid)
 //	@Success		204	"Deleted"
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"rule_not_found, also for a rule already deleted"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
