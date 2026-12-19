@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
 )
@@ -116,7 +117,7 @@ func TestSpecRefsResolve(t *testing.T) {
 
 func mustWire(t *testing.T, res *httpx.Responder, log *slog.Logger) wired {
 	t.Helper()
-	w, err := wire(config.MailConfig{}, config.KYCConfig{}, nil, nil, nil, nil, res, log, nil)
+	w, err := wire(config.MailConfig{}, config.KYCConfig{}, nil, nil, nil, nil, res, log, nil, clock.System{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,7 +28,6 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/transfers"
 	"github.com/osugodbless/paysplit/internal/modules/wallet"
 	"github.com/osugodbless/paysplit/internal/modules/webhooks"
-	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/database"
 	"github.com/osugodbless/paysplit/internal/platform/httpx"
@@ -45,9 +44,8 @@ type wired struct {
 // identity is nil when no verification provider is configured.
 func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.PaymentProvider,
 	identity contracts.VerificationProvider, paystackHooks contracts.WebhookVerifier, pool *pgxpool.Pool,
-	responder *httpx.Responder, logger *slog.Logger, hasher auth.PasswordHasher) (wired, error) {
+	responder *httpx.Responder, logger *slog.Logger, hasher auth.PasswordHasher, clk contracts.Clock) (wired, error) {
 	uow := database.NewUnitOfWork(pool)
-	clk := clock.System{}
 	ids := contracts.IDGenerator(uuid.NewV7)
 
 	auditor := audit.New(audit.Deps{DB: pool, Clock: clk, IDs: ids}).Auditor()

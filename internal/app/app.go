@@ -79,7 +79,7 @@ func Build(cfg *config.AppConfig, logger *slog.Logger) (*App, error) {
 		logger.Warn("paystack webhooks are refused: PAYSTACK_WEBHOOK_SECRET is not set")
 	}
 	hooks := paystack.NewWebhookVerifier(cfg.Paystack.WebhookSecret.Reveal(), clock.System{})
-	w, err := wire(cfg.Mail, cfg.KYC, payments, identity, hooks, pool, responder, logger, hasher)
+	w, err := wire(cfg.Mail, cfg.KYC, payments, identity, hooks, pool, responder, logger, hasher, clock.System{})
 	if err != nil {
 		pool.Close()
 		return nil, err

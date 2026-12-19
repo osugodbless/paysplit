@@ -28,7 +28,7 @@ GOVULNCHECK_VERSION=v1.11.0
 VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all admin build clean docs docs-check test lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
+.PHONY: all admin build clean docs docs-check test test-e2e lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
 
 all: fmt test build
 
@@ -52,6 +52,10 @@ test:
 	@echo "Running tests..."
 	$(GO) test -race -coverprofile=coverage.out ./...
 	$(GO) tool cover -func=coverage.out
+
+## test-e2e: Run the end-to-end scenarios against the test database (make test-db-up first)
+test-e2e:
+	TEST_DATABASE_URL='$(TEST_DATABASE_URL)' REQUIRE_DB_TESTS=1 $(GO) test -race -count=1 ./test/e2e
 
 ## lint: Run linter
 lint:
