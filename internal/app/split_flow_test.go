@@ -4,22 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
-	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
-	"github.com/osugodbless/paysplit/internal/platform/crypto"
 	"github.com/osugodbless/paysplit/internal/platform/database/dbtest"
-	"github.com/osugodbless/paysplit/internal/platform/httpx"
 	"github.com/osugodbless/paysplit/migrations"
 	"github.com/osugodbless/paysplit/test/fakes"
 )
@@ -49,28 +43,13 @@ func newFlow(t *testing.T) *flow {
 func newFlowWith(t *testing.T, identity contracts.VerificationProvider, kycCfg config.KYCConfig) *flow {
 	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	res := httpx.NewResponder(log)
-	hasher, err := crypto.NewPasswordHasher(4)
-	if err != nil {
-		t.Fatal(err)
-	}
 	payments := fakes.NewPaymentProvider()
-	w, err := wire(config.MailConfig{}, kycCfg, payments, identity, anySignature{}, pool, res, log, hasher, clock.System{})
+	h, err := NewHarness(HarnessOptions{Pool: pool, Payments: payments, Webhooks: anySignature{}, Identity: identity, KYC: kycCfg})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := routes(config.ServerConfig{}, log, res, nil, w.modules...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	for _, run := range w.workers {
-		wg.Go(func() { _ = run(ctx) })
-	}
-	t.Cleanup(func() { cancel(); wg.Wait() })
-	return &flow{t: t, pool: pool, h: h, payments: payments}
+	t.Cleanup(h.Start(context.Background()))
+	return &flow{t: t, pool: pool, h: h.Handler, payments: payments}
 }
 
 func (f *flow) do(method, path, token string, body any) (int, json.RawMessage) {
