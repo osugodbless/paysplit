@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
+	"github.com/osugodbless/paysplit/internal/platform/clock"
 	"github.com/osugodbless/paysplit/internal/platform/config"
 	"github.com/osugodbless/paysplit/internal/platform/crypto"
 	"github.com/osugodbless/paysplit/internal/platform/database/dbtest"
@@ -55,7 +56,7 @@ func newFlowWith(t *testing.T, identity contracts.VerificationProvider, kycCfg c
 		t.Fatal(err)
 	}
 	payments := fakes.NewPaymentProvider()
-	w, err := wire(config.MailConfig{}, kycCfg, payments, identity, anySignature{}, pool, res, log, hasher)
+	w, err := wire(config.MailConfig{}, kycCfg, payments, identity, anySignature{}, pool, res, log, hasher, clock.System{})
 	if err != nil {
 		t.Fatal(err)
 	}
