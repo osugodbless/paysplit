@@ -123,3 +123,20 @@ func mustWire(t *testing.T, res *httpx.Responder, log *slog.Logger) wired {
 	}
 	return w
 }
+
+// Every rate-limited route documents its 429.
+func TestRateLimitedRoutesDocument429(t *testing.T) {
+	t.Parallel()
+	s, _ := loadSpec(t)
+	for _, r := range rateLimits() {
+		method, path, _ := strings.Cut(r.Pattern, " ")
+		op, ok := s.Paths[path][strings.ToLower(method)]
+		if !ok {
+			t.Errorf("rate limit on %s, which the spec doesn't document", r.Pattern)
+			continue
+		}
+		if op.Responses["429"] == nil {
+			t.Errorf("%s is rate limited but its spec has no 429", r.Pattern)
+		}
+	}
+}
