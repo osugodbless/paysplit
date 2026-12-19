@@ -64,12 +64,27 @@ At startup, every variable is checked. If any are missing or invalid, the API ex
 - **Raw spec:** `GET /v1/docs/openapi.json` (host and schemes stripped so "Try it out" uses the serving host)
 - **Generate/update:** `make docs` (after changing a route or its annotations)
 - **CI check:** `make docs-check` fails when the committed spec is stale
+- **Spec matches the routes:** a gate test fails when a served route isn't documented, a documented route isn't served, or a rate-limited route doesn't document its 429
 
 ### Postman
 
-- Import [`postman/paysplit.postman_collection.json`](postman/paysplit.postman_collection.json)
-- Environments: `local` (baseUrl: `http://localhost:8080`) and `production` (set `baseUrl`)
-- Each request checks its status code and envelope shape
+- In Postman, choose **Import**, then select [`postman/paysplit.postman_collection.json`](postman/paysplit.postman_collection.json) and the two environment files next to it: `local` (`baseUrl` `http://localhost:8080`) and `production` (set `baseUrl`). Pick the environment in the top right
+- Folders follow the flow: Health, Auth, Profile, KYC, Wallets, Beneficiaries, Rules, Salary, Splits, Dashboard, Transactions, Webhooks, Notifications, Admin. Log in (or Admin log in) first: it saves the tokens the other requests use, and list requests save the ids that later requests need
+- Each request has a description and saved examples, and its tests check the envelope and that the status is one the spec documents
+- A gate test keeps the collection honest: every documented route has a request, each request's expected statuses equal the spec's, examples are well-formed envelopes with documented statuses, every `{{variable}}` is defined, and nothing secret-looking is committed
+
+### curl
+
+[`scripts/curl-examples.sh`](scripts/curl-examples.sh) walks the main flows against a running API, checking each status and never printing tokens (needs `curl` and `jq`):
+
+```sh
+scripts/curl-examples.sh health
+scripts/curl-examples.sh customer   # sign up, profile, wallet, rule, preview, then (with BVN) verification and the salary account
+scripts/curl-examples.sh admin      # needs ADMIN_EMAIL and ADMIN_PASSWORD (make an admin with paysplit-admin create-admin)
+scripts/curl-examples.sh all        # customer, then admin on that customer
+```
+
+With `MAIL_DRIVER=log` no email is sent, so for local runs set `LOCAL_DB_URL` to your local database and the script marks the new address verified there. Otherwise it asks for the code from the email. `BVN` (a Dojah sandbox test BVN) and `BANK_CODE` with `ACCOUNT_NUMBER` (a Paystack test account) turn on the steps that call the sandboxes.
 
 ### Responses
 
