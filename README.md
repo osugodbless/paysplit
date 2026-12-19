@@ -368,11 +368,12 @@ Dates are in Lagos time. A background sender sends them every 15 minutes, 100 us
 
 ### Reconciliation
 
-Once a day, and whenever an admin asks, a reconciliation run checks the ledger after the fact. The database already refuses an unbalanced journal or an edited entry when it is written; this finds anything that got past it:
+Once a day, and whenever an admin asks, a reconciliation run checks the ledger and recent transfers after the fact. The database already refuses an unbalanced journal or an edited entry when it is written; this finds anything that got past it, and anything Paystack describes differently:
 
 - every journal's entries sum to zero, and there are at least two
 - every account's cached balance equals the sum of its entries
 - every entry's running balance equals the sum of its account's entries up to it
+- every transfer settled in the last 7 days that reached Paystack is described the same way there (`GET /transfer/verify`, up to 1,000 a run): a paid transfer Paystack reversed or has no record of, a failed one it paid, or a different amount is a finding. If Paystack can't answer for one transfer, the check fails and keeps its earlier findings
 
 ```sh
 # The newest 10 runs and every open finding.

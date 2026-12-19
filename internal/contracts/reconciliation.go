@@ -16,6 +16,12 @@ const (
 	// An entry whose recorded running balance isn't the sum of its
 	// account's entries up to it.
 	FindingEntryBalanceDrift = "entry_balance_drift"
+	// A settled transfer whose status the provider reports differently.
+	FindingTransferStatus = "transfer_status"
+	// A settled transfer whose amount the provider reports differently.
+	FindingTransferAmount = "transfer_amount"
+	// A transfer recorded as paid that the provider has no record of.
+	FindingTransferMissing = "transfer_missing"
 )
 
 // ReconciliationFinding is one disagreement a check found. Expected is
@@ -41,8 +47,8 @@ type ReconciliationFindingResponse struct {
 	ID uuid.UUID `json:"id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f70"`
 	// The check that found it.
 	Check string `json:"check" example:"ledger"`
-	Kind  string `json:"kind" example:"balance_drift" enums:"journal_unbalanced,balance_drift,entry_balance_drift"`
-	// What it is about: a ledger journal, account or entry.
+	Kind  string `json:"kind" example:"balance_drift" enums:"journal_unbalanced,balance_drift,entry_balance_drift,transfer_status,transfer_amount,transfer_missing"`
+	// What it is about: a ledger journal, account or entry, or a transfer.
 	EntityType string    `json:"entity_type" example:"ledger_account"`
 	EntityID   uuid.UUID `json:"entity_id" example:"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e10"`
 	// Kobo: what the records say it should be, and what was found.

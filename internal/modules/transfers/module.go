@@ -71,3 +71,7 @@ func (m *Module) Worker() *Worker { return &Worker{s: m.service, log: m.service.
 // ClosureCheck blocks an account from closing while a transfer is on its
 // way.
 func (m *Module) ClosureCheck() contracts.ClosureCheck { return m.service }
+
+// SettledCheck re-verifies recently settled transfers with the provider
+// for the reconciliation job.
+func (m *Module) SettledCheck() contracts.ReconciliationCheck { return settledCheck{s: m.service} }
