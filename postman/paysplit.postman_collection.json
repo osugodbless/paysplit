@@ -12301,6 +12301,277 @@
           ]
         },
         {
+          "name": "Show reconciliation results",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/reconciliation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "reconciliation"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The newest 10 reconciliation runs and every open finding, oldest first (at most 100). A run checks that every ledger journal sums to zero, that each account's cached balance equals the sum of its entries, and that each entry's running balance is right. It runs once a day and when an admin starts one.\nA finding is one disagreement, with what the records say it should be (expected) and what was found (actual), in kobo. It stays open, one row however many runs find it, until a run no longer finds it. Every new and cleared finding is in the audit log."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([200, 401, 403, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 one open finding",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/reconciliation",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "reconciliation"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"runs\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f60\",\n        \"trigger\": \"manual\",\n        \"status\": \"findings\",\n        \"started_at\": \"2026-12-20T09:00:00Z\",\n        \"finished_at\": \"2026-12-20T09:00:01Z\",\n        \"found\": 1,\n        \"new\": 1,\n        \"cleared\": 0,\n        \"error\": \"\"\n      },\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f5f\",\n        \"trigger\": \"scheduled\",\n        \"status\": \"clean\",\n        \"started_at\": \"2026-12-20T02:00:00Z\",\n        \"finished_at\": \"2026-12-20T02:00:02Z\",\n        \"found\": 0,\n        \"new\": 0,\n        \"cleared\": 0,\n        \"error\": \"\"\n      }\n    ],\n    \"open_findings\": [\n      {\n        \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f70\",\n        \"check\": \"ledger\",\n        \"kind\": \"balance_drift\",\n        \"entity_type\": \"ledger_account\",\n        \"entity_id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e10\",\n        \"expected\": 3000000,\n        \"actual\": 3000001,\n        \"detail\": \"cached balance 3000001, its 1 entries sum to 3000000\",\n        \"first_seen_at\": \"2026-12-20T09:00:01Z\",\n        \"last_seen_at\": \"2026-12-20T09:00:01Z\",\n        \"resolved_at\": null\n      }\n    ]\n  }\n}"
+            },
+            {
+              "name": "403 admin_required",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/reconciliation",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "reconciliation"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"admin_required\",\n    \"message\": \"this needs an admin account\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Run reconciliation now",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/reconciliation/run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "reconciliation",
+                "run"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Runs every check now and returns the run: clean when nothing disagrees, findings when something does, failed when a check couldn't finish (its open findings are kept, not cleared). Only one run happens at a time. The run and each new or cleared finding are audited with the admin as the actor."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('204 has no body', () => pm.expect(pm.response.text()).to.equal(''));",
+                  "} else {",
+                  "pm.test('body is an envelope with exactly one key', () => {",
+                  "  const keys = Object.keys(pm.response.json());",
+                  "  pm.expect(keys).to.have.lengthOf(1);",
+                  "  pm.expect(['data', 'error']).to.include(keys[0]);",
+                  "});",
+                  "if (pm.response.code >= 400) {",
+                  "  pm.test('error has code and message', () => {",
+                  "    const e = pm.response.json().error;",
+                  "    pm.expect(e.code).to.be.a('string');",
+                  "    pm.expect(e.message).to.be.a('string');",
+                  "  });",
+                  "}",
+                  "}",
+                  "pm.test('status is documented', () => pm.expect([201, 401, 403, 409, 500, 503]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "201 findings",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/reconciliation/run",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "reconciliation",
+                    "run"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"data\": {\n    \"id\": \"0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f60\",\n    \"trigger\": \"manual\",\n    \"status\": \"findings\",\n    \"started_at\": \"2026-12-20T09:00:00Z\",\n    \"finished_at\": \"2026-12-20T09:00:01Z\",\n    \"found\": 1,\n    \"new\": 1,\n    \"cleared\": 0,\n    \"error\": \"\"\n  }\n}"
+            },
+            {
+              "name": "409 reconciliation_running",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/admin/reconciliation/run",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "admin",
+                    "reconciliation",
+                    "run"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"reconciliation_running\",\n    \"message\": \"a reconciliation is already running\"\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Send scheduled notices now",
           "request": {
             "method": "POST",
