@@ -27,3 +27,7 @@ func New(d Deps) *Module {
 func (m *Module) ClosureCheck() contracts.ClosureCheck { return closureCheck{db: m.db} }
 
 func (m *Module) Ledger() contracts.Ledger { return m.service }
+
+// IntegrityCheck finds unbalanced journals and drifted balances for the
+// reconciliation job.
+func (m *Module) IntegrityCheck() contracts.ReconciliationCheck { return integrity{db: m.db} }
