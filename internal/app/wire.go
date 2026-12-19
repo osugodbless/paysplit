@@ -19,6 +19,7 @@ import (
 	"github.com/osugodbless/paysplit/internal/modules/ledger"
 	"github.com/osugodbless/paysplit/internal/modules/notify"
 	"github.com/osugodbless/paysplit/internal/modules/payins"
+	"github.com/osugodbless/paysplit/internal/modules/reconciliation"
 	"github.com/osugodbless/paysplit/internal/modules/reporting"
 	"github.com/osugodbless/paysplit/internal/modules/rules"
 	"github.com/osugodbless/paysplit/internal/modules/salary"
@@ -199,12 +200,17 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 		Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 
+	checks := reconciliation.New(reconciliation.Deps{
+		DB: pool, UoW: uow, Checks: []contracts.ReconciliationCheck{ledgers.IntegrityCheck()},
+		Auditor: auditor, Clock: clk, IDs: ids, Log: logger, Verifier: accounts.SessionVerifier(), Responder: responder,
+	})
+
 	return wired{
 		modules: []Module{accounts, verification, salaries, wallets, beneficiaries, splitRules, splitRuns, testPayins, payouts,
-			history, hooks, notifications.Inbox(accounts.SessionVerifier(), responder), adminViews},
+			history, hooks, notifications.Inbox(accounts.SessionVerifier(), responder), adminViews, checks},
 		workers: []func(context.Context) error{notifications.Worker().Run, keys.Worker().Run, hooks.Worker().Run,
 			payouts.Worker().Run, payouts.Reconciler().Run, history.Notices().Run,
-			salaries.Deactivator().Run},
+			salaries.Deactivator().Run, checks.Worker().Run},
 	}, nil
 }
 
