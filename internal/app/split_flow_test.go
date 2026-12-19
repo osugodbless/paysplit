@@ -147,7 +147,8 @@ func (f *flow) verifiedUser(email string) (string, string) {
 }
 
 // payIn delivers a confirmed salary payment by webhook, as the provider
-// would, and waits until the worker has recorded the income.
+// would, and waits until the worker has recorded the income and finished
+// the event, which includes the automatic split of the new income.
 func (f *flow) payIn(customer, ref string, amount int64, extra string) {
 	f.t.Helper()
 	at := time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
@@ -156,6 +157,8 @@ func (f *flow) payIn(customer, ref string, amount int64, extra string) {
 	f.must(http.StatusOK, http.MethodPost, "/v1/webhooks/paystack", "",
 		map[string]any{"event": "charge.success", "data": map[string]any{"reference": ref, "amount": amount, "note": extra}})
 	f.waitFor(`SELECT count(*) = 1 FROM salary.incomes WHERE provider_reference = $1`, ref)
+	f.waitFor(`SELECT count(*) > 0 AND count(*) FILTER (WHERE status = 'pending') = 0
+		FROM webhooks.events WHERE payload->'data'->>'reference' = $1`, ref)
 }
 
 func (f *flow) waitFor(sql string, args ...any) {
