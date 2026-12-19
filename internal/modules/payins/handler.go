@@ -68,6 +68,7 @@ func (h *Handler) handleEligibility(w http.ResponseWriter, r *http.Request) {
 //	@Failure		409				{object}	httpx.ErrorEnvelope	"idempotency_in_progress"
 //	@Failure		415				{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		422				{object}	httpx.ErrorEnvelope	"payin_kyc_required, payin_no_salary_account or idempotency_key_reused"
+//	@Failure		429				{object}	httpx.ErrorEnvelope	"rate_limited: more than 10 pay-ins a minute from one address"
 //	@Failure		500				{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503				{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/admin/payins [post]
