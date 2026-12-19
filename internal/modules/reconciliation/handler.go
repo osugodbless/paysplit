@@ -17,8 +17,8 @@ type Handler struct {
 //
 //	@Summary		Show reconciliation results
 //	@ID				adminGetReconciliation
-//	@Description	The newest 10 reconciliation runs and every open finding, oldest first (at most 100). A run checks that every ledger journal sums to zero, that each account's cached balance equals the sum of its entries, and that each entry's running balance is right. It runs once a day and when an admin starts one.
-//	@Description	A finding is one disagreement, with what the records say it should be (expected) and what was found (actual), in kobo. It stays open, one row however many runs find it, until a run no longer finds it. Every new and cleared finding is in the audit log.
+//	@Description	The newest 10 reconciliation runs and every open finding, oldest first (at most 100). A run checks that every ledger journal sums to zero, that each account's cached balance equals the sum of its entries, and that each entry's running balance is right, and asks Paystack about every transfer settled in the last 7 days. It runs once a day and when an admin starts one.
+//	@Description	A finding is one disagreement, with what the records say it should be (expected) and what was found (actual), in kobo; for a transfer, the amount we recorded and the one Paystack reports (0 when it has no record), with both statuses in detail. It stays open, one row however many runs find it, until a run no longer finds it. Every new and cleared finding is in the audit log.
 //	@Tags			admin
 //	@Produce		json
 //	@Security		BearerAuth
