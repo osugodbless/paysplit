@@ -3638,6 +3638,10 @@ paths:
           description: payin_kyc_required, payin_no_salary_account or idempotency_key_reused
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "429":
+          description: 'rate_limited: more than 10 pay-ins a minute from one address'
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
