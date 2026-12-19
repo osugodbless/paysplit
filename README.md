@@ -84,7 +84,13 @@ scripts/curl-examples.sh admin      # needs ADMIN_EMAIL and ADMIN_PASSWORD (make
 scripts/curl-examples.sh all        # customer, then admin on that customer
 ```
 
-With `MAIL_DRIVER=log` no email is sent, so for local runs set `LOCAL_DB_URL` to your local database and the script marks the new address verified there. Otherwise it asks for the code from the email. `BVN` (a Dojah sandbox test BVN) and `BANK_CODE` with `ACCOUNT_NUMBER` (a Paystack test account) turn on the steps that call the sandboxes.
+With `MAIL_DRIVER=log` no email is sent, so for local runs set `LOCAL_DB_URL` to your local database and the script marks the new address verified there. Otherwise it asks for the code from the email. `BVN` and `BANK_CODE` with `ACCOUNT_NUMBER` turn on the steps that call the sandboxes:
+
+- `BVN=22222222222` is the Dojah sandbox test BVN.
+- In Paystack test mode, bank `057` account `0000000000` resolves, but Paystack refuses to make it a transfer recipient, so saving the beneficiary fails.
+- A test pay-in is charged at once, but stays `processing` until Paystack's `charge.success` webhook reaches the API. That needs a public URL set on the Paystack dashboard, which `localhost` isn't.
+
+With `MAIL_DRIVER=resend` the signup email really goes out: set `EMAIL` to an inbox you can read, and paste the code when the script asks.
 
 ### Responses
 
