@@ -25,6 +25,7 @@ type Handler struct {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.BankListResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/banks [get]
@@ -47,6 +48,7 @@ func (h *Handler) handleBanks(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.BeneficiaryCategoriesResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Router			/v1/beneficiaries/categories [get]
 func (h *Handler) handleCategories(w http.ResponseWriter, r *http.Request) {
@@ -66,6 +68,7 @@ func (h *Handler) handleCategories(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.ResolveAccountResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (bank_code not supported, account_number not 10 digits) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved"
 //	@Failure		429		{object}	httpx.ErrorEnvelope	"too_many_requests"
@@ -100,6 +103,7 @@ func (h *Handler) handleResolve(w http.ResponseWriter, r *http.Request) {
 //	@Success		201		{object}	httpx.Envelope[contracts.BeneficiaryResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"beneficiary_exists"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved or beneficiary_limit_reached"
@@ -134,6 +138,7 @@ func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.BeneficiaryListResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/beneficiaries [get]
@@ -162,6 +167,7 @@ func (h *Handler) handleList(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path		string	true	"Beneficiary id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.BeneficiaryDetailResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"beneficiary_not_found"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
@@ -194,6 +200,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.BeneficiaryResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404		{object}	httpx.ErrorEnvelope	"beneficiary_not_found"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"beneficiary_exists"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
@@ -231,6 +238,7 @@ func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path	string	true	"Beneficiary id"	format(uuid)
 //	@Success		204
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"beneficiary_not_found"
 //	@Failure		422	{object}	httpx.ErrorEnvelope	"beneficiary_in_use"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"

@@ -38,14 +38,14 @@ func New(d Deps) *Module {
 }
 
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
-	authed := httpx.RequireAuth(m.handler.sessions, m.handler.res)
+	authed := httpx.RequireCustomer(m.handler.sessions, m.handler.res)
 	mux.Handle("GET /v1/dashboard", authed(http.HandlerFunc(m.handler.handleDashboard)))
 	mux.Handle("GET /v1/statements", authed(http.HandlerFunc(m.handler.handleStatement)))
 	mux.Handle("GET /v1/transactions", authed(http.HandlerFunc(m.handler.handleList)))
 	mux.Handle("GET /v1/transactions/{id}", authed(http.HandlerFunc(m.handler.handleGet)))
 	mux.Handle("GET /v1/transactions/{id}/receipt", authed(http.HandlerFunc(m.handler.handleReceipt)))
-	mux.Handle("POST /v1/admin/notices/run", authed(httpx.RequireRole(contracts.RoleAdmin, contracts.ErrAdminRequired,
-		m.handler.res)(http.HandlerFunc(m.handler.handleRunNotices))))
+	mux.Handle("POST /v1/admin/notices/run", httpx.RequireAuth(m.handler.sessions, m.handler.res)(httpx.RequireRole(
+		contracts.RoleAdmin, contracts.ErrAdminRequired, m.handler.res)(http.HandlerFunc(m.handler.handleRunNotices))))
 }
 
 // Notices sends the monthly summaries and split reminders in the background.

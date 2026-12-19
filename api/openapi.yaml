@@ -4278,6 +4278,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -4302,6 +4306,10 @@ paths:
           description: No Content
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -4344,6 +4352,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
@@ -4680,6 +4692,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error (the payment provider failed)
           schema:
@@ -4706,6 +4722,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryListResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -4748,6 +4768,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "409":
@@ -4805,6 +4829,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: beneficiary_not_found
           schema:
@@ -4849,6 +4877,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_BeneficiaryDetailResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -4903,6 +4935,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: beneficiary_not_found
           schema:
@@ -4947,6 +4983,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -4985,6 +5025,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
@@ -5042,6 +5086,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -5107,6 +5155,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "409":
           description: identity_in_use or kyc_transition_not_allowed (already verified)
           schema:
@@ -5162,6 +5214,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -5190,6 +5246,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_ProfileResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -5235,6 +5295,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
@@ -5288,7 +5352,7 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "403":
-          description: forbidden (an admin session)
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
@@ -5334,7 +5398,7 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "403":
-          description: forbidden (an admin session)
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -5388,6 +5452,10 @@ paths:
           description: unauthenticated or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -5421,6 +5489,10 @@ paths:
           description: No Content
         "401":
           description: unauthenticated or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -5458,6 +5530,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_NotificationPreferencesResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -5505,6 +5581,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "422":
           description: 'notification_mandatory: a mandatory notice can''t be switched
             off'
@@ -5534,6 +5614,10 @@ paths:
           description: No Content
         "401":
           description: unauthenticated or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -5599,6 +5683,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -5640,6 +5728,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -5693,6 +5785,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: rule_not_found, also for a rule already deleted
           schema:
@@ -5730,6 +5826,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -5776,7 +5876,7 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "403":
-          description: kyc_required
+          description: kyc_required, or customer_required for an admin session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -5826,6 +5926,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_RuleResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -5886,6 +5990,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: rule_not_found
           schema:
@@ -5933,7 +6041,7 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "403":
-          description: kyc_required
+          description: kyc_required, or customer_required for an admin session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -5998,6 +6106,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: wallet_not_found or beneficiary_not_found
           schema:
@@ -6045,6 +6157,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "415":
           description: unsupported_media_type
           schema:
@@ -6081,6 +6197,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -6115,7 +6235,7 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "403":
-          description: kyc_required
+          description: kyc_required, or customer_required for an admin session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "422":
@@ -6177,6 +6297,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -6212,6 +6336,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_SplitRunResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -6250,7 +6378,7 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "403":
-          description: kyc_required
+          description: kyc_required, or customer_required for an admin session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "422":
@@ -6306,7 +6434,7 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "403":
-          description: kyc_required
+          description: kyc_required, or customer_required for an admin session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -6382,6 +6510,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "422":
@@ -6473,6 +6605,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
           description: internal_error
           schema:
@@ -6508,6 +6644,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_TransactionDetail'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -6551,6 +6691,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: 'transaction_not_found: not the caller''s, or no such transaction'
           schema:
@@ -6586,6 +6730,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_WalletListResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":
@@ -6628,6 +6776,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "409":
@@ -6677,6 +6829,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: wallet_not_found
           schema:
@@ -6720,6 +6876,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_WalletDetailResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -6771,6 +6931,10 @@ paths:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
@@ -6838,6 +7002,10 @@ paths:
           description: unauthenticated (no bearer token) or invalid_session
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
         "404":
           description: wallet_not_found
           schema:
@@ -6868,6 +7036,10 @@ paths:
             $ref: '#/definitions/httpx.Envelope-contracts_WalletCategoriesResponse'
         "401":
           description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: customer_required (an admin session)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":

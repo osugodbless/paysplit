@@ -41,6 +41,12 @@ type flow struct {
 
 func newFlow(t *testing.T) *flow {
 	t.Helper()
+	return newFlowWith(t, nil, config.KYCConfig{})
+}
+
+// newFlowWith is newFlow with an identity provider for verification.
+func newFlowWith(t *testing.T, identity contracts.VerificationProvider, kycCfg config.KYCConfig) *flow {
+	t.Helper()
 	pool := dbtest.New(t, migrations.FS)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	res := httpx.NewResponder(log)
@@ -49,7 +55,7 @@ func newFlow(t *testing.T) *flow {
 		t.Fatal(err)
 	}
 	payments := fakes.NewPaymentProvider()
-	w, err := wire(config.MailConfig{}, config.KYCConfig{}, payments, nil, anySignature{}, pool, res, log, hasher)
+	w, err := wire(config.MailConfig{}, kycCfg, payments, identity, anySignature{}, pool, res, log, hasher)
 	if err != nil {
 		t.Fatal(err)
 	}

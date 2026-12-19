@@ -46,6 +46,7 @@ type Handler struct {
 //	@Success		200				{object}	httpx.Envelope[contracts.TransactionListResponse]
 //	@Failure		400				{object}	httpx.ErrorEnvelope	"invalid_input (see fields)"
 //	@Failure		401				{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403				{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500				{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503				{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/transactions [get]
@@ -134,6 +135,7 @@ func parseDay(v *validator.Validator, raw, field string, days int) *time.Time {
 //	@Param			id	path		string	true	"Transaction id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.TransactionDetail]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"transaction_not_found: not the caller's, or no such transaction"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
@@ -165,6 +167,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Param			id	path		string	true	"Transaction id"	format(uuid)
 //	@Success		200	{object}	httpx.Envelope[contracts.TransactionReceipt]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"transaction_not_found: not the caller's, or no such transaction"
 //	@Failure		422	{object}	httpx.ErrorEnvelope	"receipt_unavailable: not successful"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
@@ -199,6 +202,7 @@ func (h *Handler) handleReceipt(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.DashboardResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: month is not YYYY-MM"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/dashboard [get]
@@ -240,6 +244,7 @@ func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{string}	string				"The statement, as CSV or PDF (Content-Disposition: attachment)"
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: a bad date, to before from, more than 366 days, or a format other than csv or pdf"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"statement_too_large: more than 5,000 transactions"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"

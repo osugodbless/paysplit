@@ -45,7 +45,7 @@ func New(d Deps) *Module {
 }
 
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
-	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
+	authed := httpx.RequireCustomer(m.handler.verifier, m.handler.res)
 	mux.Handle("GET /v1/salary-account", authed(http.HandlerFunc(m.handler.handleGet)))
 	mux.Handle("POST /v1/salary-account", authed(http.HandlerFunc(m.handler.handleOpen)))
 }

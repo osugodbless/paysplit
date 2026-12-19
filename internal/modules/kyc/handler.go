@@ -23,6 +23,7 @@ type Handler struct {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.KYCStatusResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/kyc/status [get]
@@ -49,6 +50,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.KYCStatusResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input (see fields) or malformed_body"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"identity_in_use or kyc_transition_not_allowed (already verified)"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"profile_incomplete, unsupported_country, verification_unavailable or kyc_attempts_exceeded"

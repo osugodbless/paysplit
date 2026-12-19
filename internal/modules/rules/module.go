@@ -57,7 +57,7 @@ func (m *Module) Reader() contracts.RuleReader { return m.service }
 func (m *Module) Locker() contracts.RuleLocker { return m.service }
 
 func (m *Module) RegisterRoutes(mux httpx.Routes) {
-	authed := httpx.RequireAuth(m.handler.verifier, m.handler.res)
+	authed := httpx.RequireCustomer(m.handler.verifier, m.handler.res)
 	mux.Handle("POST /v1/rules", authed(http.HandlerFunc(m.handler.handleCreate)))
 	mux.Handle("GET /v1/rules", authed(http.HandlerFunc(m.handler.handleList)))
 	mux.Handle("GET /v1/rules/destination", authed(http.HandlerFunc(m.handler.handleDestination)))

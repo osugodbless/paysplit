@@ -42,6 +42,7 @@ type Handler struct {
 //	@Success		200		{object}	httpx.Envelope[contracts.NotificationPage]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: limit, cursor or unread (see fields)"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/notifications [get]
@@ -108,6 +109,7 @@ func listInput(r *http.Request) (ListInput, error) {
 //	@Param			id	path	string	true	"Notification id"	format(uuid)
 //	@Success		204
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		404	{object}	httpx.ErrorEnvelope	"notification_not_found"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
@@ -139,6 +141,7 @@ func (h *Handler) handleMarkRead(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		204
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/notifications/read-all [post]
@@ -164,6 +167,7 @@ func (h *Handler) handleMarkAllRead(w http.ResponseWriter, r *http.Request) {
 //	@Security		BearerAuth
 //	@Success		200	{object}	httpx.Envelope[contracts.NotificationPreferencesResponse]
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/notifications/preferences [get]
@@ -193,6 +197,7 @@ func (h *Handler) handleGetPreferences(w http.ResponseWriter, r *http.Request) {
 //	@Success		200		{object}	httpx.Envelope[contracts.NotificationPreferencesResponse]
 //	@Failure		400		{object}	httpx.ErrorEnvelope	"invalid_input: an empty list, an unknown type or a type named twice"
 //	@Failure		401		{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
+//	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"notification_mandatory: a mandatory notice can't be switched off"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
@@ -224,7 +229,7 @@ func (h *Handler) principal(w http.ResponseWriter, r *http.Request) (contracts.P
 }
 
 func (h *Handler) RegisterRoutes(mux httpx.Routes) {
-	authed := httpx.RequireAuth(h.verifier, h.res)
+	authed := httpx.RequireCustomer(h.verifier, h.res)
 	mux.Handle("GET /v1/notifications", authed(http.HandlerFunc(h.handleList)))
 	mux.Handle("GET /v1/notifications/preferences", authed(http.HandlerFunc(h.handleGetPreferences)))
 	mux.Handle("PUT /v1/notifications/preferences", authed(http.HandlerFunc(h.handleSetPreferences)))
