@@ -447,6 +447,22 @@ make test-db-down
 
 Each test calls `dbtest.New(t, migrations)`. That creates a database with a random `paysplit_test_` name, applies the migrations, and drops the database when the test ends, so tests can run in parallel. Without `TEST_DATABASE_URL`, database tests are skipped.
 
+### End-to-End Scenarios
+
+`test/e2e` runs the whole API, wired exactly as in production through `app.NewHarness`, against its own test database and the fake Paystack provider. Webhooks are signed with HMAC-SHA512 and checked by the real verifier. `make test-e2e` runs only these. `make test` and CI run them with everything else.
+
+| Scenario | What must hold |
+|---|---|
+| Duplicate webhooks | A salary event delivered 8 times at once and again later is recorded and split once. Repeated `transfer.success` and a late contradicting `transfer.failed` settle a transfer once. An unsigned webhook is refused and never stored |
+| Timeout then verify | A transfer whose reply was lost is found at Paystack and never sent twice. One that never arrived waits out the 10-minute grace period, then goes again once under a new reference |
+| Concurrent Run Now | 12 simultaneous requests for one waiting salary split it once. The same key sent at once gives one run |
+| Insufficient funds | A rule that doesn't fit is skipped whole (`insufficient_funds`); later rules that fit are still paid |
+| Reversal | A paid transfer reversed later returns its money to the salary account and shows as reversed |
+| Identity gate | An unverified customer can't open a salary account, activate a rule or run a split. An admin pay-in is refused. Unknown fields like `status` or `role` are rejected. A mismatched or already used BVN doesn't verify |
+| Rounding | 33.33%, 33.33% and 34% on 1, 7, 9,999 ... 99,999,999 kobo: each share is rounded down, zero shares are skipped, and every kobo is either allocated or left in the salary account. Rules over 100% are refused |
+
+After every scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two live transfers. It then runs a reconciliation, which must come back clean.
+
 ---
 
 ## Container
