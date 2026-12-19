@@ -1444,6 +1444,113 @@ definitions:
         example: 1
         type: integer
     type: object
+  contracts.ReconciliationFindingResponse:
+    properties:
+      actual:
+        example: 5000100
+        type: integer
+      check:
+        description: The check that found it.
+        example: ledger
+        type: string
+      detail:
+        example: cached balance 5000100, entries sum to 5000000
+        type: string
+      entity_id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e10
+        type: string
+      entity_type:
+        description: 'What it is about: a ledger journal, account or entry, or a transfer.'
+        example: ledger_account
+        type: string
+      expected:
+        description: 'Kobo: what the records say it should be, and what was found.'
+        example: 5000000
+        type: integer
+      first_seen_at:
+        description: First and most recent run that found it.
+        example: "2026-12-19T02:00:00Z"
+        type: string
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f70
+        type: string
+      kind:
+        enum:
+        - journal_unbalanced
+        - balance_drift
+        - entry_balance_drift
+        - transfer_status
+        - transfer_amount
+        - transfer_missing
+        example: balance_drift
+        type: string
+      last_seen_at:
+        example: "2026-12-20T02:00:00Z"
+        type: string
+      resolved_at:
+        description: When a run no longer found it; null while it is open.
+        example: "2026-12-21T02:00:00Z"
+        type: string
+        x-nullable: true
+    type: object
+  contracts.ReconciliationResponse:
+    properties:
+      open_findings:
+        description: Disagreements not yet cleared, oldest first, at most 100.
+        items:
+          $ref: '#/definitions/contracts.ReconciliationFindingResponse'
+        type: array
+      runs:
+        description: Newest first, at most 10.
+        items:
+          $ref: '#/definitions/contracts.ReconciliationRunResponse'
+        type: array
+    type: object
+  contracts.ReconciliationRunResponse:
+    properties:
+      cleared:
+        example: 0
+        type: integer
+      error:
+        description: Why it failed; empty otherwise.
+        example: ""
+        type: string
+      finished_at:
+        example: "2026-12-20T02:00:03Z"
+        type: string
+        x-nullable: true
+      found:
+        description: |-
+          Disagreements found by this run, and of those, how many weren't open
+          already; cleared is how many open ones it no longer found.
+        example: 1
+        type: integer
+      id:
+        example: 0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f60
+        type: string
+      new:
+        example: 1
+        type: integer
+      started_at:
+        example: "2026-12-20T02:00:00Z"
+        type: string
+      status:
+        description: running, then clean, findings or failed.
+        enum:
+        - running
+        - clean
+        - findings
+        - failed
+        example: findings
+        type: string
+      trigger:
+        description: scheduled for the daily run, manual when an admin started it.
+        enum:
+        - scheduled
+        - manual
+        example: scheduled
+        type: string
+    type: object
   contracts.RefreshRequest:
     properties:
       refresh_token:
@@ -2850,6 +2957,16 @@ definitions:
       data:
         $ref: '#/definitions/contracts.ReconcileResponse'
     type: object
+  httpx.Envelope-contracts_ReconciliationResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.ReconciliationResponse'
+    type: object
+  httpx.Envelope-contracts_ReconciliationRunResponse:
+    properties:
+      data:
+        $ref: '#/definitions/contracts.ReconciliationRunResponse'
+    type: object
   httpx.Envelope-contracts_ResolveAccountResponse:
     properties:
       data:
@@ -3577,6 +3694,79 @@ paths:
       security:
       - BearerAuth: []
       summary: Get a test salary pay-in
+      tags:
+      - admin
+  /v1/admin/reconciliation:
+    get:
+      description: |-
+        The newest 10 reconciliation runs and every open finding, oldest first (at most 100). A run checks that every ledger journal sums to zero, that each account's cached balance equals the sum of its entries, and that each entry's running balance is right, and asks Paystack about every transfer settled in the last 7 days. It runs once a day and when an admin starts one.
+        A finding is one disagreement, with what the records say it should be (expected) and what was found (actual), in kobo; for a transfer, the amount we recorded and the one Paystack reports (0 when it has no record), with both statuses in detail. It stays open, one row however many runs find it, until a run no longer finds it. Every new and cleared finding is in the audit log.
+      operationId: adminGetReconciliation
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_ReconciliationResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Show reconciliation results
+      tags:
+      - admin
+  /v1/admin/reconciliation/run:
+    post:
+      description: 'Runs every check now and returns the run: clean when nothing disagrees,
+        findings when something does, failed when a check couldn''t finish (its open
+        findings are kept, not cleared). Only one run happens at a time. The run and
+        each new or cleared finding are audited with the admin as the actor.'
+      operationId: adminRunReconciliation
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpx.Envelope-contracts_ReconciliationRunResponse'
+        "401":
+          description: unauthenticated (no bearer token) or invalid_session
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "403":
+          description: admin_required
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "409":
+          description: reconciliation_running
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+        "503":
+          description: timeout
+          schema:
+            $ref: '#/definitions/httpx.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Run reconciliation now
       tags:
       - admin
   /v1/admin/salary-transactions:

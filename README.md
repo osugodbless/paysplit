@@ -366,6 +366,28 @@ Dates are in Lagos time. A background sender sends them every 15 minutes, 100 us
 - `GET /v1/admin/salary-transactions` lists every confirmed salary receipt, newest first, with its customer, amount (kobo), reference, paid and recorded times, and a summary of the split that took it (`split` is null while unsplit). Filter by `user_id`, the day paid (`from` and `to`, Lagos time, both inclusive), split `status` (`unsplit` or `split`), or `search` part of the reference; page with `before` and `limit`
 - `GET /v1/admin/salary-transactions/{id}` adds the Paystack transaction id and channel, and the split in full: every rule in the order it ran with its method, value, priority, what it asked for and got, and its status (`successful`, `pending`, `failed` or `skipped`) with the reason. Rules and destinations show as they were when the split ran, so later edits and deletions don't change the record
 
+### Reconciliation
+
+Once a day, and whenever an admin asks, a reconciliation run checks the ledger and recent transfers after the fact. The database already refuses an unbalanced journal or an edited entry when it is written; this finds anything that got past it, and anything Paystack describes differently:
+
+- every journal's entries sum to zero, and there are at least two
+- every account's cached balance equals the sum of its entries
+- every entry's running balance equals the sum of its account's entries up to it
+- every transfer settled in the last 7 days that reached Paystack is described the same way there (`GET /transfer/verify`, up to 1,000 a run): a paid transfer Paystack reversed or has no record of, a failed one it paid, or a different amount is a finding. If Paystack can't answer for one transfer, the check fails and keeps its earlier findings
+
+```sh
+# The newest 10 runs and every open finding.
+curl localhost:8080/v1/admin/reconciliation -H 'Authorization: Bearer <admin_access_token>'
+
+# Run every check now (409 reconciliation_running if one is already running).
+curl -X POST localhost:8080/v1/admin/reconciliation/run -H 'Authorization: Bearer <admin_access_token>'
+```
+
+- A run is `clean`, `findings`, or `failed` when a check couldn't finish. A failed check's open findings are kept, not cleared
+- Each disagreement is one finding, with `expected` (what the records say) and `actual` (what was found), in kobo. It stays open across runs until a run no longer finds it, then it is resolved
+- Every new and cleared finding is in the audit log (`reconciliation.mismatch_found`, `reconciliation.mismatch_cleared`), and so is every run (`reconciliation.ran`): `system` for the daily run, the admin for one they started
+- One run at a time across every API instance. A run left running by a stopped process gives way after an hour, and a failed daily run is tried again an hour later
+
 ### Test Salary Pay-ins
 
 Admins can send a test salary payment to a customer, to run the real pay-in flow end to end. Paystack test mode only; no real money moves.

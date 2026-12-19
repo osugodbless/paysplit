@@ -830,6 +830,112 @@
                 }
             }
         },
+        "/v1/admin/reconciliation": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The newest 10 reconciliation runs and every open finding, oldest first (at most 100). A run checks that every ledger journal sums to zero, that each account's cached balance equals the sum of its entries, and that each entry's running balance is right, and asks Paystack about every transfer settled in the last 7 days. It runs once a day and when an admin starts one.\nA finding is one disagreement, with what the records say it should be (expected) and what was found (actual), in kobo; for a transfer, the amount we recorded and the one Paystack reports (0 when it has no record), with both statuses in detail. It stays open, one row however many runs find it, until a run no longer finds it. Every new and cleared finding is in the audit log.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Show reconciliation results",
+                "operationId": "adminGetReconciliation",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ReconciliationResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/reconciliation/run": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Runs every check now and returns the run: clean when nothing disagrees, findings when something does, failed when a check couldn't finish (its open findings are kept, not cleared). Only one run happens at a time. The run and each new or cleared finding are audited with the admin as the actor.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Run reconciliation now",
+                "operationId": "adminRunReconciliation",
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.Envelope-contracts_ReconciliationRunResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthenticated (no bearer token) or invalid_session",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "admin_required",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "409": {
+                        "description": "reconciliation_running",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    },
+                    "503": {
+                        "description": "timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpx.ErrorEnvelope"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/salary-transactions": {
             "get": {
                 "security": [
@@ -7849,6 +7955,144 @@
                 }
             }
         },
+        "contracts.ReconciliationFindingResponse": {
+            "type": "object",
+            "properties": {
+                "actual": {
+                    "type": "integer",
+                    "example": 5000100
+                },
+                "check": {
+                    "description": "The check that found it.",
+                    "type": "string",
+                    "example": "ledger"
+                },
+                "detail": {
+                    "type": "string",
+                    "example": "cached balance 5000100, entries sum to 5000000"
+                },
+                "entity_id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5e10"
+                },
+                "entity_type": {
+                    "description": "What it is about: a ledger journal, account or entry, or a transfer.",
+                    "type": "string",
+                    "example": "ledger_account"
+                },
+                "expected": {
+                    "description": "Kobo: what the records say it should be, and what was found.",
+                    "type": "integer",
+                    "example": 5000000
+                },
+                "first_seen_at": {
+                    "description": "First and most recent run that found it.",
+                    "type": "string",
+                    "example": "2026-12-19T02:00:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f70"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "journal_unbalanced",
+                        "balance_drift",
+                        "entry_balance_drift",
+                        "transfer_status",
+                        "transfer_amount",
+                        "transfer_missing"
+                    ],
+                    "example": "balance_drift"
+                },
+                "last_seen_at": {
+                    "type": "string",
+                    "example": "2026-12-20T02:00:00Z"
+                },
+                "resolved_at": {
+                    "description": "When a run no longer found it; null while it is open.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-21T02:00:00Z"
+                }
+            }
+        },
+        "contracts.ReconciliationResponse": {
+            "type": "object",
+            "properties": {
+                "open_findings": {
+                    "description": "Disagreements not yet cleared, oldest first, at most 100.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.ReconciliationFindingResponse"
+                    }
+                },
+                "runs": {
+                    "description": "Newest first, at most 10.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contracts.ReconciliationRunResponse"
+                    }
+                }
+            }
+        },
+        "contracts.ReconciliationRunResponse": {
+            "type": "object",
+            "properties": {
+                "cleared": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "error": {
+                    "description": "Why it failed; empty otherwise.",
+                    "type": "string",
+                    "example": ""
+                },
+                "finished_at": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "example": "2026-12-20T02:00:03Z"
+                },
+                "found": {
+                    "description": "Disagreements found by this run, and of those, how many weren't open\nalready; cleared is how many open ones it no longer found.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "id": {
+                    "type": "string",
+                    "example": "0193f0a2-7c1e-7b55-9d2a-3f1c2b4d5f60"
+                },
+                "new": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "started_at": {
+                    "type": "string",
+                    "example": "2026-12-20T02:00:00Z"
+                },
+                "status": {
+                    "description": "running, then clean, findings or failed.",
+                    "type": "string",
+                    "enum": [
+                        "running",
+                        "clean",
+                        "findings",
+                        "failed"
+                    ],
+                    "example": "findings"
+                },
+                "trigger": {
+                    "description": "scheduled for the daily run, manual when an admin started it.",
+                    "type": "string",
+                    "enum": [
+                        "scheduled",
+                        "manual"
+                    ],
+                    "example": "scheduled"
+                }
+            }
+        },
         "contracts.RefreshRequest": {
             "type": "object",
             "properties": {
@@ -9778,6 +10022,22 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/contracts.ReconcileResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_ReconciliationResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.ReconciliationResponse"
+                }
+            }
+        },
+        "httpx.Envelope-contracts_ReconciliationRunResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/contracts.ReconciliationRunResponse"
                 }
             }
         },
