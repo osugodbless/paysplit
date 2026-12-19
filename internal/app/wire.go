@@ -201,7 +201,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 	})
 
 	checks := reconciliation.New(reconciliation.Deps{
-		DB: pool, UoW: uow, Checks: []contracts.ReconciliationCheck{ledgers.IntegrityCheck()},
+		DB: pool, UoW: uow, Checks: []contracts.ReconciliationCheck{ledgers.IntegrityCheck(), payouts.SettledCheck()},
 		Auditor: auditor, Clock: clk, IDs: ids, Log: logger, Verifier: accounts.SessionVerifier(), Responder: responder,
 	})
 

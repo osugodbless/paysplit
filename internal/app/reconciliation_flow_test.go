@@ -59,3 +59,46 @@ func TestReconciliationFindsLedgerDrift(t *testing.T) {
 		}
 	}
 }
+
+// A transfer Paystack reversed after we recorded it paid, with the
+// reversal event lost, is found by the next run.
+func TestReconciliationFindsAMissedReversal(t *testing.T) {
+	t.Parallel()
+	f := newFlow(t)
+	f.waitFor(`SELECT count(*) = 1 FROM reconciliation.runs WHERE status = 'clean' AND trigger = 'scheduled'`)
+	admin := f.adminToken("grace.reversal@paysplit.test")
+	tok, customer := f.verifiedUser("ada.reversal@example.com")
+	mum := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/beneficiaries", tok, map[string]string{"name": "Mum",
+		"category": "family", "bank_code": "044", "account_number": "0123456789"}))
+	rule := id(t, f.must(http.StatusCreated, http.MethodPost, "/v1/rules", tok, map[string]any{"name": "Mum",
+		"destination_type": "beneficiary", "destination_id": mum, "method": "fixed", "amount": 2_000_000, "priority": 1}))
+	f.must(http.StatusOK, http.MethodPost, "/v1/rules/"+rule+"/activate", tok, nil)
+	f.payIn(customer, "T-reversal-1", 10_000_000, "")
+	f.waitFor(`SELECT count(*) = 1 FROM transfers.transfers WHERE status = 'submitted'`)
+	var ref, transfer string
+	f.scan(`SELECT reference, id::text FROM transfers.transfers`, nil, &ref, &transfer)
+	f.payments.SetTransferStatus(ref, "success")
+	f.must(http.StatusOK, http.MethodPost, "/v1/webhooks/paystack", "",
+		map[string]any{"event": "transfer.success", "data": map[string]any{"reference": ref, "status": "success", "amount": 2_000_000}})
+	f.waitFor(`SELECT status = 'successful' FROM transfers.transfers`)
+
+	run := func() contracts.ReconciliationRunResponse {
+		t.Helper()
+		var r contracts.ReconciliationRunResponse
+		_ = json.Unmarshal(f.must(http.StatusCreated, http.MethodPost, "/v1/admin/reconciliation/run", admin, nil), &r)
+		return r
+	}
+	if r := run(); r.Status != "clean" {
+		t.Fatalf("after a paid transfer: %+v", r)
+	}
+	f.payments.SetTransferStatus(ref, "reversed")
+	if r := run(); r.Status != "findings" || r.New != 1 {
+		t.Fatalf("after a missed reversal: %+v", r)
+	}
+	var o contracts.ReconciliationResponse
+	_ = json.Unmarshal(f.must(http.StatusOK, http.MethodGet, "/v1/admin/reconciliation", admin, nil), &o)
+	if len(o.OpenFindings) != 1 || o.OpenFindings[0].Check != "transfers" || o.OpenFindings[0].Kind != contracts.FindingTransferStatus ||
+		o.OpenFindings[0].EntityID.String() != transfer || o.OpenFindings[0].Detail != "recorded successful, the provider reports reversed" {
+		t.Errorf("open findings %+v", o.OpenFindings)
+	}
+}
