@@ -20,11 +20,17 @@
 #                      is sent and the code is stored hashed, so the script
 #                      marks the address verified in this database with psql
 #                      instead of calling verify-email
-#   BVN                a Dojah sandbox test BVN; without it the flow stops
-#                      before identity verification
+#   BVN                a BVN for identity verification (22222222222 in the
+#                      Dojah sandbox); without it the flow stops before
+#                      verification
 #   BANK_CODE, ACCOUNT_NUMBER
-#                      a Paystack test account for a beneficiary; skipped
-#                      when not set
+#                      an account for a beneficiary; skipped when not set.
+#                      In Paystack test mode 057 / 0000000000 resolves, but
+#                      Paystack won't make it a transfer recipient, so saving
+#                      the beneficiary fails
+#
+# A test pay-in stays processing until Paystack's charge.success webhook
+# reaches the API, which needs a public URL set on the Paystack dashboard.
 #   ADMIN_EMAIL, ADMIN_PASSWORD
 #                      an admin made with paysplit-admin create-admin
 set -euo pipefail
