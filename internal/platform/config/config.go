@@ -43,7 +43,8 @@ type ServerConfig struct {
 	// (scheme://host[:port], exact match). Empty allows none.
 	CORSAllowedOrigins []string
 	// TrustedProxyHops is how many proxies in front of the API append to
-	// X-Forwarded-For. 0 ignores the header. Behind Render it is 3
+	// X-Forwarded-For, read only when the peer is a loopback or private
+	// address. 0 ignores the header. Behind Render it is 3
 	// (Cloudflare, Render's load balancer and a local proxy each append),
 	// and the client is the address the outermost of them appended.
 	TrustedProxyHops int
