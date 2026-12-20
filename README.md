@@ -91,13 +91,16 @@ At startup, every variable is checked. If any are missing or invalid, the API ex
 
 ### Checking the proxy count
 
-The access log line is written at `info` level, so check with `LOG_LEVEL` at `info` or `debug`. Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`, and the API reads the `TRUSTED_PROXY_HOPS`-th entry from the right, but only when the connection comes from a loopback or private address (the nearest proxy). Otherwise it ignores the header, and no value changes the result. To find the right value, or recheck it after a hosting change:
+Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`. The API reads the `TRUSTED_PROXY_HOPS`-th entry from the right, but only when the connection comes from a loopback or private address (the nearest proxy); otherwise, or when the header has fewer entries than the value, it uses the connection's own address. The access log line is written at `info` level, so check with `LOG_LEVEL` at `info` or `debug`.
 
-1. Send a request with a forged header: `curl -s https://<your-host>/v1/healthz -H 'X-Forwarded-For: 6.6.6.6'`.
-2. Find that request's `http request` line in the API logs and read `remote_ip`:
-   - your own public address: the value is right;
-   - `6.6.6.6`: the value is too high, so clients can forge their address. Set `0` at once;
-   - a private (`10.x`, `::1`, `127.0.0.1`) or proxy address (for example Cloudflare's `172.64.0.0/13`): one proxy short. Add 1 and repeat. If you reach `6.6.6.6` without ever seeing your own address, the proxies don't pass your address on, and no value works: set `0`.
+To find the right value, or recheck it after a hosting change, always start from `0` and go up one at a time, never past `3`:
+
+1. Set `TRUSTED_PROXY_HOPS` and redeploy.
+2. Send a request with a forged header: `curl -s https://<your-host>/v1/healthz -H 'X-Forwarded-For: 6.6.6.6'`.
+3. Find that request's `http request` line in the API logs and read `remote_ip`:
+   - your own public address: keep this value;
+   - `6.6.6.6`: the value is past your address, so clients could forge theirs. Set `0`;
+   - anything else (a loopback, private or proxy address, for example Cloudflare's `172.64.0.0/13`): add 1 and repeat. If `3` still doesn't show your address, set `0`.
 
 ---
 
@@ -567,7 +570,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 
 Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed, `make test-db-up` first, and your changes under `api/`, `cmd/` and `internal/` committed, since `docs-check` fails on uncommitted files there; CI also verifies and tidies modules, builds every package, and runs tests shuffled with database tests required), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
 
-The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix.
+The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix, and bump the pinned `golang` image in the `Dockerfile` to the same version, since the image builds with that toolchain only.
 
 ### Pre-commit hook
 
