@@ -130,7 +130,7 @@ func serve(t *testing.T, routes ...Route) (func(method, path, ip, body string) *
 	h := httpx.Chain(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		_, _ = w.Write(b)
-	}), httpx.ClientInfo, mw)
+	}), httpx.ClientInfo(0), mw)
 	return func(method, path, ip, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 		req.RemoteAddr = ip + ":1234"

@@ -42,6 +42,10 @@ type ServerConfig struct {
 	// CORSAllowedOrigins are the browser origins allowed to call the API
 	// (scheme://host[:port], exact match). Empty allows none.
 	CORSAllowedOrigins []string
+	// TrustedProxyHops is how many proxies in front of the API append to
+	// X-Forwarded-For. 0 ignores the header; behind one proxy (Render) it
+	// is 1, and the client is the address that proxy appended.
+	TrustedProxyHops int
 }
 
 // DBConfig configures the database connection.
@@ -137,6 +141,7 @@ func FromEnv(getenv func(string) string) (*AppConfig, error) {
 			Version: e.str("APP_VERSION", "1.0.0"),
 
 			CORSAllowedOrigins: e.origins("CORS_ALLOWED_ORIGINS"),
+			TrustedProxyHops:   e.intRange("TRUSTED_PROXY_HOPS", 0, 0, maxProxyHops),
 		},
 		DB: DBConfig{
 			URL: Secret(e.required("DB_URL")),
@@ -202,6 +207,23 @@ func (e *env) port(key string, def int) int {
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 || n > 65535 {
 		e.fail(key, ErrInvalid, fmt.Sprintf("want a port number from 1 to 65535, got %q", v))
+		return def
+	}
+	return n
+}
+
+// maxProxyHops bounds TRUSTED_PROXY_HOPS: more is almost certainly a
+// mistake that would let clients choose their own address.
+const maxProxyHops = 3
+
+func (e *env) intRange(key string, def, lo, hi int) int {
+	v := e.get(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < lo || n > hi {
+		e.fail(key, ErrInvalid, fmt.Sprintf("want a whole number from %d to %d, got %q", lo, hi, v))
 		return def
 	}
 	return n

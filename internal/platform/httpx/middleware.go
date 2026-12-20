@@ -76,11 +76,19 @@ func AccessLog(log *slog.Logger) Middleware {
 				"status", status,
 				"bytes", rec.bytes,
 				"duration_ms", time.Since(start).Milliseconds(),
-				"remote_ip", remoteIP(r),
+				"remote_ip", clientIP(r),
 				"request_id", RequestIDFrom(r.Context()),
 			)
 		})
 	}
+}
+
+// clientIP is the address ClientInfo settled on, or the peer without it.
+func clientIP(r *http.Request) string {
+	if c, ok := ClientFrom(r.Context()); ok && c.IP.IsValid() {
+		return c.IP.String()
+	}
+	return remoteIP(r)
 }
 
 func remoteIP(r *http.Request) string {

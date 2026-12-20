@@ -24,7 +24,7 @@ func fromDevice(t *testing.T, userAgent string) context.Context {
 	var ctx context.Context
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.Header.Set("User-Agent", userAgent)
-	httpx.ClientInfo(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { ctx = r.Context() })).
+	httpx.ClientInfo(0)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { ctx = r.Context() })).
 		ServeHTTP(httptest.NewRecorder(), req)
 	return ctx
 }
