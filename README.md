@@ -87,14 +87,14 @@ The API reads only `DB_URL` for the database. In `.env.example`, `DB_URL` is bui
 
 At startup, every variable is checked. If any are missing or invalid, the API exits and lists all problems in one log line. Error messages never include a secret's value.
 
-**Logs** are JSON lines on stdout. Before a line is written, values under keys that look secret are replaced with `[REDACTED]`. Those keys include passwords, tokens, keys, signatures, cookies, authorization headers, database URLs, BVN, NIN, OTP and PIN. Account numbers keep only their last four digits.
+**Logs** are JSON lines on stdout. Before a line is written, values under keys that look secret are replaced with `[REDACTED]`. Those keys include passwords, tokens, API and private keys, secrets, signatures, cookies, authorization headers, database URLs, BVN, NIN, OTP and PIN. Account numbers keep only their last four digits.
 
 ---
 
 
 ### Checking the proxy count
 
-Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`, and the API reads the `TRUSTED_PROXY_HOPS`-th entry from the right. To find the right value, or recheck it after a hosting change:
+Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`, and the API reads the `TRUSTED_PROXY_HOPS`-th entry from the right, but only when the connection comes from a loopback or private address (the nearest proxy). Otherwise it ignores the header, and no value changes the result. To find the right value, or recheck it after a hosting change:
 
 1. Send a request with a forged header: `curl -s https://<your-host>/v1/healthz -H 'X-Forwarded-For: 6.6.6.6'`.
 2. Find that request's `http request` line in the API logs and read `remote_ip`:
@@ -529,7 +529,7 @@ Each test calls `dbtest.New(t, migrations)`. That creates a database with a rand
 | Concurrent Run Now | 12 simultaneous requests for one waiting salary split it once. The same key sent at once gives one run |
 | Insufficient funds | A rule that doesn't fit is skipped whole (`insufficient_funds`); later rules that fit are still paid |
 | Reversal | A paid transfer reversed later returns its money to the salary account and shows as reversed |
-| Identity gate | An unverified customer can't open a salary account, activate a rule or run a split. An admin pay-in is refused. Unknown fields like `status` or `role` are rejected. A mismatched or already used BVN doesn't verify |
+| Identity gate | An unverified customer can't open a salary account, activate a rule or open Run Now. An admin pay-in is refused. Unknown fields like `status` or `role` are rejected. A mismatched or already used BVN doesn't verify |
 | Rounding | 33.33%, 33.33% and 33.34% on 1, 7, 9,999 ... 99,999,999 kobo: each share is rounded down, zero shares are skipped, and every kobo is either allocated or left in the salary account. Rules over 100% are refused |
 
 After every passing scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two live transfers. It then runs a reconciliation, which must come back clean.
@@ -566,7 +566,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 | govulncheck | known vulnerabilities reachable from our code, including the Go standard library |
 | Pre-commit hook tests | `scripts/githooks/pre-commit_test.sh` |
 
-Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed and `make test-db-up` first; CI also verifies and tidies modules, builds every package, and runs tests shuffled with database tests required), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
+Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed, `make test-db-up` first, and your changes committed, since `docs-check` fails on uncommitted files; CI also verifies and tidies modules, builds every package, and runs tests shuffled with database tests required), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
 
 The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix.
 
