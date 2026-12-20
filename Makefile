@@ -52,7 +52,7 @@ test-e2e:
 lint:
 	golangci-lint run ./...
 
-## fmt: Format code
+## fmt: Format code, then run go vet
 fmt:
 	$(GO) fmt ./...
 	$(GO) vet ./...
@@ -103,7 +103,7 @@ db-terminal:
 db-logs:
 	docker logs -f $(DB_CONTAINER_NAME)
 
-## install: Download dependencies
+## install: Download dependencies and tidy go.mod and go.sum
 install:
 	$(GO) mod download
 	$(GO) mod tidy
@@ -128,6 +128,6 @@ docs:
 	mv api/swagger.json api/openapi.json
 	mv api/swagger.yaml api/openapi.yaml
 
-## docs-check: Fail if make docs would change any file (stale spec or unformatted annotations)
+## docs-check: Regenerate the spec; fail if api, cmd or internal then has uncommitted changes (commit first)
 docs-check: docs
 	@out="$$(git status --porcelain -- api cmd internal)"; if [ -n "$$out" ]; then echo "run make docs and commit:"; echo "$$out"; git diff --stat; exit 1; fi
