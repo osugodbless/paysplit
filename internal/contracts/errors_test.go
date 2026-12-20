@@ -84,6 +84,8 @@ var domainErrors = []struct {
 	{"ErrPayinNoSalaryAccount", contracts.ErrPayinNoSalaryAccount, contracts.ErrBusinessRule, "payin_no_salary_account", "this user has no active salary account"},
 	{"ErrAdminRequired", contracts.ErrAdminRequired, contracts.ErrForbidden, "admin_required", "this needs an admin account"},
 	{"ErrReconciliationRunning", contracts.ErrReconciliationRunning, contracts.ErrConflict, "reconciliation_running", "a reconciliation is already running"},
+	{"ErrRecipientRefused", contracts.ErrRecipientRefused, contracts.ErrBusinessRule, "recipient_refused",
+		"the payment provider won't send transfers to this account right now; try again later or use another account"},
 	{"ErrCustomerRequired", contracts.ErrCustomerRequired, contracts.ErrForbidden, "customer_required", "this needs a customer account"},
 	{"ErrPasswordAttemptsLocked", contracts.ErrPasswordAttemptsLocked, contracts.ErrRateLimited, "too_many_password_attempts",
 		"too many wrong passwords; try again in 15 minutes"},
