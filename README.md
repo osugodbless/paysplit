@@ -4,24 +4,44 @@ A Go backend API that splits a user's salary into wallets and beneficiary transf
 
 ---
 
+## How It Works
+
+A user signs up, verifies their identity (BVN or NIN), and gets a dedicated salary account at Paystack. They create wallets, save beneficiaries' bank accounts, and set rules: a fixed amount or a percentage of each salary, in priority order. When a salary lands, Paystack sends a signed webhook; PaySplit records it, splits it by the rules into wallets at once, and queues a bank transfer for each beneficiary share. Every kobo is tracked in a double-entry ledger, and every transfer is checked with Paystack before it is settled.
+
+- [Architecture](docs/architecture.md): modules, the money flow, invariants and background workers
+- [Tool choices](docs/tool-choices.md): why each tool was chosen, assumptions and known limits
+- [Paystack endpoints](docs/integrations/paystack-endpoints.md) and [Dojah endpoints](docs/integrations/dojah-endpoints.md) the API uses
+
+---
+
 ## Quick Start
 
+You need Go (the version in `go.mod`; `go` downloads it on first use), Docker, and a free Paystack account for its test secret key.
+
 ```bash
-# 1. Copy the example environment file and fill in your values
+# 1. Configure: copy the example, then in .env set
+#    DB_USER, DB_PASSWORD, DB_NAME  any values; Docker creates this database
+#    PAYSTACK_SECRET_KEY            your Paystack test key (sk_test_...)
 cp .env.example .env
 
-# 2. Start the database (Docker)
-docker compose up -d
+# 2. Start PostgreSQL
+docker compose up -d db
 
-# 3. Run migrations
-make migrate-up DATABASE_URL="postgres://..."
+# 3. Build and run the API. It applies the database migrations before it serves
+make run
 
-# 4. Build and run
-make build
-./bin/paysplit-api
+# 4. In another terminal, check it
+curl localhost:8080/v1/healthz
 ```
 
-The API will be available at `http://localhost:8080`.
+The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content. To sign in locally, mark the new address verified in the database, which `scripts/curl-examples.sh` does when `LOCAL_DB_URL` is set (see [curl](#curl)), or send real emails with `MAIL_DRIVER=resend`.
+
+To go further:
+
+- **Walk the main flows** with `scripts/curl-examples.sh` (see [curl](#curl)) or the [Postman collection](#postman).
+- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys (sandbox BVN `22222222222`). Without them, identity verification is off, and money features stay closed.
+- **Receive webhooks** by setting `PAYSTACK_WEBHOOK_SECRET` and pointing Paystack's test webhook URL at a public address for `/v1/webhooks/paystack`.
+- **Create an admin**: `make admin`, then `./bin/paysplit-admin create-admin -email admin@example.com -first-name Ada -last-name Admin -phone 08031234567 < password.txt` (the password is the file's first line).
 
 ---
 
@@ -549,7 +569,7 @@ This sets `core.hooksPath` to `scripts/githooks`. On each commit, the hook check
 2. `go vet` on the packages those files belong to.
 3. `go test` on the same packages.
 
-It takes well under 2 seconds with a warm build cache. Vet and tests read the working tree, so stage whole files rather than parts of them. CI runs the full suite on every pull request.
+With a warm build cache, a commit touching one small package checks in a few seconds; one touching packages with database tests can take 30 seconds or more. Vet and tests read the working tree, so stage whole files rather than parts of them. CI runs the full suite on every pull request.
 
 ---
 
@@ -557,20 +577,24 @@ It takes well under 2 seconds with a warm build cache. Vet and tests read the wo
 
 ```
 paysplit/
-├── cmd/              # Entry points (api, paysplit-admin)
-├── internal/         # Private application code
-│   ├── app/          # Composition root and wiring
-│   ├── contracts/    # Interfaces, DTOs, sentinel errors
-│   ├── platform/     # Shared infrastructure (config, database, httpx, logging)
-│   └── modules/      # One module per concern (auth, kyc, wallet, beneficiary, salary, rules, splits, transfers, webhooks, notify, audit, jobs)
-├── api/              # Generated OpenAPI spec and embedded spec
-├── cmd/paysplit-admin/  # Operator CLI for admin operations
-├── migrations/       # SQL migrations (one file per module, in FK order)
-├── postman/          # Postman collection and environments
-├── docs/             # Integration documentation (Paystack, Dojah endpoints)
-├── test/             # Fakes and end-to-end tests
-├── scripts/          # Helper scripts (migrate, githooks, etc.)
-├── Makefile          # Build, test and deployment targets
-├── compose.yaml      # Docker compose configurations
-└── Dockerfile        # Multi-stage Docker build (distroless, ~5 MB)
+├── cmd/
+│   ├── api/              # The API server
+│   └── paysplit-admin/   # Operator CLI (create-admin)
+├── internal/
+│   ├── app/              # Composition root: wiring, routes, workers, flow tests
+│   ├── contracts/        # Interfaces, DTOs and sentinel errors shared by modules
+│   ├── platform/         # Infrastructure: config, database, httpx, ratelimit, validator, logx, clock, crypto, money
+│   ├── modules/          # One module per concern: auth, kyc, ledger, wallet, beneficiary, salary, rules,
+│   │                     # splits, transfers, webhooks, payins, idempotency, notify, reporting, audit,
+│   │                     # reconciliation, admin
+│   └── providers/        # Adapters: paystack, dojah, mailer
+├── migrations/           # Numbered SQL migrations, embedded in the binaries
+├── api/                  # Generated OpenAPI spec (make docs)
+├── postman/              # Postman collection and environments
+├── docs/                 # Architecture, tool choices, provider endpoints
+├── test/                 # Hand-written fakes and end-to-end scenarios
+├── scripts/              # curl examples and git hooks
+├── Makefile              # Build, test, docs and check targets (make help)
+├── compose.yaml          # Local PostgreSQL, plus a throwaway one for tests
+└── Dockerfile            # Multi-stage build onto distroless (about 5 MB)
 ```
