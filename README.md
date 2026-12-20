@@ -39,7 +39,7 @@ The API reads environment variables from `.env` (`.env.example` has defaults). E
 | `APP_VERSION` | no | `1.0.0` | |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
 | `CORS_ALLOWED_ORIGINS` | no | none | Comma-separated browser origins, e.g. `https://app.example.com` |
-| `TRUSTED_PROXY_HOPS` | no | `0` | Proxies in front of the API that append to `X-Forwarded-For`, 0 to 3. Set `1` on Render so rate limits, audit records and logs see each caller's address instead of the proxy's. Leave `0` with no proxy in front, or clients could choose their own address |
+| `TRUSTED_PROXY_HOPS` | no | `0` | Proxies in front of the API that append to `X-Forwarded-For`, 0 to 3. Set `3` on Render (verified 2026-12-20: Cloudflare, Render's load balancer and a local proxy each append) so rate limits, audit records and logs see each caller's address instead of a proxy's. Leave `0` with no proxy in front. Never set more than the proxies that append, or clients could choose their own address; see [Checking the proxy count](#checking-the-proxy-count) |
 | `PAYSTACK_WEBHOOK_SECRET` | no | | Webhook signing secret (`whsec_...`). Unset: all webhooks refused with 401 |
 | `DOJAH_APP_ID` | no | | Dojah app ID. Set the three Dojah variables together, or none to turn identity verification off |
 | `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
@@ -55,6 +55,17 @@ At startup, every variable is checked. If any are missing or invalid, the API ex
 **Logs** are JSON lines on stdout. Before a line is written, values under keys that look secret are replaced with `[REDACTED]`. Those keys include passwords, tokens, keys, signatures, cookies, authorization headers, database URLs, BVN, NIN, OTP and PIN. Account numbers keep only their last four digits.
 
 ---
+
+
+### Checking the proxy count
+
+Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`, and the API reads the `TRUSTED_PROXY_HOPS`-th entry from the right. To find the right value, or recheck it after a hosting change:
+
+1. Send a request with a forged header: `curl -s https://<your-host>/v1/healthz -H 'X-Forwarded-For: 6.6.6.6'`.
+2. Find that request's `http request` line in the API logs and read `remote_ip`:
+   - your own public address: the value is right;
+   - `6.6.6.6`: the value is too high, so clients can forge their address. Set `0` at once;
+   - a private (`10.x`) or proxy address (for example Cloudflare's `172.64.0.0/13`): one proxy short. Add 1 and repeat.
 
 ## API Documentation
 
