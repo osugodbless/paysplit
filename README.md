@@ -87,7 +87,8 @@ scripts/curl-examples.sh all        # customer, then admin on that customer
 With `MAIL_DRIVER=log` no email is sent, so for local runs set `LOCAL_DB_URL` to your local database and the script marks the new address verified there. Otherwise it asks for the code from the email. `BVN` and `BANK_CODE` with `ACCOUNT_NUMBER` turn on the steps that call the sandboxes:
 
 - `BVN=22222222222` is the Dojah sandbox test BVN.
-- In Paystack test mode, bank `057` account `0000000000` resolves, but Paystack refuses to make it a transfer recipient, so saving the beneficiary answers `422 recipient_refused`.
+- In Paystack test mode, bank `057` account `0000000000` resolves, but Paystack refuses to make it a transfer recipient, so saving the beneficiary answers `422 recipient_refused`. Bank `057` account `1000000001` ("QA TEST") is accepted as a recipient.
+- Test mode allows only 3 account lookups a day at real bank codes like `057`. After that, the lookup and saving a beneficiary answer `503 provider_unavailable` until the next day. Test bank code `001` looks up without limit, but Paystack won't make it a transfer recipient.
 - A test pay-in is charged at once, but stays `processing` until Paystack's `charge.success` webhook reaches the API. That needs a public URL set on the Paystack dashboard, which `localhost` isn't.
 
 With `MAIL_DRIVER=resend` the signup email really goes out: set `EMAIL` to an inbox you can read, and paste the code when the script asks.
@@ -125,7 +126,7 @@ Every response body is a JSON envelope with exactly one key:
 | 422 | Well formed, but a product rule forbids it | `business_rule_violated` |
 | 429 | Too many requests | `rate_limited` |
 | 500 | Anything unexpected. The detail is logged, never sent | `internal_error` |
-| 503 | The request ran out of time (8s), or `/v1/readyz` failed | `timeout`, `not_ready` |
+| 503 | The request ran out of time (8s), a service PaySplit depends on can't answer right now, or `/v1/readyz` failed | `timeout`, `provider_unavailable`, `not_ready` |
 
 Request bodies must be `Content-Type: application/json`, a single JSON object with no unknown fields, and at most 1 MiB.
 
@@ -218,6 +219,7 @@ The other modules close what they hold first, under their own locks, and only th
 - One live beneficiary per bank account
 - Delete hides beneficiary but keeps row for past transfers
 - The account is checked with Paystack before it is saved: one the bank can't find is `422 account_not_resolved`, and one Paystack resolves but won't send transfers to is `422 recipient_refused`. Nothing is saved either way, and Paystack's reason for a refusal is logged for operators, never shown to the user
+- When Paystack is rate limiting or failing, listing banks, looking up an account and saving a beneficiary answer `503 provider_unavailable`: try again later. Background work (transfers, verification) retries on its own instead
 
 ### Split Rules
 

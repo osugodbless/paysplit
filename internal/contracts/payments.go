@@ -104,6 +104,12 @@ type Recipient struct {
 var ErrAccountNotResolved = NewError(ErrBusinessRule, "account_not_resolved",
 	"we couldn't verify this account number with the bank; check the number and bank")
 
+// ErrProviderUnavailable is the payment provider limiting or failing a call
+// a person is waiting on. Background work retries such errors itself and
+// never gets this one.
+var ErrProviderUnavailable = NewError(ErrUnavailable, "provider_unavailable",
+	"the payment provider isn't available right now; try again later")
+
 // ErrRecipientRefused is the provider refusing to send transfers to an
 // account it could resolve.
 var ErrRecipientRefused = NewError(ErrBusinessRule, "recipient_refused",

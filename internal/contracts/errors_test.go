@@ -84,6 +84,8 @@ var domainErrors = []struct {
 	{"ErrPayinNoSalaryAccount", contracts.ErrPayinNoSalaryAccount, contracts.ErrBusinessRule, "payin_no_salary_account", "this user has no active salary account"},
 	{"ErrAdminRequired", contracts.ErrAdminRequired, contracts.ErrForbidden, "admin_required", "this needs an admin account"},
 	{"ErrReconciliationRunning", contracts.ErrReconciliationRunning, contracts.ErrConflict, "reconciliation_running", "a reconciliation is already running"},
+	{"ErrProviderUnavailable", contracts.ErrProviderUnavailable, contracts.ErrUnavailable, "provider_unavailable",
+		"the payment provider isn't available right now; try again later"},
 	{"ErrRecipientRefused", contracts.ErrRecipientRefused, contracts.ErrBusinessRule, "recipient_refused",
 		"the payment provider won't send transfers to this account right now; try again later or use another account"},
 	{"ErrCustomerRequired", contracts.ErrCustomerRequired, contracts.ErrForbidden, "customer_required", "this needs a customer account"},
@@ -118,6 +120,7 @@ var kindTable = []struct {
 	{"ErrNotFound", contracts.ErrNotFound, "not_found", "not found"},
 	{"ErrConflict", contracts.ErrConflict, "conflict", "conflict"},
 	{"ErrBusinessRule", contracts.ErrBusinessRule, "business_rule_violated", "business rule violated"},
+	{"ErrUnavailable", contracts.ErrUnavailable, "unavailable", "unavailable"},
 }
 
 func TestKinds(t *testing.T) {

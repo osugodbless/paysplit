@@ -19,6 +19,7 @@ var kindStatus = map[error]int{
 	contracts.ErrNotFound:        http.StatusNotFound,
 	contracts.ErrConflict:        http.StatusConflict,
 	contracts.ErrBusinessRule:    http.StatusUnprocessableEntity,
+	contracts.ErrUnavailable:     http.StatusServiceUnavailable,
 }
 
 // Bodies for errors that carry no client-safe message of their own.

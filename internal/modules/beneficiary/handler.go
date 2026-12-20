@@ -27,7 +27,7 @@ type Handler struct {
 //	@Failure		401	{object}	httpx.ErrorEnvelope	"unauthenticated (no bearer token) or invalid_session"
 //	@Failure		403	{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		500	{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
-//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout"
+//	@Failure		503	{object}	httpx.ErrorEnvelope	"timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)"
 //	@Router			/v1/banks [get]
 func (h *Handler) handleBanks(w http.ResponseWriter, r *http.Request) {
 	banks, err := h.service.Banks(r.Context())
@@ -74,7 +74,7 @@ func (h *Handler) handleCategories(w http.ResponseWriter, r *http.Request) {
 //	@Failure		429		{object}	httpx.ErrorEnvelope	"too_many_requests"
 //	@Header			429		{integer}	Retry-After			"Seconds to wait before trying again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
-//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)"
 //	@Router			/v1/beneficiaries/resolve [post]
 func (h *Handler) handleResolve(w http.ResponseWriter, r *http.Request) {
 	var req contracts.ResolveAccountRequest
@@ -110,7 +110,7 @@ func (h *Handler) handleResolve(w http.ResponseWriter, r *http.Request) {
 //	@Failure		429		{object}	httpx.ErrorEnvelope	"too_many_requests"
 //	@Header			429		{integer}	Retry-After			"Seconds to wait before trying again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
-//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)"
 //	@Router			/v1/beneficiaries [post]
 func (h *Handler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	var req contracts.CreateBeneficiaryRequest
@@ -206,7 +206,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
 //	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved or recipient_refused (a new account the provider won't pay)"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
-//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
+//	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)"
 //	@Router			/v1/beneficiaries/{id} [patch]
 func (h *Handler) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.id(w, r)

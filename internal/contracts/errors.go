@@ -24,6 +24,9 @@ var (
 	ErrConflict = newKind("conflict", "conflict")
 	// ErrBusinessRule: the request is well formed but a product rule forbids it (422).
 	ErrBusinessRule = newKind("business_rule_violated", "business rule violated")
+	// ErrUnavailable: a service PaySplit depends on can't answer right now;
+	// the caller can only try again later (503).
+	ErrUnavailable = newKind("unavailable", "unavailable")
 )
 
 // kinds lists every kind in the order KindOf checks them. Access control and
@@ -37,6 +40,7 @@ var kinds = [...]error{
 	ErrNotFound,
 	ErrConflict,
 	ErrBusinessRule,
+	ErrUnavailable,
 }
 
 // Kinds returns every error kind in KindOf order. The slice is a copy;
