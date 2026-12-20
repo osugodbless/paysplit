@@ -17,7 +17,7 @@ The rule throughout: the Go standard library first, and an outside module only w
 | Choice | Why | Instead of |
 |---|---|---|
 | **PostgreSQL** | Transactions, row locks, `CHECK` constraints, partial unique indexes and triggers enforce the money rules in the database itself, not only in code | A document store, or SQLite (no concurrent writers) |
-| **`jackc/pgx/v5`** with `pgxpool` | The most used PostgreSQL driver for Go, faster than `database/sql` + `lib/pq`, native types, and `pgconn.PgError` codes for mapping constraint violations | `database/sql` with `lib/pq` (in maintenance mode) |
+| **`jackc/pgx/v5`** with `pgxpool` | The most used PostgreSQL driver for Go, faster than `database/sql` + `lib/pq`, native types, and `pgconn.PgError` codes for mapping constraint violations | `database/sql` with `lib/pq` |
 | **`jackc/pgerrcode`** | Named constants for PostgreSQL error codes, so stores compare codes (`UniqueViolation`) instead of matching error text | Hard-coded strings |
 | **Plain SQL, no ORM** | Every query is visible, parameterized and reviewable; money queries need explicit locks and ordering | An ORM or query builder |
 | **`golang-migrate/migrate/v4`** (only the pgx/v5 driver and the embedded-files source) | Numbered up/down SQL files, an advisory lock so two instances don't migrate at once, and dirty-state detection. Migrations are embedded in the binary and run at startup | Hand-rolled migrations, or a separate migration step that can be forgotten |
@@ -28,7 +28,7 @@ The rule throughout: the Go standard library first, and an outside module only w
 | Choice | Why | Instead of |
 |---|---|---|
 | **`golang.org/x/crypto/bcrypt`** (cost 12) | The standard slow password hash, maintained by the Go team | Rolling our own, or a plain hash |
-| **Opaque session tokens** | 32 random bytes, stored only as a SHA-256 hash. A token can be revoked at once, and refresh tokens rotate: reusing an old one revokes the whole login | JWTs, which can't be revoked before they expire and need a library |
+| **Opaque session tokens** | 32 random bytes, stored only as a SHA-256 hash. A token can be revoked at once, and refresh tokens rotate: reusing an old one revokes the whole login, except a retry within 30 seconds by a client that lost the previous answer | JWTs, which can't be revoked before they expire and need a library |
 | **HMAC-SHA512 webhook check** (`crypto/hmac`) | Paystack's signing scheme, checked on the raw body in constant time before anything is parsed or stored | Trusting the payload |
 | **In-memory token buckets** for rate limits | Simple and fast, per IP and per email on the routes attackers target | Redis: another service to run for one instance |
 
