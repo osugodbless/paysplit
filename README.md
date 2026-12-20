@@ -6,7 +6,7 @@ A Go backend API that splits a user's salary into wallets and beneficiary transf
 
 ## How It Works
 
-A user signs up, verifies their identity (BVN or NIN), and gets a dedicated salary account at Paystack. They create wallets, save beneficiaries' bank accounts, and set rules: a fixed amount or a percentage of each salary, in priority order. When a salary lands, Paystack sends a signed webhook; PaySplit records it, splits it by the rules into wallets at once, and queues a bank transfer for each beneficiary share. Every kobo is tracked in a double-entry ledger, and every transfer is checked with Paystack before it is settled.
+A user signs up, verifies their identity (BVN or NIN), and gets a dedicated salary account at Paystack. They create wallets, save beneficiaries' bank accounts, and set rules: a fixed amount or a percentage of each salary, in priority order. When a salary lands, Paystack sends a signed webhook; PaySplit confirms it with Paystack, records it, splits it by the rules into wallets at once, and queues a bank transfer for each beneficiary share. Every kobo is tracked in a double-entry ledger, and every transfer is confirmed with Paystack before it is settled.
 
 - [Architecture](docs/architecture.md): modules, the money flow, invariants and background workers
 - [Tool choices](docs/tool-choices.md): why each tool was chosen, assumptions and known limits
@@ -20,7 +20,7 @@ You need Go (the version in `go.mod`; `go` downloads it on first use), Docker, a
 
 ```bash
 # 1. Configure: copy the example, then in .env set
-#    DB_USER, DB_PASSWORD, DB_NAME  any values, without quotes; Docker creates this database
+#    DB_USER, DB_PASSWORD, DB_NAME  letters and digits; Docker creates this database on first start
 #    PAYSTACK_SECRET_KEY            your Paystack test key (sk_test_...)
 cp .env.example .env
 
@@ -34,7 +34,7 @@ make run
 curl localhost:8080/v1/healthz
 ```
 
-The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content. To sign in locally, mark the new address verified in the database, which `scripts/curl-examples.sh` does when `LOCAL_DB_URL` is set (see [curl](#curl)), or send real emails with `MAIL_DRIVER=resend`.
+The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content. To sign in locally, mark the new address verified in the database, which `scripts/curl-examples.sh` does when `LOCAL_DB_URL` is set and `psql` is installed (see [curl](#curl)), or send real emails with `MAIL_DRIVER=resend`.
 
 To go further:
 
