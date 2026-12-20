@@ -2568,7 +2568,7 @@
                         }
                     },
                     "503": {
-                        "description": "timeout",
+                        "description": "timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2716,7 +2716,7 @@
                         }
                     },
                     "503": {
-                        "description": "timeout",
+                        "description": "timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -2854,7 +2854,7 @@
                         }
                     },
                     "503": {
-                        "description": "timeout",
+                        "description": "timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
@@ -3087,7 +3087,7 @@
                         }
                     },
                     "503": {
-                        "description": "timeout",
+                        "description": "timeout, or provider_unavailable when Paystack is limiting or failing calls (try again later)",
                         "schema": {
                             "$ref": "#/definitions/httpx.ErrorEnvelope"
                         }
