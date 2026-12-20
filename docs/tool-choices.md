@@ -44,7 +44,7 @@ The rule throughout: the Go standard library first, and an outside module only w
 
 | Choice | Why | Instead of |
 |---|---|---|
-| **`joho/godotenv`** | Loads `.env` in development; real environment variables win | Writing a `.env` parser |
+| **`joho/godotenv`** | The binaries load `.env` themselves (make doesn't read it), so real environment variables win over it | Writing a `.env` parser |
 | **`go-pdf/fpdf`** (core fonts only) | PDF statements without a headless browser or C libraries | wkhtmltopdf or Chrome: large, not static |
 
 ## Services
@@ -53,7 +53,7 @@ The rule throughout: the Go standard library first, and an outside module only w
 |---|---|
 | **Paystack** (test mode) | Nigerian payments: dedicated virtual accounts to receive salary, transfers to any Nigerian bank, signed webhooks, and a test mode with test banks |
 | **Dojah** (sandbox) | BVN and NIN checks for Nigerian identity verification |
-| **Resend** | Transactional email with a simple HTTPS API. For local work, `MAIL_DRIVER=log` sends nothing and logs only the masked recipient and subject, never the content |
+| **Resend** | Transactional email with a simple HTTPS API. For local work, `MAIL_DRIVER=log` sends nothing and logs the masked recipient, the subject and an idempotency key, never the content |
 | **Docker, distroless image** | Two static binaries on `distroless/static`: about 5 MB compressed (about 23 MB unpacked), running as non-root, with no shell to attack |
 | **Render** | Hosts the container with HTTPS and a public URL for Paystack's webhooks |
 
