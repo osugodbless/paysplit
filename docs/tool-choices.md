@@ -8,7 +8,7 @@ The rule throughout: the Go standard library first, and an outside module only w
 |---|---|---|
 | **Go** (toolchain pinned in `go.mod`) | One static binary, strong standard library for HTTP, crypto and JSON, cheap goroutines for the background workers, and a race detector that `make test` and CI run | Node or Python: a runtime and dependency tree to ship, weaker types around money |
 | **`net/http` and `ServeMux`** | Method and path patterns (`POST /v1/rules/{id}/activate`) cover every route; middleware is plain `func(http.Handler) http.Handler` | A web framework or router: more API to learn, nothing we need |
-| **`log/slog`** | Structured JSON logs in the standard library. A wrapping handler redacts secret-looking keys and masks account numbers before a line is written | A logging library |
+| **`log/slog`** | Structured JSON logs in the standard library. A `ReplaceAttr` function on the standard JSON handler redacts keys on a fixed list (see the README's Configuration section) and masks account numbers before a line is written | A logging library |
 | **Hand-written config loader** | About 400 lines read every variable, validate it, and report every problem at once without printing a secret | A config library |
 | **Hand-written validator** | A few checks (`v.Check(cond, field, msg)`) give field-level 400 errors, and services can use it, not only handlers | A struct-tag validation library and its reflection |
 
