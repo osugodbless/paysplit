@@ -84,7 +84,8 @@ func (c DojahConfig) Enabled() bool { return c.SecretKey != "" }
 // KYCConfig holds verification policy.
 type KYCConfig struct {
 	// RequireLiveness makes approval wait for a liveness check after the
-	// identity lookup. Off, a passed identity lookup approves.
+	// identity lookup. Nothing delivers a liveness result yet, so it must
+	// stay off; off, a passed identity lookup approves.
 	RequireLiveness bool
 	// IdentityHashKey (64 hex characters) keys the hash that finds a BVN or
 	// NIN already verified on another account. Empty turns identity
