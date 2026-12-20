@@ -11,7 +11,7 @@ DB_CONTAINER_NAME=paysplit_db
 
 # Database tests (dbtest) use the throwaway db-test service from compose.yaml.
 # Set TEST_DATABASE_URL in the environment to use another server on this
-# machine; database tests refuse any host but localhost.
+# machine; database tests refuse any host but localhost or a loopback IP.
 TEST_DATABASE_URL ?= postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
 export TEST_DATABASE_URL
 
@@ -86,7 +86,7 @@ test-db-up:
 test-db-down:
 	docker compose --profile test rm -sf db-test
 
-## ci: Run most CI checks locally (make test-db-up first; CI also tidies modules and shuffles tests)
+## ci: Run most CI checks locally (make test-db-up first; CI also verifies and tidies modules, builds, and requires DB tests)
 ci: fmt-check docs-check vet lint test vuln test-hooks
 
 ## run: Build and run the application
@@ -121,7 +121,7 @@ docker-build:
 # types only from the directories it is given.
 SWAG_DIRS = $(shell $(GO) list -f '{{.Dir}}' ./cmd/api ./internal/... | sed 's|^$(CURDIR)/|./|' | paste -sd, -)
 
-## docs: Generate the OpenAPI 2.0 (Swagger) spec in api/ from handler annotations
+## docs: Format the swag annotations in cmd and internal, then generate the OpenAPI 2.0 spec in api/
 docs:
 	$(GO) tool swag fmt -d $(SWAG_DIRS)
 	$(GO) tool swag init --parseInternal -g main.go -d $(SWAG_DIRS) -o api --ot json,yaml
