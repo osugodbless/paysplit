@@ -1,6 +1,6 @@
 # Architecture
 
-PaySplit is a modular monolith: one Go binary, one PostgreSQL database, a schema per module. It receives a user's salary into a Paystack dedicated virtual account, splits it by the user's rules into wallets and bank transfers, and records every kobo in a double-entry ledger. Paystack runs in test mode only.
+PaySplit is a modular monolith: one API binary (plus an operator CLI built from the same code), one PostgreSQL database, a schema per module. It receives a user's salary into a Paystack dedicated virtual account, splits it by the user's rules into wallets and bank transfers, and records every kobo in a double-entry ledger. Paystack runs in test mode only.
 
 ```mermaid
 flowchart LR
