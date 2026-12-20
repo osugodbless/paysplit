@@ -14,8 +14,8 @@ GO=go
 
 # DB Container Variables
 DB_CONTAINER_NAME=paysplit_db
-DB_USER=paysplit
-DB_NAME=paysplitdb
+DB_USER ?= paysplit
+DB_NAME ?= paysplitdb
 
 # Database tests (dbtest) use the throwaway db-test service from compose.yaml.
 # A TEST_DATABASE_URL in .env wins over this default.
