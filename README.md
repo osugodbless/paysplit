@@ -47,12 +47,12 @@ curl -s localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"ada@example.com","password":"correct-horse-battery"}'
 ```
 
-The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content, which is why step 6 marks the address verified by hand. `LOCAL_DB_URL=<url> scripts/curl-examples.sh customer` walks a longer customer flow (sign-up, verification, profile, a wallet, a draft rule, a preview and the dashboard) with its own `ada+<time>@example.com` address. It never prints tokens, so use steps 5 to 7 when you need one to call the API yourself. It needs `LOCAL_DB_URL` set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`) and `psql` and `jq` are installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
+The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent: the log records the masked recipient, the subject and an idempotency key, never the content, which is why step 6 marks the address verified by hand. `LOCAL_DB_URL=<url> scripts/curl-examples.sh customer` walks a longer customer flow (sign-up, email verification, profile, a wallet, a draft rule, a preview and the dashboard, plus identity verification when `BVN` is set) with its own `ada+<time>@example.com` address. It never prints tokens, so use steps 5 to 7 when you need one to call the API yourself. It needs `LOCAL_DB_URL` set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`), and `curl`, `jq` and `psql` installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
 
 To go further:
 
 - **Walk the main flows** with `scripts/curl-examples.sh` (see [curl](#curl)) or the [Postman collection](#postman).
-- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys and `KYC_IDENTITY_HASH_KEY` to the output of `openssl rand -hex 32`, adding a phone number and country to the profile (`PATCH /v1/me` with `{"phone": "08031234567", "country": "NG"}`; without them verification answers `422 profile_incomplete`), then submitting the sandbox BVN `22222222222` to `POST /v1/kyc/identity`. Without them, identity verification is off, and money features stay closed.
+- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys and `KYC_IDENTITY_HASH_KEY` to the output of `openssl rand -hex 32`, setting the profile's country (`PATCH /v1/me` with `{"phone": "08031234567", "country": "NG"}`; without a country verification answers `422 profile_incomplete`, and the phone is needed later to open the salary account), then sending `{"method": "bvn", "number": "22222222222"}` (the Dojah sandbox BVN) to `POST /v1/kyc/identity`. The profile's first and last name are compared with the record for that number; if they don't match, the status becomes `action_required`. Without them, identity verification is off, and money features stay closed.
 - **Receive webhooks** by setting `PAYSTACK_WEBHOOK_SECRET` and pointing Paystack's test webhook URL at a public address for `/v1/webhooks/paystack`.
 - **Create an admin**: `make admin`, then `./bin/paysplit-admin create-admin -email admin@example.com -first-name Ada -last-name Admin -phone 08031234567 < password.txt` (the password is the file's first line).
 
@@ -78,7 +78,7 @@ The API reads environment variables from `.env` in the directory it runs from (`
 | `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
 | `DOJAH_BASE_URL` | with Dojah | | `https://sandbox.dojah.io` for sandbox. https, no path |
 | `KYC_IDENTITY_HASH_KEY` | no | none: identity submission is off | 64 hex characters; generate with `openssl rand -hex 32`. Keys the hash that stops one BVN/NIN being verified on two accounts |
-| `KYC_REQUIRE_LIVENESS` | no | `false` | `true` makes approval wait for a liveness check after BVN/NIN check |
+| `KYC_REQUIRE_LIVENESS` | no | `false` | Keep `false`. `true` makes approval wait for a liveness check after the BVN/NIN check, but the API has no way yet to receive a liveness result, so users would never be approved |
 | `MAIL_DRIVER` | no | `log` | `log` logs emails instead of sending; `resend` sends through Resend |
 | `RESEND_API_KEY` | with `resend` | | Resend API key (`re_...`) |
 | `MAIL_FROM` | with `resend` | | Sender, e.g. `PaySplit <no-reply@example.com>`. Domain must be verified in Resend |
@@ -89,18 +89,17 @@ At startup, every variable is checked. If any are missing or invalid, the API ex
 
 **Logs** are JSON lines on stdout. Before a line is written, values under secret keys are replaced with `[REDACTED]`. Keys are compared in lowercase with everything but letters and digits removed. Any key containing `password`, `passwd`, `secret`, `token` or `privatekey` is redacted, as are these exact keys: `authorization`, `proxy_authorization`, `cookie`, `set_cookie`, `api_key`, `x_api_key`, `signature`, `x_paystack_signature`, `dsn`, `db_url`, `database_url`, `bvn`, `nin`, `otp`, `pin`, `cvv`, `card_number` and `pan`. A key that only ends in one of the exact names, such as `resend_api_key`, isn't caught, so name secret fields with one of the matching words. Account numbers (`account_number`, `nuban` and similar) keep only their last four digits.
 
----
-
-
 ### Checking the proxy count
 
-Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`, and the API reads the `TRUSTED_PROXY_HOPS`-th entry from the right, but only when the connection comes from a loopback or private address (the nearest proxy). Otherwise it ignores the header, and no value changes the result. To find the right value, or recheck it after a hosting change:
+The access log line is written at `info` level, so check with `LOG_LEVEL` at `info` or `debug`. Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`, and the API reads the `TRUSTED_PROXY_HOPS`-th entry from the right, but only when the connection comes from a loopback or private address (the nearest proxy). Otherwise it ignores the header, and no value changes the result. To find the right value, or recheck it after a hosting change:
 
 1. Send a request with a forged header: `curl -s https://<your-host>/v1/healthz -H 'X-Forwarded-For: 6.6.6.6'`.
 2. Find that request's `http request` line in the API logs and read `remote_ip`:
    - your own public address: the value is right;
    - `6.6.6.6`: the value is too high, so clients can forge their address. Set `0` at once;
-   - a private (`10.x`, `::1`, `127.0.0.1`) or proxy address (for example Cloudflare's `172.64.0.0/13`): one proxy short. Add 1 and repeat. If adding 1 shows the same address again, the value is now past the end of the header and the API has fallen back to its direct peer: go back 1, because no setting reaches further.
+   - a private (`10.x`, `::1`, `127.0.0.1`) or proxy address (for example Cloudflare's `172.64.0.0/13`): one proxy short. Add 1 and repeat. If you reach `6.6.6.6` without ever seeing your own address, the proxies don't pass your address on, and no value works: set `0`.
+
+---
 
 ## API Documentation
 
@@ -566,7 +565,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 | govulncheck | known vulnerabilities reachable from our code, including the Go standard library |
 | Pre-commit hook tests | `scripts/githooks/pre-commit_test.sh` |
 
-Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed, `make test-db-up` first, and your changes committed, since `docs-check` fails on uncommitted files; CI also verifies and tidies modules, builds every package, and runs tests shuffled with database tests required), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
+Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed, `make test-db-up` first, and your changes under `api/`, `cmd/` and `internal/` committed, since `docs-check` fails on uncommitted files there; CI also verifies and tidies modules, builds every package, and runs tests shuffled with database tests required), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
 
 The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix.
 
@@ -604,7 +603,7 @@ paysplit/
 │   │                     # reconciliation, admin
 │   └── providers/        # Adapters: paystack, dojah, mailer
 ├── migrations/           # Numbered SQL migrations, embedded in the binaries
-├── api/                  # Generated OpenAPI spec (make docs)
+├── api/                  # Generated OpenAPI spec (make docs) and the Go file that embeds it
 ├── postman/              # Postman collection and environments
 ├── docs/                 # Architecture, tool choices, provider endpoints
 ├── test/                 # Hand-written fakes and end-to-end scenarios
