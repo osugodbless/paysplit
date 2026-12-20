@@ -520,7 +520,7 @@ Each test calls `dbtest.New(t, migrations)`. That creates a database with a rand
 
 ### End-to-End Scenarios
 
-`test/e2e` runs the whole API, wired exactly as in production through `app.NewHarness`, against its own test database and the fake Paystack provider. Webhooks are signed with HMAC-SHA512 and checked by the real verifier. `make test-e2e` runs only these. `make test` and CI run them with everything else.
+`test/e2e` runs the whole API with the same module wiring as production, through `app.NewHarness`, with a stub identity provider, the log mailer and a fast password hash, against its own test database and the fake Paystack provider. Webhooks are signed with HMAC-SHA512 and checked by the real verifier. `make test-e2e` runs only these. `make test` and CI run them with everything else.
 
 | Scenario | What must hold |
 |---|---|
@@ -530,9 +530,9 @@ Each test calls `dbtest.New(t, migrations)`. That creates a database with a rand
 | Insufficient funds | A rule that doesn't fit is skipped whole (`insufficient_funds`); later rules that fit are still paid |
 | Reversal | A paid transfer reversed later returns its money to the salary account and shows as reversed |
 | Identity gate | An unverified customer can't open a salary account, activate a rule or run a split. An admin pay-in is refused. Unknown fields like `status` or `role` are rejected. A mismatched or already used BVN doesn't verify |
-| Rounding | 33.33%, 33.33% and 34% on 1, 7, 9,999 ... 99,999,999 kobo: each share is rounded down, zero shares are skipped, and every kobo is either allocated or left in the salary account. Rules over 100% are refused |
+| Rounding | 33.33%, 33.33% and 33.34% on 1, 7, 9,999 ... 99,999,999 kobo: each share is rounded down, zero shares are skipped, and every kobo is either allocated or left in the salary account. Rules over 100% are refused |
 
-After every scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two live transfers. It then runs a reconciliation, which must come back clean.
+After every passing scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two live transfers. It then runs a reconciliation, which must come back clean.
 
 ---
 
@@ -566,7 +566,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 | govulncheck | known vulnerabilities reachable from our code, including the Go standard library |
 | Pre-commit hook tests | `scripts/githooks/pre-commit_test.sh` |
 
-Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed; CI also checks `go mod tidy` and shuffles tests), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
+Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed and `make test-db-up` first; CI also verifies and tidies modules, builds every package, and runs tests shuffled with database tests required), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
 
 The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix.
 
