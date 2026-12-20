@@ -47,12 +47,12 @@ curl -s localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"ada@example.com","password":"correct-horse-battery"}'
 ```
 
-The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content, which is why step 6 marks the address verified by hand. `LOCAL_DB_URL=<url> scripts/curl-examples.sh customer` does steps 5 to 7 for you, with its own `ada+<time>@example.com` address, when `LOCAL_DB_URL` is set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`) and `psql` and `jq` are installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
+The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content, which is why step 6 marks the address verified by hand. `LOCAL_DB_URL=<url> scripts/curl-examples.sh customer` walks a longer customer flow (sign-up, verification, profile, a wallet, a draft rule, a preview and the dashboard) with its own `ada+<time>@example.com` address. It never prints tokens, so use steps 5 to 7 when you need one to call the API yourself. It needs `LOCAL_DB_URL` set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`) and `psql` and `jq` are installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
 
 To go further:
 
 - **Walk the main flows** with `scripts/curl-examples.sh` (see [curl](#curl)) or the [Postman collection](#postman).
-- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys and `KYC_IDENTITY_HASH_KEY` to the output of `openssl rand -hex 32`, then submitting the sandbox BVN `22222222222`. Without them, identity verification is off, and money features stay closed.
+- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys and `KYC_IDENTITY_HASH_KEY` to the output of `openssl rand -hex 32`, adding a phone number and country to the profile (`PATCH /v1/me` with `{"phone": "08031234567", "country": "NG"}`; without them verification answers `422 profile_incomplete`), then submitting the sandbox BVN `22222222222` to `POST /v1/kyc/identity`. Without them, identity verification is off, and money features stay closed.
 - **Receive webhooks** by setting `PAYSTACK_WEBHOOK_SECRET` and pointing Paystack's test webhook URL at a public address for `/v1/webhooks/paystack`.
 - **Create an admin**: `make admin`, then `./bin/paysplit-admin create-admin -email admin@example.com -first-name Ada -last-name Admin -phone 08031234567 < password.txt` (the password is the file's first line).
 
@@ -100,7 +100,7 @@ Each proxy in front of the API appends the address it received the request from 
 2. Find that request's `http request` line in the API logs and read `remote_ip`:
    - your own public address: the value is right;
    - `6.6.6.6`: the value is too high, so clients can forge their address. Set `0` at once;
-   - a private (`10.x`) or proxy address (for example Cloudflare's `172.64.0.0/13`): one proxy short. Add 1 and repeat.
+   - a private (`10.x`, `::1`, `127.0.0.1`) or proxy address (for example Cloudflare's `172.64.0.0/13`): one proxy short. Add 1 and repeat. If adding 1 shows the same address again, the value is now past the end of the header and the API has fallen back to its direct peer: go back 1, because no setting reaches further.
 
 ## API Documentation
 
