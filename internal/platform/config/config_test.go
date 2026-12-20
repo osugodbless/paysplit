@@ -60,6 +60,7 @@ func TestFromEnvReadsEveryVariable(t *testing.T) {
 		"LOG_LEVEL":       "debug",
 
 		"CORS_ALLOWED_ORIGINS": " https://app.paysplit.test , http://localhost:3000,",
+		"TRUSTED_PROXY_HOPS":   "1",
 	}))
 	if err != nil {
 		t.Fatalf("FromEnv() error = %v", err)
@@ -67,6 +68,7 @@ func TestFromEnvReadsEveryVariable(t *testing.T) {
 	want := ServerConfig{
 		Host: "0.0.0.0", Port: 9090, Env: "production", Version: "2.3.4",
 		CORSAllowedOrigins: []string{"https://app.paysplit.test", "http://localhost:3000"},
+		TrustedProxyHops:   1,
 	}
 	if !reflect.DeepEqual(cfg.Server, want) {
 		t.Errorf("Server = %+v, want %+v", cfg.Server, want)
@@ -168,6 +170,9 @@ func TestInvalidValues(t *testing.T) {
 		{"port too large", map[string]string{"APP_PORT": "65536"}, "APP_PORT", ErrInvalid},
 		{"port negative", map[string]string{"APP_PORT": "-1"}, "APP_PORT", ErrInvalid},
 		{"unknown log level", map[string]string{"LOG_LEVEL": "verbose"}, "LOG_LEVEL", ErrInvalid},
+		{"proxy hops negative", map[string]string{"TRUSTED_PROXY_HOPS": "-1"}, "TRUSTED_PROXY_HOPS", ErrInvalid},
+		{"proxy hops too many", map[string]string{"TRUSTED_PROXY_HOPS": "4"}, "TRUSTED_PROXY_HOPS", ErrInvalid},
+		{"proxy hops not a number", map[string]string{"TRUSTED_PROXY_HOPS": "one"}, "TRUSTED_PROXY_HOPS", ErrInvalid},
 		{"origin wildcard", map[string]string{"CORS_ALLOWED_ORIGINS": "*"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
 		{"origin subdomain wildcard", map[string]string{"CORS_ALLOWED_ORIGINS": "https://*.paysplit.test"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
 		{"origin without scheme", map[string]string{"CORS_ALLOWED_ORIGINS": "app.paysplit.test"}, "CORS_ALLOWED_ORIGINS", ErrInvalid},
