@@ -40,7 +40,7 @@ clean:
 	rm -rf bin/
 	rm -f coverage.out coverage.html
 
-## test: Run all tests
+## test: Run all tests (start the test database first: make test-db-up)
 test:
 	@echo "Running tests..."
 	$(GO) test -race -coverprofile=coverage.out ./...
