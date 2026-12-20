@@ -111,7 +111,7 @@ install:
 ## help: Show this help message
 help:
 	@echo "Usage: make [target]"
-	@sed -n 's/^##//p' $(MAKEFILE_LIST) | column -t -s ':' | sed -e 's/^/ /'
+	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk '{ i = index($$0, ":"); printf "  %-14s %s\n", substr($$0, 1, i - 1), substr($$0, i + 2) }'
 
 ## docker-build: build the API image (paysplit-api:dev)
 docker-build:
