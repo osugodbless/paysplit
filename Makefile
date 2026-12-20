@@ -10,14 +10,14 @@ GO=go
 DB_CONTAINER_NAME=paysplit_db
 
 # Database tests (dbtest) use the throwaway db-test service from compose.yaml.
-# Set TEST_DATABASE_URL in the environment to use another server.
+# Set TEST_DATABASE_URL in the environment to use another server on this
+# machine; database tests refuse any host but localhost.
 TEST_DATABASE_URL ?= postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
 export TEST_DATABASE_URL
 
 # Tool versions, kept in step with .github/workflows/ci.yml
 GOVULNCHECK_VERSION=v1.11.0
 
-# Build variables
 
 .PHONY: all admin build clean docs docs-check test test-e2e lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run db-terminal db-logs install help
 
@@ -86,7 +86,7 @@ test-db-up:
 test-db-down:
 	docker compose --profile test rm -sf db-test
 
-## ci: Run the same checks as GitHub Actions, locally
+## ci: Run most CI checks locally (CI also checks go mod tidy and shuffles tests)
 ci: fmt-check docs-check vet lint test vuln test-hooks
 
 ## run: Build and run the application
@@ -113,7 +113,7 @@ help:
 	@echo "Usage: make [target]"
 	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk '{ i = index($$0, ":"); printf "  %-14s %s\n", substr($$0, 1, i - 1), substr($$0, i + 2) }'
 
-## docker-build: build the API image (paysplit-api:dev)
+## docker-build: Build the API image (paysplit-api:dev)
 docker-build:
 	docker build -t paysplit-api:dev .
 
