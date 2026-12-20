@@ -34,7 +34,7 @@ make run
 curl localhost:8080/v1/healthz
 ```
 
-The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content. To sign in locally, mark the new address verified in the database, which `scripts/curl-examples.sh` does when `LOCAL_DB_URL` is set and `psql` is installed (see [curl](#curl)), or send real emails with `MAIL_DRIVER=resend`.
+The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content. To sign in locally after signing up, mark the address verified: run `make db-terminal`, then `UPDATE auth.users SET email_verified_at = now() WHERE email = 'you@example.com';`. `scripts/curl-examples.sh` does this for you when `LOCAL_DB_URL` is set to your `DB_URL` and `psql` is installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
 
 To go further:
 
@@ -64,11 +64,13 @@ The API reads environment variables from `.env` (`.env.example` has defaults). E
 | `DOJAH_APP_ID` | no | | Dojah app ID. Set the three Dojah variables together, or none to turn identity verification off |
 | `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
 | `DOJAH_BASE_URL` | with Dojah | | `https://sandbox.dojah.io` for sandbox. https, no path |
-| `KYC_IDENTITY_HASH_KEY` | no | run `openssl rand -hex 32` to generate | 64 hex characters. Keys the hash that stops one BVN/NIN being verified on two accounts |
+| `KYC_IDENTITY_HASH_KEY` | no | none: identity submission is off | 64 hex characters; generate with `openssl rand -hex 32`. Keys the hash that stops one BVN/NIN being verified on two accounts |
 | `KYC_REQUIRE_LIVENESS` | no | `false` | `true` makes approval wait for a liveness check after BVN/NIN check |
 | `MAIL_DRIVER` | no | `log` | `log` logs emails instead of sending; `resend` sends through Resend |
 | `RESEND_API_KEY` | with `resend` | | Resend API key (`re_...`) |
 | `MAIL_FROM` | with `resend` | | Sender, e.g. `PaySplit <no-reply@example.com>`. Domain must be verified in Resend |
+
+The API reads only `DB_URL` for the database. In `.env.example`, `DB_URL` is built from `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_NAME`, which `docker compose` also uses to create the local database. Those references are filled in from `.env` itself, so to point the API elsewhere, set `DB_URL` directly. `docker compose` needs them set even for the test database (`make test-db-up`).
 
 At startup, every variable is checked. If any are missing or invalid, the API exits and lists all problems in one log line. Error messages never include a secret's value.
 
@@ -531,7 +533,7 @@ docker run --rm -p 8080:8080 \
   paysplit-api:dev
 ```
 
-- The image is a static binary on distroless (`static-debian13:nonroot`): about 5 MB, no shell, runs as non-root
+- The image holds two static binaries (about 52 MB together) on distroless (`static-debian13:nonroot`): no shell, runs as non-root
 - The image listens on `0.0.0.0:8080` (`APP_HOST`, `APP_PORT`) with `APP_ENVIRONMENT=production`
 - No secrets are baked in; all config comes from environment variables at run time
 - The image also holds the admin CLI at `/paysplit-admin`
@@ -595,6 +597,6 @@ paysplit/
 ├── test/                 # Hand-written fakes and end-to-end scenarios
 ├── scripts/              # curl examples and git hooks
 ├── Makefile              # Build, test, docs and check targets (make help)
-├── compose.yaml          # Local PostgreSQL (db), a throwaway one for tests (db-test), and an api service
-└── Dockerfile            # Multi-stage build onto distroless (about 5 MB compressed)
+├── compose.yaml          # Local PostgreSQL (db) and a throwaway one for tests (db-test); its api service isn't wired to .env yet
+└── Dockerfile            # Multi-stage build onto distroless
 ```
