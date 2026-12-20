@@ -57,7 +57,7 @@ func routes(cfg config.ServerConfig, log *slog.Logger, res *httpx.Responder, rea
 	}
 	return httpx.Chain(httpx.Router(mux, res),
 		httpx.RequestID,
-		httpx.ClientInfo,
+		httpx.ClientInfo(cfg.TrustedProxyHops),
 		httpx.AccessLog(log),
 		httpx.Recover(res),
 		httpx.SecurityHeaders,

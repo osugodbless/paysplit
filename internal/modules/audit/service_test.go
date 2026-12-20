@@ -37,7 +37,7 @@ func requestContext(t *testing.T) context.Context {
 	t.Helper()
 	var ctx context.Context
 	h := httpx.Chain(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { ctx = r.Context() }),
-		httpx.RequestID, httpx.ClientInfo)
+		httpx.RequestID, httpx.ClientInfo(0))
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/login", nil)
 	req.RemoteAddr = "203.0.113.7:51234"
 	req.Header.Set("User-Agent", "PaySplitTest/1.0")
