@@ -1,6 +1,6 @@
 # Tool choices
 
-The rule throughout: the Go standard library first, and an outside module only where writing it ourselves would be slower, riskier or worse. The whole module list is eight direct dependencies.
+The rule throughout: the Go standard library first, and an outside module only where writing it ourselves would be slower, riskier or worse. The whole module list is eight direct dependencies, plus the `swag` documentation tool.
 
 ## Language and runtime
 
@@ -53,8 +53,8 @@ The rule throughout: the Go standard library first, and an outside module only w
 |---|---|
 | **Paystack** (test mode) | Nigerian payments: dedicated virtual accounts to receive salary, transfers to any Nigerian bank, signed webhooks, and a test mode with test banks |
 | **Dojah** (sandbox) | BVN and NIN checks for Nigerian identity verification |
-| **Resend** | Transactional email with a simple HTTPS API. `MAIL_DRIVER=log` logs emails instead, for local work |
-| **Docker, distroless image** | A static binary on `distroless/static` is about 5 MB, runs as non-root, and has no shell to attack |
+| **Resend** | Transactional email with a simple HTTPS API. For local work, `MAIL_DRIVER=log` sends nothing and logs only the masked recipient and subject, never the content |
+| **Docker, distroless image** | Two static binaries on `distroless/static`: about 5 MB compressed (about 23 MB unpacked), running as non-root, with no shell to attack |
 | **Render** | Hosts the container with HTTPS and a public URL for Paystack's webhooks |
 
 ## Testing
