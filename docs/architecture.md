@@ -134,4 +134,4 @@ The API reads and validates every setting and exits listing all problems at once
 
 - Unit and store tests in every module, table-driven, with hand-written fakes of the contracts. Store tests run against a throwaway PostgreSQL database per test.
 - Flow tests in `internal/app` drive the real router: authorization on every route, audit coverage of sensitive actions, spec and Postman matching the routes.
-- `test/e2e` runs the whole app against a fake Paystack for the scenarios that matter most for money: duplicate webhooks, timeouts, concurrent Run Now, insufficient funds, reversals, the identity gate and rounding. After each, it checks the invariants above and runs a reconciliation.
+- `test/e2e` runs the whole app against a fake Paystack for the scenarios that matter most for money: duplicate webhooks, timeouts, concurrent Run Now, insufficient funds, reversals, the identity gate and rounding. After each, it checks that every journal sums to zero, no account is overdrawn, no income is split twice and no split item has two live transfers, then runs a reconciliation, which must come back clean.
