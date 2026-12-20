@@ -18,8 +18,6 @@ export TEST_DATABASE_URL
 GOVULNCHECK_VERSION=v1.11.0
 
 # Build variables
-VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
 .PHONY: all admin build clean docs docs-check test test-e2e lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run db-terminal db-logs install help
 
@@ -28,11 +26,11 @@ all: fmt test build
 ## build: Build the application
 build:
 	@echo "Building $(BINARY_NAME)..."
-	$(GO) build $(GOFLAGS) $(LDFLAGS) -o bin/$(BINARY_NAME) ./cmd/api
+	$(GO) build $(GOFLAGS) -o bin/$(BINARY_NAME) ./cmd/api
 
 ## admin: Build the operator CLI (bin/paysplit-admin)
 admin:
-	$(GO) build $(GOFLAGS) $(LDFLAGS) -o bin/paysplit-admin ./cmd/paysplit-admin
+	$(GO) build $(GOFLAGS) -o bin/paysplit-admin ./cmd/paysplit-admin
 
 ## clean: Clean build artifacts
 clean:
