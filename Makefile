@@ -86,7 +86,7 @@ test-db-up:
 test-db-down:
 	docker compose --profile test rm -sf db-test
 
-## ci: Run most CI checks locally (CI also checks go mod tidy and shuffles tests)
+## ci: Run most CI checks locally (make test-db-up first; CI also tidies modules and shuffles tests)
 ci: fmt-check docs-check vet lint test vuln test-hooks
 
 ## run: Build and run the application
