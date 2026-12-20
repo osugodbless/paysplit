@@ -22,14 +22,14 @@ flowchart LR
 
 | Package | Holds | May import |
 |---|---|---|
-| `cmd/api`, `cmd/paysplit-admin` | Entry points: load config, build the app, run, shut down | `internal/app`, `internal/platform/config` |
+| `cmd/api`, `cmd/paysplit-admin` | Entry points: load config, build the app, run, shut down | `internal/app`, `internal/contracts`, `internal/platform/...` |
 | `internal/app` | The composition root: builds every store, service and provider and passes each module the contracts it needs. Mounts routes and starts workers | everything |
 | `internal/contracts` | Interfaces, DTOs and sentinel errors shared between modules. No logic | standard library, `uuid` |
 | `internal/platform/...` | Infrastructure with no business rules: config, database (pool, unit of work, migrations), `httpx` (JSON, envelopes, middleware), rate limits, validator, logging, clock, crypto, money | standard library, approved dependencies |
-| `internal/modules/<name>` | One concern each: handler, service, store, model, tests | standard library, `contracts`, `platform` |
+| `internal/modules/<name>` | One concern each: handler, service, store, model, tests | standard library, `contracts`, `platform`, and the approved libraries it needs (`pgx`, `pgerrcode`, `uuid`; `fpdf` in reporting) |
 | `internal/providers/<name>` | Adapters to Paystack, Dojah and email, each behind a contract | `contracts`, `platform` |
 
-A module never imports another module or a provider. Everything it needs arrives through `New(Deps)` as an interface, so every module is tested on its own against fakes (`test/fakes`), and `internal/app` is the only place that knows the concrete types.
+A module never imports another module, a provider or `internal/app`. Everything it needs arrives through `New(Deps)` as an interface, so every module is tested on its own against fakes (`test/fakes`), and `internal/app` is the only place that knows the concrete types.
 
 ## Modules
 
@@ -59,13 +59,13 @@ Each module owns the tables in its PostgreSQL schema and reads or writes no othe
 
 Every request passes the same chain, outermost first: request id, client address (behind `TRUSTED_PROXY_HOPS` proxies, the address they forwarded), access log, panic recovery, security headers and CORS, an 8-second timeout, and per-route rate limits. Then the router finds the handler.
 
-Handlers decode strictly (unknown fields are refused, bodies are size-limited), take the user id from the session, never from the body, and call the module's service. Errors are contract sentinel errors; `httpx` maps each kind to one HTTP status and returns the same envelope everywhere: `{"error": {"code", "message", "request_id"}}`. Only 5xx errors are logged with their cause, and the cause never reaches the client.
+Handlers decode strictly (unknown fields are refused, bodies are size-limited), take the user id from the session, never from the body, and call the module's service. Errors are contract sentinel errors; `httpx` maps each kind to one HTTP status and returns the same envelope everywhere: `{"error": {"code", "message", "fields", "request_id"}}`, where `fields` lists per-field validation problems and appears only on validation errors. Only 5xx errors are logged with their cause, and the cause never reaches the client.
 
 Customer routes require a customer session (an admin session gets `403 customer_required`); admin routes require an admin session. A test sweeps every route to prove both.
 
 ## Money
 
-Money is `int64` kobo everywhere, percentages are integer basis points, and percentage shares round down. Every movement is a ledger journal whose entries sum to zero, checked by a database trigger. Ledger rows can't be updated or deleted (another trigger), and a user's account can't go negative (a `CHECK`).
+Money is `int64` kobo everywhere, percentages are integer basis points, and percentage shares round down. Every movement is a ledger journal whose entries sum to zero, checked by a database trigger. Journals and entries can't be updated or deleted (another trigger), and a user's account can't go negative (a `CHECK`).
 
 Each user has a salary account, a payout hold (money on its way to a bank), and one ledger account per wallet. The system's `external_funding` and `external_payout` accounts are the other side of money arriving from and leaving for the outside world.
 
@@ -81,7 +81,7 @@ sequenceDiagram
     W->>W: verify signature, store event
     W->>S: process event (worker)
     S->>L: external_funding → salary account
-    S->>X: split this income (same transaction)
+    S->>X: split this income (after it commits, own transaction)
     X->>L: salary → wallets
     X->>L: salary → payout hold
     X->>T: queue one transfer per beneficiary share
@@ -92,7 +92,7 @@ sequenceDiagram
 ```
 
 1. **Salary in.** Paystack's `charge.success` arrives at `/v1/webhooks/paystack`. The signature is checked on the raw body, and the event is stored before anything else. A worker processes it: the salary is recorded once per payment reference and credited to the user's salary account.
-2. **Split.** In the same transaction, the user's active rules run through the allocation engine in priority order. Wallet shares move at once; each beneficiary share moves to the payout hold and is queued as a transfer. A split spends only that income, and each income is split at most once.
+2. **Split.** Once the income has committed, the salary module tells its listeners, and the split runs in its own transaction: the user's active rules run through the allocation engine in priority order. Wallet shares move at once; each beneficiary share moves to the payout hold and is queued as a transfer in the same transaction. A split spends only that income, and each income is split at most once. If the split can't run (the user isn't verified, has no active rule, or the process stops between the two transactions), the income stays in the salary account, unsplit, until the user splits it with Run Now.
 3. **Transfer.** A worker sends queued transfers to Paystack within seconds, after checking the user is still verified and within limits. A refusal returns the money to the salary account.
 4. **Settle.** `transfer.success`, `transfer.failed` and `transfer.reversed` events are each checked against Paystack's verify endpoint, and only Paystack's answer counts. A paid transfer leaves the hold for good; a failed or reversed one goes back to the salary account. A transfer's status only moves forward, so a repeated or late event can't undo a newer one.
 5. **Unclear outcomes.** A transfer whose result is unknown (a timeout) is never resent blindly. The reconciler asks Paystack; one Paystack has no record of after 10 minutes is resent under a new reference, at most 3 attempts.
@@ -103,7 +103,7 @@ sequenceDiagram
 |---|---|---|
 | Every journal sums to zero | Database trigger | Ledger tests, e2e suite after every scenario |
 | No user account goes negative | `CHECK` on ledger accounts | Ledger tests, e2e suite |
-| Ledger rows never change | Database trigger | Ledger tests |
+| Journals and entries never change | Database trigger | Ledger tests |
 | One split per income | Unique constraint on the income | Duplicate-webhook and concurrent Run Now scenarios |
 | At most one live transfer per split item | Partial unique index | Transfer tests, e2e suite |
 | No transfer is resent without verifying the last attempt | Reconciler state machine | Timeout-then-verify scenario |
@@ -113,7 +113,7 @@ The daily reconciliation rechecks the ledger invariants and the last 7 days of s
 
 ## Background workers
 
-All run as goroutines in the API process, started after the server and stopped with it. Several instances can share the database: each claims work with row locks or leases.
+All run as goroutines in the API process, started just before the server begins serving and cancelled when shutdown begins. Several instances can share the database: each claims work with row locks or leases.
 
 | Worker | Every | Does |
 |---|---|---|
@@ -128,7 +128,7 @@ All run as goroutines in the API process, started after the server and stopped w
 
 ## Startup and shutdown
 
-The API reads and validates every setting and exits listing all problems at once. A live Paystack key stops it. It then applies pending migrations (embedded in the binary, under an advisory lock, refusing a dirty or newer database), opens the pool, starts the workers and serves. On `SIGTERM` it stops accepting connections, gives requests up to 15 seconds, then stops the workers.
+The API reads and validates every setting and exits listing all problems at once. A live Paystack key stops it. It then applies pending migrations (embedded in the binary, under an advisory lock, refusing a dirty or newer database), opens the pool, starts the workers and serves. On `SIGTERM` or `SIGINT` it cancels the workers, stops accepting connections, gives in-flight requests up to 15 seconds, and waits for the workers to finish their current step before exiting.
 
 ## Tests
 
