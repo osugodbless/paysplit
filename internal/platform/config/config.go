@@ -43,8 +43,10 @@ type ServerConfig struct {
 	// (scheme://host[:port], exact match). Empty allows none.
 	CORSAllowedOrigins []string
 	// TrustedProxyHops is how many proxies in front of the API append to
-	// X-Forwarded-For. 0 ignores the header; behind one proxy (Render) it
-	// is 1, and the client is the address that proxy appended.
+	// X-Forwarded-For, read only when the peer is a loopback or private
+	// address. 0 ignores the header. Behind Render it is 3
+	// (Cloudflare, Render's load balancer and a local proxy each append),
+	// and the client is the address the outermost of them appended.
 	TrustedProxyHops int
 }
 
@@ -82,7 +84,8 @@ func (c DojahConfig) Enabled() bool { return c.SecretKey != "" }
 // KYCConfig holds verification policy.
 type KYCConfig struct {
 	// RequireLiveness makes approval wait for a liveness check after the
-	// identity lookup. Off, a passed identity lookup approves.
+	// identity lookup. Nothing delivers a liveness result yet, so it must
+	// stay off; off, a passed identity lookup approves.
 	RequireLiveness bool
 	// IdentityHashKey (64 hex characters) keys the hash that finds a BVN or
 	// NIN already verified on another account. Empty turns identity

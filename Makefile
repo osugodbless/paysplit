@@ -1,11 +1,5 @@
-# Load .env file automatically if it exists
-ifneq (,$(wildcard ./.env))
-    include .env
-    export
-endif
-
-# Path to the database migration script
-MIGRATE_SCRIPT := ./scripts/migrate.sh
+# make doesn't read .env: the binaries load it themselves, so quoted values
+# work and real environment variables win over it.
 
 # Variables
 BINARY_NAME=paysplit-api
@@ -14,32 +8,29 @@ GO=go
 
 # DB Container Variables
 DB_CONTAINER_NAME=paysplit_db
-DB_USER=paysplit
-DB_NAME=paysplitdb
 
 # Database tests (dbtest) use the throwaway db-test service from compose.yaml.
-# A TEST_DATABASE_URL in .env wins over this default.
+# Set TEST_DATABASE_URL in the environment to use another server on this
+# machine; database tests refuse any host but localhost or a loopback IP.
 TEST_DATABASE_URL ?= postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
+export TEST_DATABASE_URL
 
 # Tool versions, kept in step with .github/workflows/ci.yml
 GOVULNCHECK_VERSION=v1.11.0
 
-# Build variables
-VERSION?=$(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS=-ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all admin build clean docs docs-check test test-e2e lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run check-env migrate-up migrate-down migrate-status db-terminal db-logs install help
+.PHONY: all admin build clean docs docs-check test test-e2e lint fmt fmt-check vet vuln hooks test-hooks test-db-up test-db-down docker-build ci run db-terminal db-logs install help
 
 all: fmt test build
 
 ## build: Build the application
 build:
 	@echo "Building $(BINARY_NAME)..."
-	$(GO) build $(GOFLAGS) $(LDFLAGS) -o bin/$(BINARY_NAME) ./cmd/api
+	$(GO) build $(GOFLAGS) -o bin/$(BINARY_NAME) ./cmd/api
 
 ## admin: Build the operator CLI (bin/paysplit-admin)
 admin:
-	$(GO) build $(GOFLAGS) $(LDFLAGS) -o bin/paysplit-admin ./cmd/paysplit-admin
+	$(GO) build $(GOFLAGS) -o bin/paysplit-admin ./cmd/paysplit-admin
 
 ## clean: Clean build artifacts
 clean:
@@ -47,7 +38,7 @@ clean:
 	rm -rf bin/
 	rm -f coverage.out coverage.html
 
-## test: Run all tests
+## test: Run all tests (start the test database first: make test-db-up)
 test:
 	@echo "Running tests..."
 	$(GO) test -race -coverprofile=coverage.out ./...
@@ -61,7 +52,7 @@ test-e2e:
 lint:
 	golangci-lint run ./...
 
-## fmt: Format code
+## fmt: Format code, then run go vet
 fmt:
 	$(GO) fmt ./...
 	$(GO) vet ./...
@@ -95,7 +86,7 @@ test-db-up:
 test-db-down:
 	docker compose --profile test rm -sf db-test
 
-## ci: Run the same checks as GitHub Actions, locally
+## ci: Run most CI checks locally (make test-db-up first; CI also verifies and tidies modules, builds, and requires DB tests)
 ci: fmt-check docs-check vet lint test vuln test-hooks
 
 ## run: Build and run the application
@@ -103,37 +94,16 @@ run: build
 	./bin/$(BINARY_NAME)
 
 
-## check-env: Verify that DATABASE_URL is available
-check-env:
-	@if [ -z "$$DB_URL" ]; then \
-		echo "Error: DATABASE_URL is not set. Define it in .env or pass it inline (e.g. make migrate-up DATABASE_URL=...)"; \
-		exit 1; \
-	fi
-
-## migrate-up: Run all migrations up (auth -> profile -> content)
-migrate-up: check-env
-	@DATABASE_URL="$$DB_URL" $(MIGRATE_SCRIPT) up
-
-## migrate-down: Roll back the last migration step in reverse order (content -> profile -> auth)
-migrate-down: check-env
-	@DATABASE_URL="$$DB_URL" $(MIGRATE_SCRIPT) down
-
-## migrate-status: Check the current migration version for each module
-migrate-status: check-env
-	@DATABASE_URL="$$DB_URL" $(MIGRATE_SCRIPT) status
-
-## db-terminal: Bring up psql interactive terminal
+## db-terminal: Open psql on the local database container
 db-terminal:
-	@echo "Waiting for Postgres to accept connections..."; \
-	until docker exec -it $(DB_CONTAINER_NAME) psql -U $(DB_USER) -d $(DB_NAME) >/dev/null 2>&1; do sleep 1; done; \
-	echo "Postgres ready"
+	docker exec -it $(DB_CONTAINER_NAME) sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 
-## db-logs: Tail Postgres logs
+## db-logs: Follow the Postgres logs (Ctrl-C to stop)
 db-logs:
-	docker logs $(DB_CONTAINER_NAME)
+	docker logs -f $(DB_CONTAINER_NAME)
 
-## install: Download dependencies
+## install: Download dependencies and tidy go.mod and go.sum
 install:
 	$(GO) mod download
 	$(GO) mod tidy
@@ -141,9 +111,9 @@ install:
 ## help: Show this help message
 help:
 	@echo "Usage: make [target]"
-	@sed -n 's/^##//p' $(MAKEFILE_LIST) | column -t -s ':' | sed -e 's/^/ /'
+	@sed -n 's/^## //p' $(MAKEFILE_LIST) | awk '{ i = index($$0, ":"); printf "  %-14s %s\n", substr($$0, 1, i - 1), substr($$0, i + 2) }'
 
-## docker-build: build the API image (paysplit-api:dev)
+## docker-build: Build the API image (paysplit-api:dev)
 docker-build:
 	docker build -t paysplit-api:dev .
 
@@ -151,13 +121,13 @@ docker-build:
 # types only from the directories it is given.
 SWAG_DIRS = $(shell $(GO) list -f '{{.Dir}}' ./cmd/api ./internal/... | sed 's|^$(CURDIR)/|./|' | paste -sd, -)
 
-## docs: Generate the OpenAPI 2.0 (Swagger) spec in api/ from handler annotations
+## docs: Format the swag annotations in cmd and internal, then generate the OpenAPI 2.0 spec in api/
 docs:
 	$(GO) tool swag fmt -d $(SWAG_DIRS)
 	$(GO) tool swag init --parseInternal -g main.go -d $(SWAG_DIRS) -o api --ot json,yaml
 	mv api/swagger.json api/openapi.json
 	mv api/swagger.yaml api/openapi.yaml
 
-## docs-check: Fail if make docs would change any file (stale spec or unformatted annotations)
+## docs-check: Regenerate the spec; fail if api, cmd or internal then has uncommitted changes (commit first)
 docs-check: docs
 	@out="$$(git status --porcelain -- api cmd internal)"; if [ -n "$$out" ]; then echo "run make docs and commit:"; echo "$$out"; git diff --stat; exit 1; fi

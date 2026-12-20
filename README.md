@@ -4,30 +4,63 @@ A Go backend API that splits a user's salary into wallets and beneficiary transf
 
 ---
 
+## How It Works
+
+A user signs up, verifies their identity (BVN or NIN), and gets a dedicated salary account at Paystack. They create wallets, save beneficiaries' bank accounts, and set rules: a fixed amount or a percentage of each salary, in priority order. When a salary lands, Paystack sends a signed webhook; PaySplit confirms it with Paystack, records it, splits it by the rules into wallets at once, and queues a bank transfer for each beneficiary share. Every kobo is tracked in a double-entry ledger, and every transfer is confirmed with Paystack before it is settled.
+
+- [Architecture](docs/architecture.md): modules, the money flow, invariants and background workers
+- [Tool choices](docs/tool-choices.md): why each tool was chosen, assumptions and known limits
+- [Paystack endpoints](docs/integrations/paystack-endpoints.md) and [Dojah endpoints](docs/integrations/dojah-endpoints.md) the API uses
+
+---
+
 ## Quick Start
 
+You need Go (the version in `go.mod`; `go` downloads it on first use), Docker, and a free Paystack account for its test secret key.
+
 ```bash
-# 1. Copy the example environment file and fill in your values
+# 1. Configure: copy the example, then in .env set
+#    DB_USER, DB_PASSWORD, DB_NAME  letters and digits; Docker creates this database on first start
+#    PAYSTACK_SECRET_KEY            your Paystack test key (sk_test_...)
 cp .env.example .env
 
-# 2. Start the database (Docker)
-docker compose up -d
+# 2. Start PostgreSQL and wait until it accepts connections
+docker compose up -d --wait db
 
-# 3. Run migrations
-make migrate-up DATABASE_URL="postgres://..."
+# 3. Build and run the API. It applies the database migrations before it serves
+make run
 
-# 4. Build and run
-make build
-./bin/paysplit-api
+# 4. In another terminal, check it
+curl localhost:8080/v1/healthz
+
+# 5. Sign up (emails are stored in lowercase, so use lowercase in step 6)
+curl -s localhost:8080/v1/auth/signup -H 'Content-Type: application/json' \
+  -d '{"first_name":"Ada","last_name":"Lovelace","email":"ada@example.com","password":"correct-horse-battery","confirm_password":"correct-horse-battery"}'
+
+# 6. Mark the email verified (no email is sent while MAIL_DRIVER=log)
+make db-terminal
+#    then at the psql prompt:
+#    UPDATE auth.users SET email_verified_at = now() WHERE email = 'ada@example.com';
+
+# 7. Log in: the answer's data.access_token goes in "Authorization: Bearer <token>"
+curl -s localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","password":"correct-horse-battery"}'
 ```
 
-The API will be available at `http://localhost:8080`.
+The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent: the log records the masked recipient, the subject and an idempotency key, never the content, which is why step 6 marks the address verified by hand. `LOCAL_DB_URL=<url> scripts/curl-examples.sh customer` walks a longer customer flow (sign-up, email verification, profile, a wallet, a draft rule, a preview and the dashboard, plus identity verification when `BVN` is set) with its own `ada+<time>@example.com` address. It never prints tokens, so use steps 5 to 7 when you need one to call the API yourself. It needs `LOCAL_DB_URL` set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`), and `curl`, `jq` and `psql` installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
+
+To go further:
+
+- **Walk the main flows** with `scripts/curl-examples.sh` (see [curl](#curl)) or the [Postman collection](#postman).
+- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys and `KYC_IDENTITY_HASH_KEY` to the output of `openssl rand -hex 32`, setting the profile's country (`PATCH /v1/me` with `{"phone": "08031234567", "country": "NG"}`; without a country verification answers `422 profile_incomplete`, and the phone is needed later to open the salary account), then sending `{"method": "bvn", "number": "22222222222"}` (the Dojah sandbox BVN) to `POST /v1/kyc/identity`. The profile's first and last name are compared with the record for that number; if they don't match, the status becomes `action_required`. Without them, identity verification is off, and money features stay closed.
+- **Receive webhooks** by setting `PAYSTACK_WEBHOOK_SECRET` and pointing Paystack's test webhook URL at a public address for `/v1/webhooks/paystack`.
+- **Create an admin**: `make admin`, then `./bin/paysplit-admin create-admin -email admin@example.com -first-name Ada -last-name Admin -phone 08031234567 < password.txt` (the password is the file's first line).
 
 ---
 
 ## Configuration
 
-The API reads environment variables from `.env` (`.env.example` has defaults). Environment variables take priority over `.env` values.
+The API reads environment variables from `.env` in the directory it runs from (`.env.example` has defaults). Environment variables take priority over `.env` values.
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
@@ -44,28 +77,32 @@ The API reads environment variables from `.env` (`.env.example` has defaults). E
 | `DOJAH_APP_ID` | no | | Dojah app ID. Set the three Dojah variables together, or none to turn identity verification off |
 | `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
 | `DOJAH_BASE_URL` | with Dojah | | `https://sandbox.dojah.io` for sandbox. https, no path |
-| `KYC_IDENTITY_HASH_KEY` | no | run `openssl rand -hex 32` to generate | 64 hex characters. Keys the hash that stops one BVN/NIN being verified on two accounts |
-| `KYC_REQUIRE_LIVENESS` | no | `false` | `true` makes approval wait for a liveness check after BVN/NIN check |
+| `KYC_IDENTITY_HASH_KEY` | no | none: identity submission is off | 64 hex characters; generate with `openssl rand -hex 32`. Keys the hash that stops one BVN/NIN being verified on two accounts |
+| `KYC_REQUIRE_LIVENESS` | no | `false` | Keep `false`. `true` makes approval wait for a liveness check after the BVN/NIN check, but the API has no way yet to receive a liveness result, so users would never be approved |
 | `MAIL_DRIVER` | no | `log` | `log` logs emails instead of sending; `resend` sends through Resend |
 | `RESEND_API_KEY` | with `resend` | | Resend API key (`re_...`) |
 | `MAIL_FROM` | with `resend` | | Sender, e.g. `PaySplit <no-reply@example.com>`. Domain must be verified in Resend |
 
+The API reads only `DB_URL` for the database. In `.env.example`, `DB_URL` is built from `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_NAME`, which `docker compose` also uses to create the local database. Those references are filled in from `.env` itself, so to point the API elsewhere, set `DB_URL` directly. `docker compose` needs them set even for the test database (`make test-db-up`).
+
 At startup, every variable is checked. If any are missing or invalid, the API exits and lists all problems in one log line. Error messages never include a secret's value.
 
-**Logs** are JSON lines on stdout. Before a line is written, values under keys that look secret are replaced with `[REDACTED]`. Those keys include passwords, tokens, keys, signatures, cookies, authorization headers, database URLs, BVN, NIN, OTP and PIN. Account numbers keep only their last four digits.
-
----
-
+**Logs** are JSON lines on stdout. Before a line is written, values under secret keys are replaced with `[REDACTED]`. Keys are compared in lowercase with everything but letters and digits removed. Any key containing `password`, `passwd`, `secret`, `token` or `privatekey` is redacted, as are these exact keys: `authorization`, `proxy_authorization`, `cookie`, `set_cookie`, `api_key`, `x_api_key`, `signature`, `x_paystack_signature`, `dsn`, `db_url`, `database_url`, `bvn`, `nin`, `otp`, `pin`, `cvv`, `card_number` and `pan`. A key that only ends in one of the exact names, such as `resend_api_key`, isn't caught, so name secret fields with one of the matching words. Account numbers (`account_number`, `nuban` and similar) keep only their last four digits.
 
 ### Checking the proxy count
 
-Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`, and the API reads the `TRUSTED_PROXY_HOPS`-th entry from the right. To find the right value, or recheck it after a hosting change:
+Each proxy in front of the API appends the address it received the request from to `X-Forwarded-For`. The API reads the `TRUSTED_PROXY_HOPS`-th entry from the right, but only when the connection comes from a loopback or private address (the nearest proxy); otherwise, or when the header has fewer entries than the value, it uses the connection's own address. The access log line is written at `info` level, so check with `LOG_LEVEL` at `info` or `debug`.
 
-1. Send a request with a forged header: `curl -s https://<your-host>/v1/healthz -H 'X-Forwarded-For: 6.6.6.6'`.
-2. Find that request's `http request` line in the API logs and read `remote_ip`:
-   - your own public address: the value is right;
-   - `6.6.6.6`: the value is too high, so clients can forge their address. Set `0` at once;
-   - a private (`10.x`) or proxy address (for example Cloudflare's `172.64.0.0/13`): one proxy short. Add 1 and repeat.
+To find the right value, or recheck it after a hosting change, always start from `0` and go up one at a time, never past `3`:
+
+1. Set `TRUSTED_PROXY_HOPS` and redeploy.
+2. Send a request with a forged header: `curl -s https://<your-host>/v1/healthz -H 'X-Forwarded-For: 6.6.6.6'`.
+3. Find that request's `http request` line in the API logs and read `remote_ip`:
+   - your own public address: keep this value;
+   - `6.6.6.6`: the value is past your address, so clients could forge theirs. Set `0`;
+   - anything else (a loopback, private or proxy address, for example Cloudflare's `172.64.0.0/13`): add 1 and repeat. If `3` still doesn't show your address, set `0`.
+
+---
 
 ## API Documentation
 
@@ -468,7 +505,7 @@ PostgreSQL through `pgx/v5` (`internal/platform/database`):
 
 - `OpenDB` opens the pool. Every connection runs in UTC with a 30s `statement_timeout` and a 60s `idle_in_transaction_session_timeout`.
 - `UnitOfWork.Do(ctx, fn)` runs `fn` in one transaction. Stores run every query through `database.FromContext(ctx, pool)`, so the same store code works inside and outside a transaction. A `Do` inside another `Do` joins the outer one.
-- `Migrator` applies the SQL files in the `migrations/` folder with [golang-migrate](https://github.com/golang-migrate/migrate) (`NNNN_name.up.sql` / `NNNN_name.down.sql`). Every run holds a PostgreSQL advisory lock, so two instances starting together take turns. Each file runs as one transaction. If a file fails, the version is marked dirty and must be fixed by hand.
+- `Migrator` applies the SQL files in the `migrations/` folder with [golang-migrate](https://github.com/golang-migrate/migrate) (`000001_name.up.sql` / `000001_name.down.sql`). Every run holds a PostgreSQL advisory lock, so two instances starting together take turns. Each file runs as one transaction. If a file fails, the version is marked dirty and must be fixed by hand.
 - The API applies pending migrations from `migrations/` (embedded in the binary) before it serves. A database left dirty by a failed migration stops startup until it is fixed by hand. A build older than the database (for example a `bin/paysplit-admin` built before the latest migration) stops with "the database is at migration N, newer than this build's latest": rebuild it from the current code (`make admin`) and run it again. See `migrations/README.md` for the rules every migration follows.
 
 ### Database Tests
@@ -485,7 +522,7 @@ Each test calls `dbtest.New(t, migrations)`. That creates a database with a rand
 
 ### End-to-End Scenarios
 
-`test/e2e` runs the whole API, wired exactly as in production through `app.NewHarness`, against its own test database and the fake Paystack provider. Webhooks are signed with HMAC-SHA512 and checked by the real verifier. `make test-e2e` runs only these. `make test` and CI run them with everything else.
+`test/e2e` runs the whole API with the same module wiring as production, through `app.NewHarness`, with a stub identity provider, the log mailer and a fast password hash, against its own test database and the fake Paystack provider. Webhooks are signed with HMAC-SHA512 and checked by the real verifier. `make test-e2e` runs only these. `make test` and CI run them with everything else.
 
 | Scenario | What must hold |
 |---|---|
@@ -494,10 +531,10 @@ Each test calls `dbtest.New(t, migrations)`. That creates a database with a rand
 | Concurrent Run Now | 12 simultaneous requests for one waiting salary split it once. The same key sent at once gives one run |
 | Insufficient funds | A rule that doesn't fit is skipped whole (`insufficient_funds`); later rules that fit are still paid |
 | Reversal | A paid transfer reversed later returns its money to the salary account and shows as reversed |
-| Identity gate | An unverified customer can't open a salary account, activate a rule or run a split. An admin pay-in is refused. Unknown fields like `status` or `role` are rejected. A mismatched or already used BVN doesn't verify |
-| Rounding | 33.33%, 33.33% and 34% on 1, 7, 9,999 ... 99,999,999 kobo: each share is rounded down, zero shares are skipped, and every kobo is either allocated or left in the salary account. Rules over 100% are refused |
+| Identity gate | An unverified customer can't open a salary account, activate a rule or open Run Now. An admin pay-in is refused. Unknown fields like `status` or `role` are rejected. A mismatched or already used BVN doesn't verify |
+| Rounding | 33.33%, 33.33% and 33.34% on 1, 7, 9,999 ... 99,999,999 kobo: each share is rounded down, zero shares are skipped, and every kobo is either allocated or left in the salary account. Rules over 100% are refused |
 
-After every scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two live transfers. It then runs a reconciliation, which must come back clean.
+After every passing scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two transfers in flight. It then runs a reconciliation, which must come back clean.
 
 ---
 
@@ -511,7 +548,7 @@ docker run --rm -p 8080:8080 \
   paysplit-api:dev
 ```
 
-- The image is a static binary on distroless (`static-debian13:nonroot`): about 5 MB, no shell, runs as non-root
+- The image holds two static binaries (about 52 MB together) on distroless (`static-debian13:nonroot`): no shell, runs as non-root
 - The image listens on `0.0.0.0:8080` (`APP_HOST`, `APP_PORT`) with `APP_ENVIRONMENT=production`
 - No secrets are baked in; all config comes from environment variables at run time
 - The image also holds the admin CLI at `/paysplit-admin`
@@ -526,14 +563,14 @@ Every pull request runs `.github/workflows/ci.yml`:
 
 | Job | What it runs |
 |---|---|
-| Format, vet, test | `gofmt -l`, `go mod verify`, `go mod tidy` diff, `go build`, `go vet`, `go test -race -shuffle=on` |
+| Format, vet, test | `gofmt -l`, `go mod verify`, `go mod tidy` diff, `make docs-check` (spec is current), `go build`, `go vet`, `go test -race -shuffle=on` |
 | golangci-lint | the linters in `.golangci.yml` |
 | govulncheck | known vulnerabilities reachable from our code, including the Go standard library |
 | Pre-commit hook tests | `scripts/githooks/pre-commit_test.sh` |
 
-Run the same checks locally with `make ci`, or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
+Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed, `make test-db-up` first, and your changes under `api/`, `cmd/` and `internal/` committed, since `docs-check` fails on uncommitted files there; CI also verifies and tidies modules, builds every package, and runs tests shuffled with database tests required), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
 
-The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix.
+The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix, and bump the pinned `golang` image in the `Dockerfile` to the same version, since the image builds with that toolchain only.
 
 ### Pre-commit hook
 
@@ -549,7 +586,7 @@ This sets `core.hooksPath` to `scripts/githooks`. On each commit, the hook check
 2. `go vet` on the packages those files belong to.
 3. `go test` on the same packages.
 
-It takes well under 2 seconds with a warm build cache. Vet and tests read the working tree, so stage whole files rather than parts of them. CI runs the full suite on every pull request.
+With a warm build cache it takes a few seconds. Database tests are skipped unless your shell exports `TEST_DATABASE_URL`; with it, a commit touching packages with database tests can take 30 seconds or more. Vet and tests read the working tree, so stage whole files rather than parts of them. CI runs the full suite on every pull request.
 
 ---
 
@@ -557,20 +594,24 @@ It takes well under 2 seconds with a warm build cache. Vet and tests read the wo
 
 ```
 paysplit/
-├── cmd/              # Entry points (api, paysplit-admin)
-├── internal/         # Private application code
-│   ├── app/          # Composition root and wiring
-│   ├── contracts/    # Interfaces, DTOs, sentinel errors
-│   ├── platform/     # Shared infrastructure (config, database, httpx, logging)
-│   └── modules/      # One module per concern (auth, kyc, wallet, beneficiary, salary, rules, splits, transfers, webhooks, notify, audit, jobs)
-├── api/              # Generated OpenAPI spec and embedded spec
-├── cmd/paysplit-admin/  # Operator CLI for admin operations
-├── migrations/       # SQL migrations (one file per module, in FK order)
-├── postman/          # Postman collection and environments
-├── docs/             # Integration documentation (Paystack, Dojah endpoints)
-├── test/             # Fakes and end-to-end tests
-├── scripts/          # Helper scripts (migrate, githooks, etc.)
-├── Makefile          # Build, test and deployment targets
-├── compose.yaml      # Docker compose configurations
-└── Dockerfile        # Multi-stage Docker build (distroless, ~5 MB)
+├── cmd/
+│   ├── api/              # The API server
+│   └── paysplit-admin/   # Operator CLI (create-admin)
+├── internal/
+│   ├── app/              # Composition root: wiring, routes, workers, flow tests
+│   ├── contracts/        # Interfaces, DTOs and sentinel errors shared by modules
+│   ├── platform/         # Infrastructure: config, database, httpx, ratelimit, validator, logx, clock, crypto, money
+│   ├── modules/          # One module per concern: auth, kyc, ledger, wallet, beneficiary, salary, rules,
+│   │                     # splits, transfers, webhooks, payins, idempotency, notify, reporting, audit,
+│   │                     # reconciliation, admin
+│   └── providers/        # Adapters: paystack, dojah, mailer
+├── migrations/           # Numbered SQL migrations, embedded in the binaries
+├── api/                  # Generated OpenAPI spec (make docs) and the Go file that embeds it
+├── postman/              # Postman collection and environments
+├── docs/                 # Architecture, tool choices, provider endpoints
+├── test/                 # Hand-written fakes and end-to-end scenarios
+├── scripts/              # curl examples and git hooks
+├── Makefile              # Build, test, docs and check targets (make help)
+├── compose.yaml          # Local PostgreSQL (db) and a throwaway one for tests (db-test); its api service isn't wired to .env yet
+└── Dockerfile            # Multi-stage build onto distroless
 ```
