@@ -33,7 +33,7 @@ make run
 # 4. In another terminal, check it
 curl localhost:8080/v1/healthz
 
-# 5. Sign up (write the email in lowercase; it is stored that way)
+# 5. Sign up (emails are stored in lowercase, so use lowercase in step 6)
 curl -s localhost:8080/v1/auth/signup -H 'Content-Type: application/json' \
   -d '{"first_name":"Ada","last_name":"Lovelace","email":"ada@example.com","password":"correct-horse-battery","confirm_password":"correct-horse-battery"}'
 
@@ -47,7 +47,7 @@ curl -s localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"ada@example.com","password":"correct-horse-battery"}'
 ```
 
-The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content, which is why step 6 marks the address verified by hand. `scripts/curl-examples.sh` does steps 5 to 7 for you when `LOCAL_DB_URL` is set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`) and `psql` and `jq` are installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
+The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content, which is why step 6 marks the address verified by hand. `LOCAL_DB_URL=<url> scripts/curl-examples.sh customer` does steps 5 to 7 for you, with its own `ada+<time>@example.com` address, when `LOCAL_DB_URL` is set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`) and `psql` and `jq` are installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
 
 To go further:
 
@@ -87,7 +87,7 @@ The API reads only `DB_URL` for the database. In `.env.example`, `DB_URL` is bui
 
 At startup, every variable is checked. If any are missing or invalid, the API exits and lists all problems in one log line. Error messages never include a secret's value.
 
-**Logs** are JSON lines on stdout. Before a line is written, values under keys that look secret are replaced with `[REDACTED]`. Those keys include passwords, tokens, API and private keys, secrets, signatures, cookies, authorization headers, database URLs, BVN, NIN, OTP and PIN. Account numbers keep only their last four digits.
+**Logs** are JSON lines on stdout. Before a line is written, values under secret keys are replaced with `[REDACTED]`. Keys are compared in lowercase with everything but letters and digits removed. Any key containing `password`, `passwd`, `secret`, `token` or `privatekey` is redacted, as are these exact keys: `authorization`, `proxy_authorization`, `cookie`, `set_cookie`, `api_key`, `x_api_key`, `signature`, `x_paystack_signature`, `dsn`, `db_url`, `database_url`, `bvn`, `nin`, `otp`, `pin`, `cvv`, `card_number` and `pan`. A key that only ends in one of the exact names, such as `resend_api_key`, isn't caught, so name secret fields with one of the matching words. Account numbers (`account_number`, `nuban` and similar) keep only their last four digits.
 
 ---
 
@@ -532,7 +532,7 @@ Each test calls `dbtest.New(t, migrations)`. That creates a database with a rand
 | Identity gate | An unverified customer can't open a salary account, activate a rule or open Run Now. An admin pay-in is refused. Unknown fields like `status` or `role` are rejected. A mismatched or already used BVN doesn't verify |
 | Rounding | 33.33%, 33.33% and 33.34% on 1, 7, 9,999 ... 99,999,999 kobo: each share is rounded down, zero shares are skipped, and every kobo is either allocated or left in the salary account. Rules over 100% are refused |
 
-After every passing scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two live transfers. It then runs a reconciliation, which must come back clean.
+After every passing scenario the suite checks that every journal sums to zero, no account is overdrawn, no salary is split twice and no split item has two transfers in flight. It then runs a reconciliation, which must come back clean.
 
 ---
 
