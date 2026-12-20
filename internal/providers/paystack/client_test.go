@@ -135,20 +135,25 @@ func TestListBanks(t *testing.T) {
 
 func TestListBanksFailures(t *testing.T) {
 	t.Parallel()
+	// Paystack down is "try again later"; an answer we can't read is ours
+	// to look at.
 	tests := []struct {
-		name   string
-		status int
-		body   string
+		name        string
+		status      int
+		body        string
+		unavailable bool
 	}{
-		{"server error", 500, `{"status":false,"message":"oops"}`},
-		{"status false", 200, `{"status":false,"message":"nope"}`},
-		{"not json", 502, `<html>bad gateway</html>`},
-		{"bad data", 200, `{"status":true,"data":{"not":"a list"}}`},
+		{"server error", 500, `{"status":false,"message":"oops"}`, true},
+		{"status false", 200, `{"status":false,"message":"nope"}`, false},
+		{"not json", 502, `<html>bad gateway</html>`, true},
+		{"bad data", 200, `{"status":true,"data":{"not":"a list"}}`, false},
 	}
 	for _, tt := range tests {
 		c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) { reply(w, tt.status, tt.body) })
-		if banks, err := c.ListBanks(t.Context()); err == nil || banks != nil || contracts.KindOf(err) != nil {
-			t.Errorf("%s: %v, %v; want a retryable error", tt.name, banks, err)
+		banks, err := c.ListBanks(t.Context())
+		if err == nil || banks != nil || errors.Is(err, contracts.ErrProviderUnavailable) != tt.unavailable ||
+			!tt.unavailable && contracts.KindOf(err) != nil {
+			t.Errorf("%s: %v, %v", tt.name, banks, err)
 		}
 	}
 	endless, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -183,18 +188,17 @@ func TestResolveAccount(t *testing.T) {
 		t.Fatalf("resolve: %+v, %v", got, err)
 	}
 	tests := []struct {
-		account   string
-		permanent bool
-		sentinel  error
+		account  string
+		sentinel error
 	}{
-		{"0000000000", true, contracts.ErrAccountNotResolved},
-		{"1111111111", false, nil},
-		{"2222222222", false, nil},
-		{"3333333333", false, nil},
+		{"0000000000", contracts.ErrAccountNotResolved},
+		{"1111111111", nil},
+		{"2222222222", contracts.ErrProviderUnavailable},
+		{"3333333333", contracts.ErrProviderUnavailable},
 	}
 	for _, tt := range tests {
 		_, err := c.ResolveAccount(t.Context(), tt.account, "058")
-		if err == nil || (contracts.KindOf(err) != nil) != tt.permanent || (tt.sentinel != nil && !errors.Is(err, tt.sentinel)) {
+		if err == nil || (contracts.KindOf(err) != nil) != (tt.sentinel != nil) || (tt.sentinel != nil && !errors.Is(err, tt.sentinel)) {
 			t.Errorf("%s: %v", tt.account, err)
 		}
 		if err != nil && strings.Contains(err.Error(), tt.account) {

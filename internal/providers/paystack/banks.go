@@ -51,7 +51,7 @@ func (c *Client) ListBanks(ctx context.Context) ([]contracts.Bank, error) {
 	}
 	banks, err := c.fetchBanks(ctx)
 	if err != nil {
-		return nil, err
+		return nil, unavailable(err)
 	}
 	c.banks.banks, c.banks.fetched = banks, now
 	return slices.Clone(banks), nil

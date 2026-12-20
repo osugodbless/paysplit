@@ -29,7 +29,7 @@ func (c *Client) ResolveAccount(ctx context.Context, accountNumber, bankCode str
 		return contracts.ResolvedAccount{}, fmt.Errorf("%w: %w", contracts.ErrAccountNotResolved, err)
 	}
 	if err != nil {
-		return contracts.ResolvedAccount{}, err
+		return contracts.ResolvedAccount{}, unavailable(err)
 	}
 	var d resolveData
 	if err := json.Unmarshal(env.Data, &d); err != nil {
@@ -80,7 +80,7 @@ func (c *Client) CreateRecipient(ctx context.Context, in contracts.RecipientInpu
 		return contracts.Recipient{}, fmt.Errorf("%w: %w", contracts.ErrAccountNotResolved, err)
 	}
 	if err != nil {
-		return contracts.Recipient{}, err
+		return contracts.Recipient{}, unavailable(err)
 	}
 	var d recipientData
 	if err := json.Unmarshal(env.Data, &d); err != nil {

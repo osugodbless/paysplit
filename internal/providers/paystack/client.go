@@ -89,6 +89,18 @@ func (e *apiError) permanent() bool {
 	return e.status >= 400 && e.status < 500 && e.status != http.StatusTooManyRequests
 }
 
+// unavailable marks Paystack limiting (429) or failing (5xx) a call that a
+// person is waiting on, so they get a 503 to retry later rather than a 500.
+// Background calls don't use it: their workers retry these errors, and a
+// contracts kind would make them give up.
+func unavailable(err error) error {
+	var ae *apiError
+	if errors.As(err, &ae) && (ae.status == http.StatusTooManyRequests || ae.status >= http.StatusInternalServerError) {
+		return fmt.Errorf("%w: %w", contracts.ErrProviderUnavailable, err)
+	}
+	return err
+}
+
 // do calls an allowlisted endpoint and decodes a successful envelope.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body any) (envelope, error) {
 	return c.call(ctx, method, path, path, query, body)
