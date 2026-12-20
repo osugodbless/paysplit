@@ -39,7 +39,7 @@ The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080
 To go further:
 
 - **Walk the main flows** with `scripts/curl-examples.sh` (see [curl](#curl)) or the [Postman collection](#postman).
-- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys (sandbox BVN `22222222222`). Without them, identity verification is off, and money features stay closed.
+- **Verify identity** locally by setting the three `DOJAH_*` variables to Dojah sandbox keys and `KYC_IDENTITY_HASH_KEY` to the output of `openssl rand -hex 32`, then submitting the sandbox BVN `22222222222`. Without them, identity verification is off, and money features stay closed.
 - **Receive webhooks** by setting `PAYSTACK_WEBHOOK_SECRET` and pointing Paystack's test webhook URL at a public address for `/v1/webhooks/paystack`.
 - **Create an admin**: `make admin`, then `./bin/paysplit-admin create-admin -email admin@example.com -first-name Ada -last-name Admin -phone 08031234567 < password.txt` (the password is the file's first line).
 
