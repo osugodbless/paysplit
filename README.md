@@ -20,12 +20,12 @@ You need Go (the version in `go.mod`; `go` downloads it on first use), Docker, a
 
 ```bash
 # 1. Configure: copy the example, then in .env set
-#    DB_USER, DB_PASSWORD, DB_NAME  any values; Docker creates this database
+#    DB_USER, DB_PASSWORD, DB_NAME  any values, without quotes; Docker creates this database
 #    PAYSTACK_SECRET_KEY            your Paystack test key (sk_test_...)
 cp .env.example .env
 
-# 2. Start PostgreSQL
-docker compose up -d db
+# 2. Start PostgreSQL and wait until it accepts connections
+docker compose up -d --wait db
 
 # 3. Build and run the API. It applies the database migrations before it serves
 make run
@@ -595,6 +595,6 @@ paysplit/
 ├── test/                 # Hand-written fakes and end-to-end scenarios
 ├── scripts/              # curl examples and git hooks
 ├── Makefile              # Build, test, docs and check targets (make help)
-├── compose.yaml          # Local PostgreSQL, plus a throwaway one for tests
-└── Dockerfile            # Multi-stage build onto distroless (about 5 MB)
+├── compose.yaml          # Local PostgreSQL (db), a throwaway one for tests (db-test), and an api service
+└── Dockerfile            # Multi-stage build onto distroless (about 5 MB compressed)
 ```
