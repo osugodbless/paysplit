@@ -39,6 +39,7 @@ The API reads environment variables from `.env` (`.env.example` has defaults). E
 | `APP_VERSION` | no | `1.0.0` | |
 | `LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
 | `CORS_ALLOWED_ORIGINS` | no | none | Comma-separated browser origins, e.g. `https://app.example.com` |
+| `TRUSTED_PROXY_HOPS` | no | `0` | Proxies in front of the API that append to `X-Forwarded-For`, 0 to 3. Set `1` on Render so rate limits, audit records and logs see each caller's address instead of the proxy's. Leave `0` with no proxy in front, or clients could choose their own address |
 | `PAYSTACK_WEBHOOK_SECRET` | no | | Webhook signing secret (`whsec_...`). Unset: all webhooks refused with 401 |
 | `DOJAH_APP_ID` | no | | Dojah app ID. Set the three Dojah variables together, or none to turn identity verification off |
 | `DOJAH_SECRET_KEY` | with Dojah | | Dojah secret key; use sandbox keys |
