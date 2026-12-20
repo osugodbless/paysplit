@@ -6,7 +6,7 @@ The rule throughout: the Go standard library first, and an outside module only w
 
 | Choice | Why | Instead of |
 |---|---|---|
-| **Go** (toolchain pinned in `go.mod`) | One static binary, strong standard library for HTTP, crypto and JSON, cheap goroutines for the background workers, and a race detector that runs in every test pass | Node or Python: a runtime and dependency tree to ship, weaker types around money |
+| **Go** (toolchain pinned in `go.mod`) | One static binary, strong standard library for HTTP, crypto and JSON, cheap goroutines for the background workers, and a race detector that `make test` and CI run | Node or Python: a runtime and dependency tree to ship, weaker types around money |
 | **`net/http` and `ServeMux`** | Method and path patterns (`POST /v1/rules/{id}/activate`) cover every route; middleware is plain `func(http.Handler) http.Handler` | A web framework or router: more API to learn, nothing we need |
 | **`log/slog`** | Structured JSON logs in the standard library. A wrapping handler redacts secret-looking keys and masks account numbers before a line is written | A logging library |
 | **Hand-written config loader** | About 400 lines read every variable, validate it, and report every problem at once without printing a secret | A config library |
@@ -54,7 +54,7 @@ The rule throughout: the Go standard library first, and an outside module only w
 | **Paystack** (test mode) | Nigerian payments: dedicated virtual accounts to receive salary, transfers to any Nigerian bank, signed webhooks, and a test mode with test banks |
 | **Dojah** (sandbox) | BVN and NIN checks for Nigerian identity verification |
 | **Resend** | Transactional email with a simple HTTPS API. For local work, `MAIL_DRIVER=log` sends nothing and logs the masked recipient, the subject and an idempotency key, never the content |
-| **Docker, distroless image** | Two static binaries on `distroless/static`: about 5 MB compressed (about 23 MB unpacked), running as non-root, with no shell to attack |
+| **Docker, distroless image** | Two static binaries (about 52 MB together, 18 MB compressed) on `distroless/static`, running as non-root, with no shell to attack |
 | **Render** | Hosts the container with HTTPS and a public URL for Paystack's webhooks |
 
 ## Testing
