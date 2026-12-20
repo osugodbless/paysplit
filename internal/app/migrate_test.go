@@ -48,6 +48,31 @@ func TestRunMigrationsOnBoot(t *testing.T) {
 	}
 }
 
+// A build older than the database, such as an old paysplit-admin binary,
+// stops with a message that says so, and changes nothing.
+func TestRunMigrationsRefusesANewerDatabase(t *testing.T) {
+	t.Parallel()
+	pool, dsn := dbtest.NewWithURL(t, noMigrations)
+	if err := runMigrations(dsn, bootMigrations, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	older := fstest.MapFS{
+		"000001_a.up.sql":   bootMigrations["000001_a.up.sql"],
+		"000001_a.down.sql": bootMigrations["000001_a.down.sql"],
+	}
+	err := runMigrations(dsn, older, slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "the database is at migration 2, newer than this build's latest (1)") {
+		t.Fatalf("older build: %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.tables WHERE table_name IN ('a','b')`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("tables after the refusal = %d, %v; want 2", n, err)
+	}
+	if latest, err := latestMigration(migrations.FS); err != nil || latest < 37 {
+		t.Errorf("latest embedded migration = %d, %v", latest, err)
+	}
+}
+
 func TestRunMigrationsRefusesDirtyDatabase(t *testing.T) {
 	t.Parallel()
 	_, dsn := dbtest.NewWithURL(t, noMigrations)
