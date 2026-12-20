@@ -566,7 +566,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 | govulncheck | known vulnerabilities reachable from our code, including the Go standard library |
 | Pre-commit hook tests | `scripts/githooks/pre-commit_test.sh` |
 
-Run the same checks locally with `make ci`, or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
+Run most of them locally with `make ci` (needs [golangci-lint](https://golangci-lint.run) installed; CI also checks `go mod tidy` and shuffles tests), or one at a time with `make fmt-check`, `make vet`, `make lint`, `make test`, `make vuln` and `make test-hooks`.
 
 The Go toolchain is pinned by the `toolchain` line in `go.mod`. With the default `GOTOOLCHAIN=auto`, `go` downloads that version on first use. Raise it when govulncheck reports a standard-library fix.
 
@@ -584,7 +584,7 @@ This sets `core.hooksPath` to `scripts/githooks`. On each commit, the hook check
 2. `go vet` on the packages those files belong to.
 3. `go test` on the same packages.
 
-With a warm build cache, a commit touching one small package checks in a few seconds; one touching packages with database tests can take 30 seconds or more. Vet and tests read the working tree, so stage whole files rather than parts of them. CI runs the full suite on every pull request.
+With a warm build cache it takes a few seconds. Database tests are skipped unless your shell exports `TEST_DATABASE_URL`; with it, a commit touching packages with database tests can take 30 seconds or more. Vet and tests read the working tree, so stage whole files rather than parts of them. CI runs the full suite on every pull request.
 
 ---
 
