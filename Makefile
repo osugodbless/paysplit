@@ -99,9 +99,9 @@ db-terminal:
 	docker exec -it $(DB_CONTAINER_NAME) sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 
-## db-logs: Tail Postgres logs
+## db-logs: Follow the Postgres logs (Ctrl-C to stop)
 db-logs:
-	docker logs $(DB_CONTAINER_NAME)
+	docker logs -f $(DB_CONTAINER_NAME)
 
 ## install: Download dependencies
 install:
