@@ -29,8 +29,11 @@ func TestEveryKindHasAStatus(t *testing.T) {
 			t.Errorf("kind %v has no HTTP status in kindStatus", k)
 			continue
 		}
-		if status < 400 || status > 499 {
-			t.Errorf("kind %v maps to %d, want a 4xx", k, status)
+		// Only a dependency being down is the server's side; it is still a
+		// known answer, never a 500.
+		want4xx := k != contracts.ErrUnavailable
+		if want4xx && (status < 400 || status > 499) || !want4xx && status != http.StatusServiceUnavailable {
+			t.Errorf("kind %v maps to %d", k, status)
 		}
 	}
 	if len(kindStatus) != len(contracts.Kinds()) {
@@ -55,6 +58,8 @@ func TestClassify(t *testing.T) {
 		{"not found", contracts.ErrUserNotFound, 404, "user_not_found", "user not found", nil},
 		{"conflict", contracts.ErrUserAlreadyExists, 409, contracts.ErrUserAlreadyExists.Code(), contracts.ErrUserAlreadyExists.Error(), nil},
 		{"business rule", errOverAllocated, 422, "over_allocated", "rules exceed 100%", nil},
+		{"provider down, cause hidden", fmt.Errorf("%w: paystack: HTTP 429 (secret detail)", contracts.ErrProviderUnavailable), 503,
+			"provider_unavailable", "the payment provider isn't available right now; try again later", nil},
 		{"invalid input kind", contracts.ErrInvalidInput, 400, "invalid_input", "invalid input", nil},
 		{"wrapped keeps domain code", fmt.Errorf("store: get: %w", errAccountMissing), 404, "account_not_found", "account not found", nil},
 		{"wrapped twice", fmt.Errorf("svc: %w", fmt.Errorf("store: %w", errDuplicateRule)), 409, "rule_exists", "a rule with this name exists", nil},
