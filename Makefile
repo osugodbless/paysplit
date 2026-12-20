@@ -1,8 +1,5 @@
-# Load .env file automatically if it exists
-ifneq (,$(wildcard ./.env))
-    include .env
-    export
-endif
+# make doesn't read .env: the binaries load it themselves, so quoted values
+# work and real environment variables win over it.
 
 # Variables
 BINARY_NAME=paysplit-api
@@ -11,12 +8,11 @@ GO=go
 
 # DB Container Variables
 DB_CONTAINER_NAME=paysplit_db
-DB_USER ?= paysplit
-DB_NAME ?= paysplitdb
 
 # Database tests (dbtest) use the throwaway db-test service from compose.yaml.
-# A TEST_DATABASE_URL in .env wins over this default.
+# Set TEST_DATABASE_URL in the environment to use another server.
 TEST_DATABASE_URL ?= postgres://paysplit_test@localhost:5433/postgres?sslmode=disable
+export TEST_DATABASE_URL
 
 # Tool versions, kept in step with .github/workflows/ci.yml
 GOVULNCHECK_VERSION=v1.11.0
@@ -100,11 +96,9 @@ run: build
 	./bin/$(BINARY_NAME)
 
 
-## db-terminal: Bring up psql interactive terminal
+## db-terminal: Open psql on the local database container
 db-terminal:
-	@echo "Waiting for Postgres to accept connections..."; \
-	until docker exec -it $(DB_CONTAINER_NAME) psql -U $(DB_USER) -d $(DB_NAME) >/dev/null 2>&1; do sleep 1; done; \
-	echo "Postgres ready"
+	docker exec -it $(DB_CONTAINER_NAME) sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 
 ## db-logs: Tail Postgres logs
