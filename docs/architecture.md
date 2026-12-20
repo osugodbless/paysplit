@@ -25,7 +25,7 @@ flowchart LR
 | `cmd/api`, `cmd/paysplit-admin` | Entry points: load config, build the app, run, shut down | `internal/app`, `internal/contracts`, `internal/platform/...` |
 | `internal/app` | The composition root: builds every store, service and provider and passes each module the contracts it needs. Mounts routes and starts workers | everything |
 | `internal/contracts` | Interfaces, DTOs and sentinel errors shared between modules. No logic | standard library, `uuid` |
-| `internal/platform/...` | Infrastructure with no business rules: config, database (pool, unit of work, migrations), `httpx` (JSON, envelopes, middleware), rate limits, validator, logging, clock, crypto, money | standard library, approved dependencies |
+| `internal/platform/...` | Infrastructure with no business rules: config, database (pool, unit of work, migrations), `httpx` (JSON, envelopes, middleware), rate limits, validator, logging, clock, crypto, money | standard library, `contracts`, other platform packages, approved dependencies |
 | `internal/modules/<name>` | One concern each: handler, service, store, model, tests | standard library, `contracts`, `platform`, and the approved libraries it needs (`pgx`, `pgerrcode`, `uuid`; `fpdf` in reporting) |
 | `internal/providers/<name>` | Adapters to Paystack, Dojah and email, each behind a contract | `contracts`, `platform` |
 
@@ -80,10 +80,10 @@ sequenceDiagram
     P->>W: charge.success (signed)
     W->>W: verify signature, store event
     W->>S: process event (worker)
+    S->>P: verify the transaction
     S->>L: external_funding → salary account
     S->>X: split this income (after it commits, own transaction)
-    X->>L: salary → wallets
-    X->>L: salary → payout hold
+    X->>L: one journal: salary → wallets and payout hold
     X->>T: queue one transfer per beneficiary share
     T->>P: POST /transfer (worker)
     P->>W: transfer.success / failed / reversed
@@ -91,8 +91,8 @@ sequenceDiagram
     T->>L: payout hold → external_payout, or back to salary
 ```
 
-1. **Salary in.** Paystack's `charge.success` arrives at `/v1/webhooks/paystack`. The signature is checked on the raw body, and the event is stored before anything else. A worker processes it: the salary is recorded once per payment reference and credited to the user's salary account.
-2. **Split.** Once the income has committed, the salary module tells its listeners, and the split runs in its own transaction: the user's active rules run through the allocation engine in priority order. Wallet shares move at once; each beneficiary share moves to the payout hold and is queued as a transfer in the same transaction. A split spends only that income, and each income is split at most once. If the split can't run (the user isn't verified, has no active rule, or the process stops between the two transactions), the income stays in the salary account, unsplit, until the user splits it with Run Now.
+1. **Salary in.** Paystack's `charge.success` arrives at `/v1/webhooks/paystack`. The signature is checked on the raw body, and the event is stored before anything else. A worker processes it: it takes only the payment reference from the event and asks Paystack for the transaction, which must be successful, in naira, and match the amount. Only then is the salary recorded, once per payment reference, and credited to the user's salary account.
+2. **Split.** Once the income has committed, the salary module tells its listeners, and the split runs in its own transaction: the user's active rules run through the allocation engine in priority order. Wallet shares and beneficiary shares move in one ledger journal: wallets are paid at once, and each beneficiary share goes to the payout hold and is queued as a transfer in the same transaction. A split spends only that income, and each income is split at most once. If the split doesn't run or fails (the user isn't verified, has no active rule, a database error, or the process stops between the two transactions), the income stays in the salary account, unsplit, until the user splits it with Run Now. Money that reaches a closed account is recorded but never split.
 3. **Transfer.** A worker sends queued transfers to Paystack within seconds, after checking the user is still verified and within limits. A refusal returns the money to the salary account.
 4. **Settle.** `transfer.success`, `transfer.failed` and `transfer.reversed` events are each checked against Paystack's verify endpoint, and only Paystack's answer counts. A paid transfer leaves the hold for good; a failed or reversed one goes back to the salary account. A transfer's status only moves forward, so a repeated or late event can't undo a newer one.
 5. **Unclear outcomes.** A transfer whose result is unknown (a timeout) is never resent blindly. The reconciler asks Paystack; one Paystack has no record of after 10 minutes is resent under a new reference, at most 3 attempts.
@@ -117,7 +117,7 @@ All run as goroutines in the API process, started just before the server begins 
 
 | Worker | Every | Does |
 |---|---|---|
-| Webhook events | 5 s | Processes stored Paystack events; retries failures with growing waits up to an hour |
+| Webhook events | 5 s | Processes stored Paystack events. A temporary failure is retried, waiting longer each time up to an hour, for up to 10 attempts; an event the API refuses outright (bad data, a check that failed) is marked failed at once |
 | Transfer sender | 5 s | Sends queued transfers |
 | Transfer reconciler | 30 s | Asks Paystack about transfers whose outcome is open |
 | Email outbox | 5 s | Sends queued emails, with retries |
