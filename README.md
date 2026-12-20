@@ -32,9 +32,22 @@ make run
 
 # 4. In another terminal, check it
 curl localhost:8080/v1/healthz
+
+# 5. Sign up (write the email in lowercase; it is stored that way)
+curl -s localhost:8080/v1/auth/signup -H 'Content-Type: application/json' \
+  -d '{"first_name":"Ada","last_name":"Lovelace","email":"ada@example.com","password":"correct-horse-battery","confirm_password":"correct-horse-battery"}'
+
+# 6. Mark the email verified (no email is sent while MAIL_DRIVER=log)
+make db-terminal
+#    then at the psql prompt:
+#    UPDATE auth.users SET email_verified_at = now() WHERE email = 'ada@example.com';
+
+# 7. Log in: the answer's data.access_token goes in "Authorization: Bearer <token>"
+curl -s localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","password":"correct-horse-battery"}'
 ```
 
-The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content. To sign in locally after signing up, mark the address verified: run `make db-terminal`, then `UPDATE auth.users SET email_verified_at = now() WHERE email = 'you@example.com';`. `scripts/curl-examples.sh` does this for you when `LOCAL_DB_URL` is set to your `DB_URL` and `psql` is installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
+The database user and name are created only on the volume's first start; to change them later, run `docker compose down -v` (this deletes the local data) and start again. The API is at `http://localhost:8080`, with Swagger UI at `http://localhost:8080/v1/docs/`. While `MAIL_DRIVER=log`, no email is sent and the log records only that one would have been, never its content, which is why step 6 marks the address verified by hand. `scripts/curl-examples.sh` does steps 5 to 7 for you when `LOCAL_DB_URL` is set to your database URL written out in full (for example `postgresql://paysplit:secret@localhost:5432/paysplit?sslmode=disable`, not the `${...}` form in `.env`) and `psql` and `jq` are installed (see [curl](#curl)). Or send real emails with `MAIL_DRIVER=resend`.
 
 To go further:
 
@@ -47,7 +60,7 @@ To go further:
 
 ## Configuration
 
-The API reads environment variables from `.env` (`.env.example` has defaults). Environment variables take priority over `.env` values.
+The API reads environment variables from `.env` in the directory it runs from (`.env.example` has defaults). Environment variables take priority over `.env` values.
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
@@ -490,7 +503,7 @@ PostgreSQL through `pgx/v5` (`internal/platform/database`):
 
 - `OpenDB` opens the pool. Every connection runs in UTC with a 30s `statement_timeout` and a 60s `idle_in_transaction_session_timeout`.
 - `UnitOfWork.Do(ctx, fn)` runs `fn` in one transaction. Stores run every query through `database.FromContext(ctx, pool)`, so the same store code works inside and outside a transaction. A `Do` inside another `Do` joins the outer one.
-- `Migrator` applies the SQL files in the `migrations/` folder with [golang-migrate](https://github.com/golang-migrate/migrate) (`NNNN_name.up.sql` / `NNNN_name.down.sql`). Every run holds a PostgreSQL advisory lock, so two instances starting together take turns. Each file runs as one transaction. If a file fails, the version is marked dirty and must be fixed by hand.
+- `Migrator` applies the SQL files in the `migrations/` folder with [golang-migrate](https://github.com/golang-migrate/migrate) (`000001_name.up.sql` / `000001_name.down.sql`). Every run holds a PostgreSQL advisory lock, so two instances starting together take turns. Each file runs as one transaction. If a file fails, the version is marked dirty and must be fixed by hand.
 - The API applies pending migrations from `migrations/` (embedded in the binary) before it serves. A database left dirty by a failed migration stops startup until it is fixed by hand. A build older than the database (for example a `bin/paysplit-admin` built before the latest migration) stops with "the database is at migration N, newer than this build's latest": rebuild it from the current code (`make admin`) and run it again. See `migrations/README.md` for the rules every migration follows.
 
 ### Database Tests
@@ -548,7 +561,7 @@ Every pull request runs `.github/workflows/ci.yml`:
 
 | Job | What it runs |
 |---|---|
-| Format, vet, test | `gofmt -l`, `go mod verify`, `go mod tidy` diff, `go build`, `go vet`, `go test -race -shuffle=on` |
+| Format, vet, test | `gofmt -l`, `go mod verify`, `go mod tidy` diff, `make docs-check` (spec is current), `go build`, `go vet`, `go test -race -shuffle=on` |
 | golangci-lint | the linters in `.golangci.yml` |
 | govulncheck | known vulnerabilities reachable from our code, including the Go standard library |
 | Pre-commit hook tests | `scripts/githooks/pre-commit_test.sh` |
