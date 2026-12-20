@@ -455,7 +455,7 @@ PostgreSQL through `pgx/v5` (`internal/platform/database`):
 - `OpenDB` opens the pool. Every connection runs in UTC with a 30s `statement_timeout` and a 60s `idle_in_transaction_session_timeout`.
 - `UnitOfWork.Do(ctx, fn)` runs `fn` in one transaction. Stores run every query through `database.FromContext(ctx, pool)`, so the same store code works inside and outside a transaction. A `Do` inside another `Do` joins the outer one.
 - `Migrator` applies the SQL files in the `migrations/` folder with [golang-migrate](https://github.com/golang-migrate/migrate) (`NNNN_name.up.sql` / `NNNN_name.down.sql`). Every run holds a PostgreSQL advisory lock, so two instances starting together take turns. Each file runs as one transaction. If a file fails, the version is marked dirty and must be fixed by hand.
-- The API applies pending migrations from `migrations/` (embedded in the binary) before it serves. A database left dirty by a failed migration stops startup until it is fixed by hand. See `migrations/README.md` for the rules every migration follows.
+- The API applies pending migrations from `migrations/` (embedded in the binary) before it serves. A database left dirty by a failed migration stops startup until it is fixed by hand. A build older than the database (for example a `bin/paysplit-admin` built before the latest migration) stops with "the database is at migration N, newer than this build's latest": rebuild it from the current code (`make admin`) and run it again. See `migrations/README.md` for the rules every migration follows.
 
 ### Database Tests
 
