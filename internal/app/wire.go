@@ -80,7 +80,7 @@ func wire(mail config.MailConfig, kycCfg config.KYCConfig, payments contracts.Pa
 
 	beneficiaries := beneficiary.New(beneficiary.Deps{
 		DB: pool, UoW: uow, Payments: payments, Auditor: auditor, Clock: clk, IDs: ids,
-		Verifier: accounts.SessionVerifier(), Responder: responder,
+		Verifier: accounts.SessionVerifier(), Responder: responder, Log: logger,
 	})
 
 	hashKey, err := hex.DecodeString(kycCfg.IdentityHashKey.Reveal())
