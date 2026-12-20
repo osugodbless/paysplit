@@ -27,7 +27,7 @@
 #                      an account for a beneficiary; skipped when not set.
 #                      In Paystack test mode 057 / 0000000000 resolves, but
 #                      Paystack won't make it a transfer recipient, so saving
-#                      the beneficiary fails
+#                      the beneficiary answers 422 recipient_refused
 #
 # A test pay-in stays processing until Paystack's charge.success webhook
 # reaches the API, which needs a public URL set on the Paystack dashboard.

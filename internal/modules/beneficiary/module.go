@@ -3,6 +3,7 @@
 package beneficiary
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
@@ -19,6 +20,8 @@ type Deps struct {
 	IDs       contracts.IDGenerator
 	Verifier  contracts.SessionVerifier
 	Responder *httpx.Responder
+	// Log nil discards the logs.
+	Log *slog.Logger
 }
 
 type Module struct {
@@ -27,7 +30,11 @@ type Module struct {
 }
 
 func New(d Deps) *Module {
-	s := &Service{store: &store{db: d.DB}, uow: d.UoW, payments: d.Payments, auditor: d.Auditor, clock: d.Clock, newID: d.IDs}
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	s := &Service{store: &store{db: d.DB}, uow: d.UoW, payments: d.Payments, auditor: d.Auditor, clock: d.Clock, newID: d.IDs,
+		log: d.Log}
 	return &Module{service: s, handler: &Handler{service: s, verifier: d.Verifier, res: d.Responder}}
 }
 

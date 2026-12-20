@@ -2,7 +2,9 @@ package beneficiary
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -34,6 +36,7 @@ type Service struct {
 	guards    []contracts.BeneficiaryGuard
 	rules     contracts.BeneficiaryRuleSource
 	transfers contracts.BeneficiaryTransferSource
+	log       *slog.Logger
 }
 
 var _ contracts.Beneficiaries = (*Service)(nil)
@@ -149,6 +152,11 @@ func (s *Service) register(ctx context.Context, bankCode, number, label string) 
 	recipient, err := s.payments.CreateRecipient(ctx, contracts.RecipientInput{
 		Name: acct.name, AccountNumber: acct.number, BankCode: acct.bankCode, Description: label,
 	})
+	if errors.Is(err, contracts.ErrRecipientRefused) {
+		// The user only sees the refusal; the provider's reason may point
+		// at our own setup, so it is kept for whoever runs the service.
+		s.log.WarnContext(ctx, "payment provider refused a transfer recipient", "bank_code", acct.bankCode, "error", err.Error())
+	}
 	if err != nil {
 		return account{}, contracts.Recipient{}, fmt.Errorf("create recipient: %w", err)
 	}

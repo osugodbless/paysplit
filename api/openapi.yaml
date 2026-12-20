@@ -4977,7 +4977,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "422":
-          description: account_not_resolved or beneficiary_limit_reached
+          description: account_not_resolved, recipient_refused (the provider won't
+            pay this account) or beneficiary_limit_reached
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "429":
@@ -5146,7 +5147,8 @@ paths:
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "422":
-          description: account_not_resolved
+          description: account_not_resolved or recipient_refused (a new account the
+            provider won't pay)
           schema:
             $ref: '#/definitions/httpx.ErrorEnvelope'
         "500":

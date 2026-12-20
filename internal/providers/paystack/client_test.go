@@ -217,8 +217,15 @@ func TestCreateRecipient(t *testing.T) {
 			t.Error(err)
 		}
 		want := map[string]string{"type": "nuban", "name": "Tolu Robert", "account_number": "01000000010", "bank_code": "058", "currency": "NGN", "description": "Rent"}
-		if got["account_number"] == "9999999999" {
+		switch got["account_number"] {
+		case "9999999999":
 			reply(w, 400, `{"status":false,"message":"Account number is invalid"}`)
+			return
+		case "0000000000":
+			reply(w, 403, `{"status":false,"message":"Sorry, We can't make the transfer to this recipient at the moment","meta":{"nextStep":"Try again later"},"type":"api_error","code":"unknown"}`)
+			return
+		case "1111111111":
+			reply(w, 401, `{"status":false,"message":"Invalid key"}`)
 			return
 		}
 		for k, v := range want {
@@ -235,6 +242,15 @@ func TestCreateRecipient(t *testing.T) {
 	}
 	if _, err := c.CreateRecipient(t.Context(), contracts.RecipientInput{Name: "X", AccountNumber: "9999999999", BankCode: "058"}); !errors.Is(err, contracts.ErrAccountNotResolved) {
 		t.Errorf("refused account: %v", err)
+	}
+	_, err = c.CreateRecipient(t.Context(), contracts.RecipientInput{Name: "Test", AccountNumber: "0000000000", BankCode: "057"})
+	if !errors.Is(err, contracts.ErrRecipientRefused) || !strings.Contains(err.Error(), "can't make the transfer") {
+		t.Errorf("refused recipient: %v", err)
+	}
+	// Our own key being refused is a server problem, not the user's account.
+	_, err = c.CreateRecipient(t.Context(), contracts.RecipientInput{Name: "X", AccountNumber: "1111111111", BankCode: "058"})
+	if err == nil || errors.Is(err, contracts.ErrRecipientRefused) || errors.Is(err, contracts.ErrAccountNotResolved) {
+		t.Errorf("bad key: %v", err)
 	}
 	if _, err := c.CreateRecipient(t.Context(), contracts.RecipientInput{AccountNumber: "1", BankCode: "058"}); !errors.Is(err, contracts.ErrInvalidInput) {
 		t.Errorf("no name: %v", err)

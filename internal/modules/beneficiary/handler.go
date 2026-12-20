@@ -106,7 +106,7 @@ func (h *Handler) handleResolve(w http.ResponseWriter, r *http.Request) {
 //	@Failure		403		{object}	httpx.ErrorEnvelope	"customer_required (an admin session)"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"beneficiary_exists"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
-//	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved or beneficiary_limit_reached"
+//	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved, recipient_refused (the provider won't pay this account) or beneficiary_limit_reached"
 //	@Failure		429		{object}	httpx.ErrorEnvelope	"too_many_requests"
 //	@Header			429		{integer}	Retry-After			"Seconds to wait before trying again"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
@@ -204,7 +204,7 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 //	@Failure		404		{object}	httpx.ErrorEnvelope	"beneficiary_not_found"
 //	@Failure		409		{object}	httpx.ErrorEnvelope	"beneficiary_exists"
 //	@Failure		415		{object}	httpx.ErrorEnvelope	"unsupported_media_type"
-//	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved"
+//	@Failure		422		{object}	httpx.ErrorEnvelope	"account_not_resolved or recipient_refused (a new account the provider won't pay)"
 //	@Failure		500		{object}	httpx.ErrorEnvelope	"internal_error (the payment provider failed)"
 //	@Failure		503		{object}	httpx.ErrorEnvelope	"timeout"
 //	@Router			/v1/beneficiaries/{id} [patch]

@@ -87,7 +87,7 @@ scripts/curl-examples.sh all        # customer, then admin on that customer
 With `MAIL_DRIVER=log` no email is sent, so for local runs set `LOCAL_DB_URL` to your local database and the script marks the new address verified there. Otherwise it asks for the code from the email. `BVN` and `BANK_CODE` with `ACCOUNT_NUMBER` turn on the steps that call the sandboxes:
 
 - `BVN=22222222222` is the Dojah sandbox test BVN.
-- In Paystack test mode, bank `057` account `0000000000` resolves, but Paystack refuses to make it a transfer recipient, so saving the beneficiary fails.
+- In Paystack test mode, bank `057` account `0000000000` resolves, but Paystack refuses to make it a transfer recipient, so saving the beneficiary answers `422 recipient_refused`.
 - A test pay-in is charged at once, but stays `processing` until Paystack's `charge.success` webhook reaches the API. That needs a public URL set on the Paystack dashboard, which `localhost` isn't.
 
 With `MAIL_DRIVER=resend` the signup email really goes out: set `EMAIL` to an inbox you can read, and paste the code when the script asks.
@@ -217,6 +217,7 @@ The other modules close what they hold first, under their own locks, and only th
 - At most 100 beneficiaries per user
 - One live beneficiary per bank account
 - Delete hides beneficiary but keeps row for past transfers
+- The account is checked with Paystack before it is saved: one the bank can't find is `422 account_not_resolved`, and one Paystack resolves but won't send transfers to is `422 recipient_refused`. Nothing is saved either way, and Paystack's reason for a refusal is logged for operators, never shown to the user
 
 ### Split Rules
 

@@ -104,6 +104,11 @@ type Recipient struct {
 var ErrAccountNotResolved = NewError(ErrBusinessRule, "account_not_resolved",
 	"we couldn't verify this account number with the bank; check the number and bank")
 
+// ErrRecipientRefused is the provider refusing to send transfers to an
+// account it could resolve.
+var ErrRecipientRefused = NewError(ErrBusinessRule, "recipient_refused",
+	"the payment provider won't send transfers to this account right now; try again later or use another account")
+
 var ErrPaymentNotFound = NewError(ErrNotFound, "payment_not_found", "the payment provider has no payment with this reference")
 
 // TestPayins charges a test-mode payment to a customer, so it arrives like

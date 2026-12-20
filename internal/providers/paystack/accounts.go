@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 
 	"github.com/osugodbless/paysplit/internal/contracts"
@@ -70,7 +71,12 @@ func (c *Client) CreateRecipient(ctx context.Context, in contracts.RecipientInpu
 		Type: "nuban", Name: in.Name, AccountNumber: in.AccountNumber, BankCode: in.BankCode, Currency: "NGN", Description: in.Description,
 	})
 	var ae *apiError
-	if errors.As(err, &ae) && ae.permanent() && ae.status != 401 && ae.status != 403 {
+	switch {
+	case errors.As(err, &ae) && ae.status == http.StatusForbidden:
+		// Paystack's answer when it won't pay an account it resolves, such
+		// as the test-mode account 057/0000000000.
+		return contracts.Recipient{}, fmt.Errorf("%w: %w", contracts.ErrRecipientRefused, err)
+	case errors.As(err, &ae) && ae.permanent() && ae.status != http.StatusUnauthorized:
 		return contracts.Recipient{}, fmt.Errorf("%w: %w", contracts.ErrAccountNotResolved, err)
 	}
 	if err != nil {
